@@ -111,6 +111,7 @@ public record ProductPageView(
      * @param purchasable 有有效价、有货且未被能力判定禁止加购
      * @param virtualTerms 服务券 / 数字凭证的购买前条款（总次数、有效期、门店范围、退款策略；凭证查看后不可无理由退），实物为空
      *     （迭代 5 切片 5A）
+     * @param pickupOnly 只能到店自提，不能走快递（生鲜，cn-#147）
      */
     public record Offer(
             String offerId,
@@ -127,7 +128,8 @@ public record ProductPageView(
             boolean inStock,
             boolean purchasable,
             Map<String, Object> virtualTerms,
-            List<AttrChoice> attrChoices) {}
+            List<AttrChoice> attrChoices,
+            boolean pickupOnly) {}
 
     /** 买家可选属性（如礼品装箱单，专题“模型扩展与打标”）：加购时带上选中值，不收费。 */
     public record AttrChoice(String code, String label, boolean required, List<AttrChoiceValue> values) {}

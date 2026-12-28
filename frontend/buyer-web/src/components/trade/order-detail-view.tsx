@@ -174,7 +174,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   const p = order.price;
   // 到店自提（cn-#144）：标题按备货进度写，门店信息代替收货地址与物流
   const pickup = order.pickup;
-  const pickupTitle = pickup ? pickupTitleKey(pickup.status, order.status) : null;
+  const pickupTitle = pickup ? pickupTitleKey(pickup.status, order.status, !!pickup.closedUncollectedAt) : null;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
   // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
   const everShipped = delivered || (order.timeline ?? []).some((t) => t.label === "Shipped") || !!order.pickup?.pickedUpAt;

@@ -106,8 +106,7 @@ export function ProductDetail({
       <section key="ship" aria-labelledby="ship-h" className={CARD}>
         <h2 id="ship-h" className={CARD_TITLE}>{t("shippingAndReturns")}</h2>
         <p className="text-[15px] leading-relaxed text-ink-muted">
-          {freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}
-          {t("shippingCostAtCheckout")}{" "}
+          {offer?.pickupOnly ? t("pickupOnlyNote") : `${freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}${t("shippingCostAtCheckout")}`}{" "}
           {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns?.qualityHours ? t("freshReturnNote", { hours: String(returns.qualityHours) }) : returns ? t("notReturnableNote") : ""}
         </p>
         <p className="text-sm">

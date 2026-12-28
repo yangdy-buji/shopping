@@ -4,6 +4,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.api.PickupApi;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.CompleteType;
 import com.yuanyuan.trade.api.OperatorType;
@@ -42,6 +43,7 @@ public class OrderCompletionService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final FulfillmentApi fulfillment;
+    private final PickupApi pickups;
 
     OrderCompletionService(
             OrderProgressMapper progress,
@@ -49,7 +51,9 @@ public class OrderCompletionService {
             SysConfig config,
             ApplicationEventPublisher events,
             Clock clock,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            PickupApi pickups) {
+        this.pickups = pickups;
         this.progress = progress;
         this.orders = orders;
         this.config = config;
@@ -319,6 +323,10 @@ public class OrderCompletionService {
 
     private void publishCompleted(TradeOrderRow o, CompleteType type, LocalDateTime now) {
         Instant at = now.toInstant(ZoneOffset.UTC);
+        // 逾期未取结案的货没有交给买家：事件里写明，商品据此不邀请评价（cn-#149）；子单行上仍是原完成方式
+        PickupApi.OrderPickup pickup =
+                OrderViews.pickup(o) ? pickups.orders(List.of(o.orderNo)).get(o.orderNo) : null;
+        String completeType = pickup != null && pickup.uncollected() ? OrderCompleted.UNCOLLECTED : type.name();
         events.publishEvent(new OrderCompleted(
                 UUID.randomUUID().toString(),
                 o.orderNo,
@@ -326,7 +334,7 @@ public class OrderCompletionService {
                 o.parentOrderNo,
                 o.userId,
                 o.sellerId,
-                type.name(),
+                completeType,
                 at,
                 o.deliveryBy,
                 o.deliveredAt == null ? null : o.deliveredAt.toInstant(ZoneOffset.UTC),

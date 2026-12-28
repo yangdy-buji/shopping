@@ -299,7 +299,8 @@ class ProductPageAssemblerTest {
                 List.of(),
                 List.of(),
                 priceHidden,
-                cartDenied);
+                cartDenied,
+                false);
     }
 
     static EffectivePriceView price(

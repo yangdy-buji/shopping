@@ -1,10 +1,15 @@
 package com.yuanyuan.fulfillment.application;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.PickupApi;
+import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
+import com.yuanyuan.fulfillment.infrastructure.PickupOrderMapper;
+import com.yuanyuan.fulfillment.infrastructure.PickupOrderRow;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.api.MerchantApi.PickupSettings;
 import com.yuanyuan.merchant.api.MerchantApi.StoreView;
@@ -13,6 +18,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +38,17 @@ class PickupStores implements PickupApi {
     private final MerchantApi merchants;
     private final FeatureFlags flags;
     private final SysConfig config;
+    private final FulfillmentStore s;
+    private final PickupOrderMapper pickups;
 
-    PickupStores(MerchantApi merchants, FeatureFlags flags, SysConfig config) {
+    PickupStores(
+            MerchantApi merchants,
+            FeatureFlags flags,
+            SysConfig config,
+            FulfillmentStore s,
+            PickupOrderMapper pickups) {
+        this.s = s;
+        this.pickups = pickups;
         this.merchants = merchants;
         this.flags = flags;
         this.config = config;
@@ -75,9 +91,55 @@ class PickupStores implements PickupApi {
                     ready,
                     p.selfServiceEnabled(),
                     Money.of(config.getString(SELF_MAX_AMOUNT, "500"), SiteContext.currency()),
-                    p.note()));
+                    p.note(),
+                    p.cancelUntil(ready, ZoneId.of(s.timezone()))));
         }
         return out;
+    }
+
+    @Override
+    public Map<String, OrderPickup> orders(Collection<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return Map.of();
+        }
+        List<PickupOrderRow> rows = pickups.selectList(
+                new QueryWrapper<PickupOrderRow>().in("order_no", orderNos).orderByAsc("id"));
+        Map<String, DeliveryOrderRow> deliveries =
+                s.deliveriesByNo(rows.stream().map(r -> r.deliveryNo).toList());
+        Map<Long, StoreView> stores = new HashMap<>();
+        if (!rows.isEmpty()) {
+            merchants
+                    .getStores(rows.stream().map(r -> r.storeId).distinct().toList())
+                    .forEach(st -> stores.put(st.id(), st));
+        }
+        Map<String, OrderPickup> out = new HashMap<>();
+        for (PickupOrderRow po : rows) {
+            out.put(
+                    po.orderNo,
+                    new OrderPickup(
+                            po.orderNo,
+                            cancelLock(po, deliveries.get(po.deliveryNo), stores.get(po.storeId), s.now()),
+                            FulfillmentStore.instant(po.cancelUntil),
+                            PickupDesk.UNCOLLECTED.equals(po.handedMethod)));
+        }
+        return out;
+    }
+
+    /** 门店过了预计时间还没备好时重新放开取消；备好后又按截单处理。 */
+    static String cancelLock(PickupOrderRow po, DeliveryOrderRow d, StoreView store, Instant now) {
+        if (d == null || !PickupDesk.OPEN.contains(d.status)) {
+            return null;
+        }
+        boolean ready = DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status);
+        if (ready && po.holdFrom != null && !now.isBefore(PickupDesk.deadline(po, store))) {
+            return LOCK_OVERDUE;
+        }
+        Instant until = FulfillmentStore.instant(po.cancelUntil);
+        if (until == null || now.isBefore(until)) {
+            return null;
+        }
+        Instant promised = FulfillmentStore.instant(po.expectedReadyAt);
+        return !ready && promised != null && !now.isBefore(promised) ? null : LOCK_CUTOFF;
     }
 
     static Map<String, List<String>> hours(OpeningHours h) {

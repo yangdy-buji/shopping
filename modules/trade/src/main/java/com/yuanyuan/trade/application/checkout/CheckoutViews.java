@@ -71,9 +71,12 @@ final class CheckoutViews {
         }
         // 有实物行但未选地址：无法选仓、算运费与税，作为阻断警告，提交时映射为 TRADE_ADDRESS_REQUIRED
         boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
-        // 自提不要收货地址，要取货人；门店不可用时已有 PICKUP_UNAVAILABLE
+        // 自提不要收货地址，要取货人；只能自提的商品填了地址也不能发，不提示补地址；门店不可用时已有 PICKUP_UNAVAILABLE
         boolean pickup = input.activePickup() != null;
-        if (physical && receiver == null && !pickup) {
+        if (physical
+                && receiver == null
+                && !pickup
+                && ctx.facts().pickupOnlyLines.isEmpty()) {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null));
         }
         if (physical && pickup && receiver != null && (blank(receiver.name()) || blank(receiver.phone()))) {
@@ -265,6 +268,7 @@ final class CheckoutViews {
     /** 到店自提视图；自助取件按本次实付金额判断（取件时履约再按同一上限复核）。 */
     static CheckoutApi.PickupView pickup(
             TradePricingFacts.Pickup p,
+            boolean pickupOnly,
             CheckoutSession.Input input,
             ReceiverSnapshot receiver,
             PriceBreakdownView price) {
@@ -282,20 +286,28 @@ final class CheckoutViews {
                 p.shortLineKeys(),
                 self,
                 contact ? receiver.name() : null,
-                contact ? receiver.phone() : null);
+                contact ? receiver.phone() : null,
+                pickupOnly);
     }
 
-    /** 自提操作：能自提或已选了自提（可切回快递）时可切换；选了自提可改取货人。 */
-    static void pickupActions(TradePricingFacts.Pickup p, List<ActionPermission> actions) {
+    /** 自提操作：能自提或已选了自提（可切回快递）时可切换；有只能自提的商品时没有快递可选；选了自提可改取货人。 */
+    static void pickupActions(TradePricingFacts.Pickup p, boolean pickupOnly, List<ActionPermission> actions) {
         if (p == null) {
             return;
+        }
+        List<String> options = new ArrayList<>();
+        if (!pickupOnly) {
+            options.add("DELIVERY");
+        }
+        if (p.reason() == null) {
+            options.add("PICKUP");
         }
         actions.add(new ActionPermission(
                 "SET_FULFILL_MODE",
                 "fulfillMode",
-                p.selected() || p.reason() == null,
+                !options.isEmpty() && (p.selected() || p.reason() == null),
                 p.reason(),
-                Map.of("options", p.reason() == null ? List.of("DELIVERY", "PICKUP") : List.of("DELIVERY"))));
+                Map.of("options", List.copyOf(options))));
         if (p.selected()) {
             actions.add(new ActionPermission("SET_PICKUP_CONTACT", "pickupContact", true, null, Map.of()));
         }

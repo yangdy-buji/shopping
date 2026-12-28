@@ -70,7 +70,7 @@ class BuyerPickups implements BuyerPickupApi {
                 po == null ? null : FulfillmentStore.instant(po.expectedReadyAt),
                 po == null ? null : FulfillmentStore.instant(po.readyAt),
                 po == null || po.holdFrom == null ? null : PickupDesk.deadline(po, store),
-                po == null ? null : FulfillmentStore.instant(po.handedOverAt),
+                po == null || uncollected(po) ? null : FulfillmentStore.instant(po.handedOverAt),
                 open && (po.refundRequestedAt != null || po.cancelRequestedAt != null),
                 open && po.cancelRequestedAt != null,
                 po != null && selfAllowed(po, store),
@@ -91,7 +91,9 @@ class BuyerPickups implements BuyerPickupApi {
                         && po.refundRequestedAt == null
                         && po.cancelRequestedAt == null
                         && shelf.needed(po),
-                due(po));
+                due(po),
+                po != null && uncollected(po) ? FulfillmentStore.instant(po.handedOverAt) : null,
+                po == null ? null : FulfillmentStore.instant(po.cancelUntil));
     }
 
     @Override
@@ -146,7 +148,8 @@ class BuyerPickups implements BuyerPickupApi {
     private ScannedPickup view(PickupOrderRow po) {
         StoreView store = desk.store(po.storeId);
         DeliveryOrderRow d = s.delivery(po.deliveryNo);
-        String block = po.handedOverAt != null ? null : desk.block(po, d, store, po.storeId);
+        boolean collected = po.handedOverAt != null && !uncollected(po);
+        String block = collected ? null : desk.block(po, d, store, po.storeId);
         return new ScannedPickup(
                 po.orderNo,
                 PickupDesk.no(po.pickupSeq),
@@ -155,8 +158,8 @@ class BuyerPickups implements BuyerPickupApi {
                         .map(i -> new ScannedItem(i.title, new Quantity(i.quantity)))
                         .toList(),
                 Money.of(po.payAmount, Currency.getInstance(po.currency)),
-                FulfillmentStore.instant(po.handedOverAt),
-                po.handedOverAt != null
+                collected ? FulfillmentStore.instant(po.handedOverAt) : null,
+                collected
                         ? null
                         : block == null
                                 ? selfBlock(po, store)
@@ -166,6 +169,11 @@ class BuyerPickups implements BuyerPickupApi {
                 store == null ? po.storeName : store.name(),
                 store == null ? null : store.phone(),
                 store == null ? Map.of() : PickupStores.hours(store.pickup().staffedHours()));
+    }
+
+    /** 按逾期未取结案的，没有交到买家手里。 */
+    private static boolean uncollected(PickupOrderRow po) {
+        return PickupDesk.UNCOLLECTED.equals(po.handedMethod);
     }
 
     /** 自助特有的条件：门店现在开着自助、营业中、实付不超过上限。 */

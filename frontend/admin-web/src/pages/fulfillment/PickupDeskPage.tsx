@@ -16,7 +16,7 @@ import {
 } from "./pickupApi";
 import { STATUS_LABELS } from "./shippingApi";
 
-type Dialog = { kind: "ready" | "unavailable" | "record" | "extend" | "refund"; order: PickupOrder };
+type Dialog = { kind: "ready" | "unavailable" | "record" | "extend" | "refund" | "close"; order: PickupOrder };
 
 const TABS = [
   { key: "PREPARING", label: t("待备货") },
@@ -118,6 +118,7 @@ export function PickupDeskPage() {
         </Space>
       );
     }
+    if (o.handedMethod === "UNCOLLECTED") return null;
     if (o.handedOverAt) {
       return (
         <Button size="small" onClick={() => setDialog({ kind: "refund", order: o })}>
@@ -144,6 +145,11 @@ export function PickupDeskPage() {
         <Button size="small" onClick={() => setDialog({ kind: "record", order: o })}>
           {t("补记交货")}
         </Button>
+        {o.overdue && !o.cancelRequestedAt && (
+          <Button size="small" danger onClick={() => setDialog({ kind: "close", order: o })}>
+            {t("逾期未取结案")}
+          </Button>
+        )}
         <Button size="small" onClick={() => relabel(o)}>
           {t("补打标签")}
         </Button>
@@ -392,6 +398,7 @@ function ActionDialog({
     record: t("补记交货 {{no}}", { no: order.orderNo }),
     extend: t("延长保留 {{no}}", { no: order.orderNo }),
     refund: t("退差价 {{no}}", { no: order.orderNo }),
+    close: t("逾期未取结案 {{no}}", { no: order.orderNo }),
   };
   const submit = async () => {
     setBusy(true);
@@ -402,13 +409,15 @@ function ActionDialog({
         ? run(() => pickupApi.unavailable(no, bad, reason.trim()), t("已发起退款"))
         : kind === "record"
           ? run(() => pickupApi.record(no, reason.trim()), t("已补记交货"))
-          : kind === "refund"
+          : kind === "close"
+            ? run(() => pickupApi.closeUncollected(no, reason.trim()), t("已结案，不退款"))
+            : kind === "refund"
             ? run(() => pickupApi.refundDifference(order.orderNo, item, due ?? "", refundKey), t("已发起退款"))
             : run(() => pickupApi.extend(no, count), t("已延长")));
     setBusy(false);
     if (ok) onClose();
   };
-  const needReason = kind === "unavailable" || kind === "record";
+  const needReason = kind === "unavailable" || kind === "record" || kind === "close";
   return (
     <Modal
       open
@@ -416,7 +425,7 @@ function ActionDialog({
       onCancel={onClose}
       onOk={submit}
       confirmLoading={busy}
-      okButtonProps={{ disabled: (needReason && !reason.trim()) || (kind === "refund" && !(Number(due) > 0)), danger: kind === "unavailable" }}
+      okButtonProps={{ disabled: (needReason && !reason.trim()) || (kind === "refund" && !(Number(due) > 0)), danger: kind === "unavailable" || kind === "close" }}
       okText={kind === "unavailable" ? t("整单退款") : t("确定")}
     >
       <Space direction="vertical" style={{ width: "100%" }}>
@@ -482,6 +491,13 @@ function ActionDialog({
               options={(order.items ?? []).map((i) => ({ value: i.itemId ?? "", label: i.title }))}
             />
           </>
+        )}
+        {kind === "close" && (
+          <Alert
+            type="warning"
+            showIcon
+            message={t("结案后不退款，也不能再交货，货品不回可售库存。请先电话联系买家；包裹其实已被取走的，请改用“补记交货”。")}
+          />
         )}
         {needReason && (
           <Input.TextArea

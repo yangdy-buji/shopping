@@ -1614,6 +1614,7 @@ string
     handlingDays?: number
     inStock?: boolean
     offerId?: string
+    pickupOnly?: boolean
     price?: {
       priceVersion?: string
       regularPrice?: {
@@ -2748,8 +2749,10 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     pickup?: {
       businessHours?: { [key: string]: string[] }
       cancelNeedsStoreCheck?: boolean
+      cancelUntil?: string（ISO-8601 时间）
       cancelWaitingForStore?: boolean
       closedDates?: string[]
+      closedUncollectedAt?: string（ISO-8601 时间）
       dueAmount?: string
       expectedReadyAt?: string（ISO-8601 时间）
       holdUntil?: string（ISO-8601 时间）
@@ -3089,8 +3092,10 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   pickup?: {
     businessHours?: { [key: string]: string[] }
     cancelNeedsStoreCheck?: boolean
+    cancelUntil?: string（ISO-8601 时间）
     cancelWaitingForStore?: boolean
     closedDates?: string[]
+    closedUncollectedAt?: string（ISO-8601 时间）
     dueAmount?: string
     expectedReadyAt?: string（ISO-8601 时间）
     holdUntil?: string（ISO-8601 时间）
@@ -3261,8 +3266,10 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   pickup?: {
     businessHours?: { [key: string]: string[] }
     cancelNeedsStoreCheck?: boolean
+    cancelUntil?: string（ISO-8601 时间）
     cancelWaitingForStore?: boolean
     closedDates?: string[]
+    closedUncollectedAt?: string（ISO-8601 时间）
     dueAmount?: string
     expectedReadyAt?: string（ISO-8601 时间）
     holdUntil?: string（ISO-8601 时间）

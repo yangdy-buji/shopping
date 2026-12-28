@@ -63,6 +63,9 @@ class PickupDesk implements PickupDeskApi {
     static final String STAFF_CODE = "STAFF_CODE";
     static final String SELF_SCAN = "SELF_SCAN";
     static final String STAFF_RECORDED = "STAFF_RECORDED";
+    /** 逾期未取结案：货没有交给买家（{@link #closeUncollected}）。 */
+    static final String UNCOLLECTED = "UNCOLLECTED";
+
     static final String EXPIRED = "EXPIRED";
     static final String UNAVAILABLE = "UNAVAILABLE";
     /** 买家出示的动态取货码（{@link SignedTokens}）的用途。 */
@@ -133,11 +136,11 @@ class PickupDesk implements PickupDeskApi {
         String last4 = last4(cmd.shipTo().phone());
         po.phoneLast4Hash = last4 == null ? null : keys.hmac(PHONE_HMAC, last4);
         if (store != null) {
-            po.expectedReadyAt = FulfillmentStore.ldt(store.pickup()
-                    .readyAt(
-                            paidAt,
-                            s.config.getInt(PickupStores.DEFAULT_PREP_MINUTES, 120),
-                            ZoneId.of(store.timezone())));
+            ZoneId zone = ZoneId.of(store.timezone());
+            Instant ready =
+                    store.pickup().readyAt(paidAt, s.config.getInt(PickupStores.DEFAULT_PREP_MINUTES, 120), zone);
+            po.expectedReadyAt = FulfillmentStore.ldt(ready);
+            po.cancelUntil = FulfillmentStore.ldt(store.pickup().cancelUntil(ready, zone));
         }
         po.packageCount = 1;
         po.selfService = false;
@@ -275,6 +278,7 @@ class PickupDesk implements PickupDeskApi {
         }
         Locked l = lock(new DeskCommand(cmd.sellerId(), cmd.deliveryNo(), cmd.operatorId()));
         if (l.po.handedOverAt != null) {
+            requireCollected(l);
             return; // 重复点击只记一次
         }
         requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
@@ -308,6 +312,20 @@ class PickupDesk implements PickupDeskApi {
         }
     }
 
+    @Override
+    @Transactional
+    public void closeUncollected(DeskCommand cmd, String reason) {
+        String note = requireNote(reason);
+        Locked l = lock(cmd);
+        requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
+        requireNoHold(l);
+        if (!expired(l.po, store(l.po.storeId), s.now())) {
+            throw notAllowed("notOverdue");
+        }
+        // 货由门店处理、不回可售库存：按出库扣减，与交货同一条路，只是方式不同
+        deliver(l, UNCOLLECTED, cmd.operatorId(), note);
+    }
+
     /** 现在能不能交给买家（取货码只在能交货时给）。 */
     void requireCollectable(PickupOrderRow po) {
         requireCollectable(new Locked(s.delivery(po.deliveryNo), po));
@@ -335,6 +353,7 @@ class PickupDesk implements PickupDeskApi {
             throw new BizException(FulfillmentError.FUL_PICKUP_LABEL_INVALID); // 等锁时标签已补打换新
         }
         if (l.po.handedOverAt != null) {
+            requireCollected(l);
             return;
         }
         requireCollectable(l);
@@ -727,6 +746,13 @@ class PickupDesk implements PickupDeskApi {
         }
         if (!want.name().equals(l.d.status)) {
             throw notAllowed(variant);
+        }
+    }
+
+    /** 已按逾期未取结案的不能再当作交货成功。 */
+    private static void requireCollected(Locked l) {
+        if (UNCOLLECTED.equals(l.po.handedMethod)) {
+            throw notAllowed("closed");
         }
     }
 

@@ -246,7 +246,8 @@ class ProductPageAssembler {
                                             || b.fulfillmentDisplay().isEmpty()
                                     ? null
                                     : b.fulfillmentDisplay(),
-                            attrChoices(b.extAttrOptions()));
+                            attrChoices(b.extAttrOptions()),
+                            b.pickupOnly());
                 })
                 .toList();
     }

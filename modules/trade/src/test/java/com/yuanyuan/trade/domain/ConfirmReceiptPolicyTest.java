@@ -36,7 +36,8 @@ class ConfirmReceiptPolicyTest {
                 null,
                 held,
                 true,
-                List.of());
+                List.of(),
+                null);
     }
 
     private static ActionView eval(OrderStatus status, boolean held) {

@@ -209,7 +209,8 @@ class Iteration3DomainTest {
                 null,
                 false,
                 false,
-                List.of());
+                List.of(),
+                null);
         assertThat(policy.evaluate(OrderActionCodes.COMPLETE_BY_OPS, ctx, Viewer.OPS, Instant.EPOCH)
                         .enabled())
                 .isFalse();
@@ -218,6 +219,30 @@ class Iteration3DomainTest {
                 .isFalse();
         assertThat(policy.evaluate("X", ctx, Viewer.OPS, Instant.EPOCH).enabled())
                 .isFalse();
+    }
+
+    /** 自提截单、逾期只限买家自己取消，客服仍可代为取消（cn-#148）。 */
+    @Test
+    void pickupLockStopsOnlyTheBuyerFromCancelling() {
+        DefaultOrderActionPolicy policy = new DefaultOrderActionPolicy();
+        var facts = new DefaultOrderActionPolicy.OrderFacts(
+                FulfillmentType.PHYSICAL, OrderStatus.WAIT_SHIP, null, 0, 1, false, null, false, false);
+        for (String lock : List.of("CUTOFF", "OVERDUE")) {
+            var ctx = DefaultOrderActionPolicy.context(facts, List.of(), true, lock);
+            var buyer = policy.evaluate(OrderActionCodes.CANCEL_AFTER_PAY, ctx, Viewer.BUYER, Instant.EPOCH);
+            assertThat(buyer.enabled()).isFalse();
+            assertThat(buyer.reasonText().key()).endsWith(lock.equals("CUTOFF") ? ".pickupCutoff" : ".pickupOverdue");
+            assertThat(policy.evaluate(OrderActionCodes.CANCEL_BY_OPS, ctx, Viewer.OPS, Instant.EPOCH)
+                            .enabled())
+                    .isTrue();
+        }
+        assertThat(policy.evaluate(
+                                OrderActionCodes.CANCEL_AFTER_PAY,
+                                DefaultOrderActionPolicy.context(facts, List.of(), true, null),
+                                Viewer.BUYER,
+                                Instant.EPOCH)
+                        .enabled())
+                .isTrue();
     }
 
     @Test
@@ -239,7 +264,8 @@ class Iteration3DomainTest {
                 null,
                 false,
                 false,
-                List.of());
+                List.of(),
+                null);
         assertThat(policy.evaluate(OrderActionCodes.CANCEL_AFTER_PAY, ctx, Viewer.BUYER, Instant.EPOCH)
                         .reason())
                 .contains("dispute");

@@ -180,8 +180,12 @@ public class CheckoutCalculator {
                 now);
         CheckoutServices.Views services = checkoutServices.views(input, receiver);
         result = result.withServices(services.options(), services.pickers());
-        result = result.withPickup(
-                CheckoutViews.pickup(priced.context().facts().pickup, input, receiver, result.price()));
+        result = result.withPickup(CheckoutViews.pickup(
+                priced.context().facts().pickup,
+                !priced.context().facts().pickupOnlyLines.isEmpty(),
+                input,
+                receiver,
+                result.price()));
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
 
@@ -439,7 +443,7 @@ public class CheckoutCalculator {
         List<SplitGroupView> groups = CheckoutViews.groups(input, r, ctx, actions, defs);
         List<CouponOptionView> couponOptions = CheckoutViews.couponOptions(facts.quoteResult);
         CheckoutViews.sessionActions(input, couponOptions, actions);
-        CheckoutViews.pickupActions(facts.pickup, actions);
+        CheckoutViews.pickupActions(facts.pickup, !facts.pickupOnlyLines.isEmpty(), actions);
         PriceBreakdownView price = CheckoutViews.breakdown(r, ctx);
         List<PromoCodeView> promoCodes = CheckoutViews.promoCodes(input, facts);
         // 买家自己在快递与自提之间切换：分组与运费跟着变是预期结果，不当作“变化”提示

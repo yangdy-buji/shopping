@@ -75,7 +75,13 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                                 MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "trackingUnavailable"));
             // 查看券 / 凭证（虚拟子单，迭代 5 切片 5A）：阶段白名单内即可用，内容与可用性由履约按券 / 凭证判定
             case OrderActionCodes.VIEW_CODE -> new ActionView(actionCode, true, null, null);
-            case OrderActionCodes.CANCEL_AFTER_PAY, OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
+            case OrderActionCodes.CANCEL_AFTER_PAY -> {
+                ActionView base = cancelAfterPay(actionCode, ctx);
+                yield base.enabled() && ctx.pickupCancelLock() != null
+                        ? disabled(actionCode, pickupLockReason(ctx.pickupCancelLock()))
+                        : base;
+            }
+            case OrderActionCodes.CANCEL_BY_OPS -> cancelAfterPay(actionCode, ctx);
             case OrderActionCodes.MODIFY_ADDRESS -> modifyAddress(ctx);
             // 再次购买：把仍在售的商品按当前价加入购物车（不可售的由执行侧逐行跳过并提示），阶段白名单内即可用
             case OrderActionCodes.REBUY -> new ActionView(actionCode, true, null, null);
@@ -137,6 +143,13 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
             return disabled(code, MessageText.variant(TradeError.TRADE_ACTION_NOT_ALLOWED, "requestInProgress"));
         }
         return new ActionView(code, true, null, null);
+    }
+
+    /** 自提单只限买家自己取消（cn-#148）：截单后门店已订货，逾期未取不退款；客服仍可代为取消。 */
+    private static MessageText pickupLockReason(String lock) {
+        return MessageText.variant(
+                TradeError.TRADE_ACTION_NOT_ALLOWED,
+                com.yuanyuan.fulfillment.api.PickupApi.LOCK_OVERDUE.equals(lock) ? "pickupOverdue" : "pickupCutoff");
     }
 
     /** 买家删除订单（iteration-5 #1057）：已完成或已取消，且没有处理中的售后、退款与拒付。 */
@@ -330,6 +343,12 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
     /** @param pickup 门店自提（cn-#144）：没有收货地址、物流与确认收货 */
     public static OrderActionContext context(OrderFacts f, List<ServiceActionHint> services, boolean pickup) {
+        return context(f, services, pickup, null);
+    }
+
+    /** @param pickupCancelLock 见 {@link com.yuanyuan.fulfillment.api.PickupApi.OrderPickup#cancelLock()} */
+    public static OrderActionContext context(
+            OrderFacts f, List<ServiceActionHint> services, boolean pickup, String pickupCancelLock) {
         return new OrderActionContext(
                 f.status(),
                 BuiltinFlow.FLOW_CODE,
@@ -348,6 +367,7 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
                 null,
                 f.hasOpenAftersale(),
                 f.hasReceipt(),
-                services);
+                services,
+                pickupCancelLock);
     }
 }

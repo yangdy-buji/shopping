@@ -10799,6 +10799,9 @@
           "offerId": {
             "type": "string"
           },
+          "pickupOnly": {
+            "type": "boolean"
+          },
           "price": {
             "$ref": "#/components/schemas/Price"
           },
@@ -11558,6 +11561,10 @@
           "cancelNeedsStoreCheck": {
             "type": "boolean"
           },
+          "cancelUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
           "cancelWaitingForStore": {
             "type": "boolean"
           },
@@ -11566,6 +11573,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "closedUncollectedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "dueAmount": {
             "type": "string"

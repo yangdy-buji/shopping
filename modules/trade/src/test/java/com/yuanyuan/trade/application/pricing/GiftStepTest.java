@@ -118,6 +118,7 @@ class GiftStepTest {
                         Instant.EPOCH,
                         true,
                         Money.usd("500.00"),
+                        null,
                         null),
                 true,
                 null,

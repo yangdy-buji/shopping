@@ -9832,6 +9832,40 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/close-uncollected": {
+      "post": {
+        "operationId": "closeUncollected",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "逾期未取结案：过了最晚取货时间仍没来取，不退款，货不回可售库存；原因必填",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/pickups/{deliveryNo}/confirm-expired": {
       "post": {
         "operationId": "confirmExpired",

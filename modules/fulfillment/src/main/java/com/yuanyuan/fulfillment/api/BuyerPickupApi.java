@@ -33,6 +33,8 @@ public interface BuyerPickupApi {
      * @param selfService 这一单可以自助扫码取件（门店开着自助且金额不超过上限）
      * @param due 实际偏重、到店须补的差价（在店里付，不经过平台）；没有或已取走为 null
      * @param cancelNeedsStoreCheck 现在申请取消要等店员确认包裹还在才退款（门店开着自助且已备好，与金额无关）；取消前的提问据此写
+     * @param closedUncollectedAt 逾期未取、门店已结案的时间（不退款，pickedUpAt 为 null）；没有为 null
+     * @param cancelUntil 买家可以自己取消到什么时候（门店截单）；不限为 null。能不能取消以订单动作为准
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]
      */
     record PickupInfo(
@@ -54,7 +56,9 @@ public interface BuyerPickupApi {
             List<String> closedDates,
             String note,
             boolean cancelNeedsStoreCheck,
-            Money due) {}
+            Money due,
+            Instant closedUncollectedAt,
+            Instant cancelUntil) {}
 
     /**
      * @param token 动态码，展示为二维码

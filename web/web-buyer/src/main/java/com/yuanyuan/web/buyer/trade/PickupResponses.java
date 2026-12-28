@@ -19,6 +19,8 @@ final class PickupResponses {
      * @param selfService 可以到店自己扫包裹标签取走；false 时由店员交货
      * @param dueAmount 实际偏重、到店须补的差价（元，在店里付，不经过平台）；没有或已取走为 null。有差价的不能自助取走
      * @param cancelNeedsStoreCheck 现在申请取消要等店员确认包裹还在才退款（门店开着自助且已备好，与金额无关）；取消前的提问据此写
+     * @param closedUncollectedAt 逾期未取、门店已结案的时间：没有取走也不退款，此时 pickedUpAt 为 null；没有为 null
+     * @param cancelUntil 买家可以自己取消到什么时候（门店截单）；不限为 null。按钮能不能点仍以 actions 的 CANCEL_AFTER_PAY 为准
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]，没有的日子不营业
      * @param staffedHours 店员在店时间，结构同上
      */
@@ -41,7 +43,9 @@ final class PickupResponses {
             List<String> closedDates,
             String note,
             boolean cancelNeedsStoreCheck,
-            String dueAmount) {
+            String dueAmount,
+            Instant closedUncollectedAt,
+            Instant cancelUntil) {
         static PickupInfoResponse of(BuyerPickupApi.PickupInfo p) {
             return new PickupInfoResponse(
                     p.status(),
@@ -62,7 +66,9 @@ final class PickupResponses {
                     p.closedDates(),
                     p.note(),
                     p.cancelNeedsStoreCheck(),
-                    p.due() == null ? null : p.due().amount().toPlainString());
+                    p.due() == null ? null : p.due().amount().toPlainString(),
+                    p.closedUncollectedAt(),
+                    p.cancelUntil());
         }
     }
 

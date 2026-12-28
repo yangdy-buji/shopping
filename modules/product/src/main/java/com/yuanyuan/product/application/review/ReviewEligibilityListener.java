@@ -57,6 +57,9 @@ class ReviewEligibilityListener {
 
     @ApplicationModuleListener
     void on(OrderCompleted e) {
+        if (OrderCompleted.UNCOLLECTED.equals(e.completeType())) {
+            return; // 自提逾期未取：没有拿到货，不能评价（cn-#149）
+        }
         if (e.deliveryBy() == null || e.lines() == null || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }

@@ -244,13 +244,17 @@ public class CheckoutPageAssembler {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("mode", p.selected() ? "PICKUP" : "DELIVERY");
             d.put("pickupAvailable", p.reason() == null);
+            d.put("pickupOnly", p.pickupOnly());
             d.put("reasonCode", p.reason());
             d.put(
                     "reason",
                     p.reason() == null
                             ? null
                             : i18n.text(
-                                    "price.warning.PICKUP_UNAVAILABLE." + p.reason(),
+                                    (p.pickupOnly()
+                                                    ? "price.warning.PICKUP_ONLY."
+                                                    : "price.warning.PICKUP_UNAVAILABLE.")
+                                            + p.reason(),
                                     List.of(),
                                     null,
                                     ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
@@ -282,6 +286,9 @@ public class CheckoutPageAssembler {
             m.put("staffedHours", s.staffedHours());
             m.put("closedDates", s.closedDates());
             m.put("readyAt", String.valueOf(s.readyAt()));
+            m.put(
+                    "cancelUntil",
+                    s.cancelUntil() == null ? null : s.cancelUntil().toString());
             m.put("selfMaxAmount", money(s.selfMaxAmount()));
             m.put("note", s.note());
             return m;

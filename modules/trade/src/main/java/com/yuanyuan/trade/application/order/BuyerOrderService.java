@@ -133,7 +133,7 @@ class BuyerOrderService implements BuyerOrderApi {
                             o.orderNo,
                             o.parentOrderNo,
                             status,
-                            OrderViews.buyerStatusText(o),
+                            OrderViews.buyerStatusText(o, facts),
                             views.lines(items.getOrDefault(o.orderNo, List.of()), facts),
                             Money.of(o.payAmount, SiteContext.currency()),
                             views.actions(o, parent, Viewer.BUYER, facts),

@@ -6,6 +6,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.fulfillment.api.PickupApi;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.ActionView;
@@ -58,6 +59,7 @@ public class OrderViews {
     private final ServiceAppointmentApi appointments;
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
     private final com.yuanyuan.trade.infrastructure.OrderProgressMapper progress;
+    private final PickupApi pickups;
 
     OrderViews(
             OrderLines orders,
@@ -67,7 +69,9 @@ public class OrderViews {
             com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes,
             ServiceAppointmentApi appointments,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
-            com.yuanyuan.trade.infrastructure.OrderProgressMapper progress) {
+            com.yuanyuan.trade.infrastructure.OrderProgressMapper progress,
+            PickupApi pickups) {
+        this.pickups = pickups;
         this.extDefinitions = extDefinitions;
         this.progress = progress;
         this.appointments = appointments;
@@ -86,6 +90,20 @@ public class OrderViews {
         private final Map<String, List<TradeOrderRow>> siblings = new java.util.HashMap<>();
         private final Map<String, Boolean> disputed = new java.util.HashMap<>();
         private final Map<String, List<ServiceAppointmentApi.WorkOrderView>> workOrders = new java.util.HashMap<>();
+        private final Map<String, java.util.Optional<PickupApi.OrderPickup>> pickupFacts = new java.util.HashMap<>();
+
+        /** 自提单在履约的情况；不是自提、还没付款或自提单还没建好为 null。 */
+        PickupApi.OrderPickup pickupOf(TradeOrderRow o) {
+            if (!pickup(o) || o.paidAt == null) {
+                return null;
+            }
+            return pickupFacts
+                    .computeIfAbsent(
+                            o.orderNo,
+                            no -> java.util.Optional.ofNullable(
+                                    pickups.orders(List.of(no)).get(no)))
+                    .orElse(null);
+        }
 
         List<TradeOrderRow> siblings(String parentOrderNo) {
             return siblings.computeIfAbsent(parentOrderNo, orders::ordersOf);
@@ -118,6 +136,14 @@ public class OrderViews {
         List<String> nos = rows.stream().map(o -> o.orderNo).toList();
         java.util.Set<String> open = new java.util.HashSet<>(disputes.openAmong(nos));
         nos.forEach(no -> f.disputed.put(no, open.contains(no)));
+        List<String> pickupNos = rows.stream()
+                .filter(o -> pickup(o) && o.paidAt != null)
+                .map(o -> o.orderNo)
+                .toList();
+        if (!pickupNos.isEmpty()) {
+            Map<String, PickupApi.OrderPickup> found = pickups.orders(pickupNos);
+            pickupNos.forEach(no -> f.pickupFacts.put(no, java.util.Optional.ofNullable(found.get(no))));
+        }
         return f;
     }
 
@@ -141,13 +167,12 @@ public class OrderViews {
                     && o.paidAt != null) {
                 // 付款后取消：截止 = 冷静期末（之前为一键取消、之后为申请取消，原因由 OrderCancelService 按同一冷静期判定）
                 ActionView a = out.get(i);
-                out.set(
-                        i,
-                        new ActionView(
-                                a.code(),
-                                true,
-                                a.reason(),
-                                instant(o.paidAt).plus(OrderCancelService.coolingPeriod(config))));
+                Instant until = instant(o.paidAt).plus(OrderCancelService.coolingPeriod(config));
+                PickupApi.OrderPickup po = f.pickupOf(o);
+                if (po != null && po.cancelUntil() != null && po.cancelUntil().isBefore(until)) {
+                    until = po.cancelUntil(); // 自提截单早于冷静期末
+                }
+                out.set(i, new ActionView(a.code(), true, a.reason(), until));
             }
         }
         return out;
@@ -188,7 +213,19 @@ public class OrderViews {
                         f.disputed(o.orderNo),
                         o.paidAt != null),
                 serviceHints(o, f),
-                pickup(o));
+                pickup(o),
+                pickupLock(o, f));
+    }
+
+    private static String pickupLock(TradeOrderRow o, Facts f) {
+        PickupApi.OrderPickup po = OrderStatus.WAIT_SHIP.name().equals(o.status) ? f.pickupOf(o) : null;
+        return po == null ? null : po.cancelLock();
+    }
+
+    /** 已按逾期未取结案：货没有交给买家（cn-#149）。 */
+    static boolean uncollected(TradeOrderRow o, Facts f) {
+        PickupApi.OrderPickup po = o.shippedAt == null ? null : f.pickupOf(o);
+        return po != null && po.uncollected();
     }
 
     /** 服务行的工单状态与可否预约 / 改约（履约判定，这里只转述）。返工单优先：同一服务行取最新一张。 */
@@ -220,7 +257,8 @@ public class OrderViews {
             timeline.add(new OrderDetailView.TimelineEntry("Paid", instant(o.paidAt)));
         }
         if (o.shippedAt != null && pickup(o)) {
-            timeline.add(new OrderDetailView.TimelineEntry("Picked up", instant(o.shippedAt)));
+            timeline.add(new OrderDetailView.TimelineEntry(
+                    uncollected(o, f) ? "Not picked up" : "Picked up", instant(o.shippedAt)));
         } else if (o.shippedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Shipped", instant(o.shippedAt)));
         }
@@ -236,7 +274,7 @@ public class OrderViews {
         if (o.closedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Canceled", instant(o.closedAt)));
         }
-        String statusText = viewer == Viewer.BUYER ? buyerStatusText(o) : BuiltinFlow.opsStatusText(status);
+        String statusText = viewer == Viewer.BUYER ? buyerStatusText(o, f) : BuiltinFlow.opsStatusText(status);
         Map<String, String> ext = TradeJson.readStringMap(o.extAttrs);
         return new OrderDetailView(
                 o.orderNo,
@@ -294,9 +332,12 @@ public class OrderViews {
     }
 
     /** 买家文案：已发货且全部签收显示 Delivered（买家端全局规范）。 */
-    static String buyerStatusText(TradeOrderRow o) {
+    static String buyerStatusText(TradeOrderRow o, Facts f) {
         OrderStatus status = OrderStatus.valueOf(o.status);
         if (pickup(o)) {
+            if ((status == OrderStatus.SHIPPED || status == OrderStatus.COMPLETED) && uncollected(o, f)) {
+                return BuiltinFlow.pickupUncollectedText();
+            }
             return BuiltinFlow.pickupStatusText(status);
         }
         if (status == OrderStatus.SHIPPED && o.deliveredAt != null) {

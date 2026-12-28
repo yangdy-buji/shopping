@@ -52,6 +52,9 @@ public class PickupOrderRow {
     /** 到店须补的差价（实际偏重），买家扫店内收款码支付，不经过平台；没有为空。 */
     public BigDecimal dueAmount;
 
+    /** 买家可以自己取消到这个时刻（截单）；为空不限。 */
+    public LocalDateTime cancelUntil;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
 }

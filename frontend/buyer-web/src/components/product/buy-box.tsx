@@ -61,7 +61,7 @@ export function BuyBox({
       {!discontinued && offer?.inStock === false && page.productId && offer.offerId && offer.fulfillmentType === "PHYSICAL" && (
         <StockAlertButton productId={page.productId} offerId={offer.offerId} returnTo={page.url ?? "/"} />
       )}
-      {inStock && offer?.offerId && offer.fulfillmentType === "PHYSICAL" && (
+      {inStock && offer?.offerId && offer.fulfillmentType === "PHYSICAL" && !offer.pickupOnly && (
         <DeliveryEstimateBox
           offerId={offer.offerId}
           price={offer.priceHidden ? undefined : (offer.price?.unitPrice as MoneyData | undefined)}
@@ -71,7 +71,12 @@ export function BuyBox({
       {offer && (
         // 购买区保障信息（VS Mall 改版 #629：送达、退货、支付安全、发货方），每项的值都来自商品 / 促销数据
         <dl className="space-y-3.5 rounded-[var(--radius-card)] bg-surface-muted px-5 py-[18px] text-sm leading-normal" data-testid="assurances">
-          {offer.fulfillmentType === "PHYSICAL" && freeShipping && (
+          {offer.pickupOnly && (
+            <Assurance icon={TRUST_ICONS.truck} term={tr("shipping")}>
+              {tr("pickupOnly")}
+            </Assurance>
+          )}
+          {offer.fulfillmentType === "PHYSICAL" && !offer.pickupOnly && freeShipping && (
             <Assurance icon={TRUST_ICONS.truck} term={tr("shipping")}>
               {freeShippingLine}
             </Assurance>

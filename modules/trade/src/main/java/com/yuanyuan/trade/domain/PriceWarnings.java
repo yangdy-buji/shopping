@@ -25,6 +25,13 @@ public final class PriceWarnings {
     public static final String ADDRESS_REQUIRED = "ADDRESS_REQUIRED";
     /** 选了到店自提但现在不能自提；文案变体为 TradePricingFacts.Pickup 的原因码（cn-#144）。 */
     public static final String PICKUP_UNAVAILABLE = "PICKUP_UNAVAILABLE";
+    /**
+     * 有商品只能到店自提（生鲜，cn-#147），但选的是快递，或这一单不能自提；文案变体为不能自提的原因码，
+     * 没有可自提的门店为 {@link #V_NO_STORE}，能自提（只是没选）时没有变体。
+     */
+    public static final String PICKUP_ONLY = "PICKUP_ONLY";
+
+    public static final String V_NO_STORE = "NO_STORE";
     /** 结算页补充：自提没有取货人姓名或手机号。 */
     public static final String PICKUP_CONTACT_REQUIRED = "PICKUP_CONTACT_REQUIRED";
     /** 结算页补充：行上的买家属性缺必选或已失效（提交时 TRADE_EXT_ATTR_REQUIRED / INVALID，变更 iteration-5 #410）。 */
@@ -53,6 +60,7 @@ public final class PriceWarnings {
             ADDRESS_REQUIRED,
             ATTR_REQUIRED,
             PICKUP_UNAVAILABLE,
+            PICKUP_ONLY,
             PICKUP_CONTACT_REQUIRED,
             SERVICE_NOT_AVAILABLE,
             SLOT_REQUIRED,

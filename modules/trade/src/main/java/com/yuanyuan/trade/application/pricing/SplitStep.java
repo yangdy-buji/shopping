@@ -87,7 +87,17 @@ public class SplitStep implements PriceStep {
             }
         }
         facts.pickup = pickup(ctx, physicalBySeller);
-        if (facts.pickup != null && facts.pickup.selected() && facts.pickup.reason() != null) {
+        facts.pickupOnlyLines = physicalBySeller.values().stream()
+                .flatMap(List::stream)
+                .filter(l -> {
+                    OfferSnapshotView o = facts.offers.get(l.offerId());
+                    return o != null && o.pickupOnly();
+                })
+                .map(PriceLine::lineKey)
+                .toList();
+        if (!facts.pickupOnlyLines.isEmpty()) {
+            pickupOnly(ctx, facts);
+        } else if (facts.pickup != null && facts.pickup.selected() && facts.pickup.reason() != null) {
             ctx.warn(PriceWarnings.variant(PriceWarnings.PICKUP_UNAVAILABLE, null, facts.pickup.reason()));
         }
         String zip = ctx.shipTo() == null ? null : ctx.shipTo().zip();
@@ -107,7 +117,8 @@ public class SplitStep implements PriceStep {
                 // 自提缺货已由 PICKUP_UNAVAILABLE 说明，不再说“无法配送到此地址”
                 if (facts.previewWarehouse.get(l.lineKey()) == null
                         && l.itemType() == ItemType.GOODS
-                        && facts.pickupWarehouse() == null) {
+                        && facts.pickupWarehouse() == null
+                        && !facts.pickupOnlyLines.contains(l.lineKey())) {
                     ctx.warn(PriceWarnings.of(PriceWarnings.UNDELIVERABLE, l.lineKey()));
                 }
             }
@@ -129,6 +140,18 @@ public class SplitStep implements PriceStep {
             if (!provider && !pickup) {
                 estimate(fulfillment, ctx, facts, g);
             }
+        }
+    }
+
+    /** 只能自提的商品：选了自提且可以自提才放行，其余一律阻断（总开关关着、没有门店时也不能退回快递）。 */
+    private static void pickupOnly(PriceContext ctx, TradePricingFacts facts) {
+        TradePricingFacts.Pickup p = facts.pickup;
+        if (p != null && p.selected() && p.reason() == null) {
+            return;
+        }
+        String variant = p == null ? PriceWarnings.V_NO_STORE : p.reason();
+        for (String key : facts.pickupOnlyLines) {
+            ctx.warn(PriceWarnings.variant(PriceWarnings.PICKUP_ONLY, key, variant));
         }
     }
 

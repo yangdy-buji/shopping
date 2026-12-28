@@ -83,7 +83,7 @@ describe("isZeroAmount", () => {
 describe("结算页零元单", () => {
   it("到店自提：没勾选“逾期不退款”时提示并不提交，勾选后带条款版本提交", async () => {
     const page = zeroPage();
-    page.components = { ...page.components, fulfillMode: { id: "fulfillMode", type: "fulfillMode", data: { mode: "PICKUP", pickupAvailable: true, requiredTerms: ["PICKUP_NO_REFUND_V1"] }, actions: [] } };
+    page.components = { ...page.components, fulfillMode: { id: "fulfillMode", type: "fulfillMode", data: { mode: "PICKUP", pickupAvailable: true, requiredTerms: ["PICKUP_NO_REFUND_V2"] }, actions: [] } };
     serve(
       { path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } },
       { path: "/api/buyer/v1/payment-methods", body: [] },
@@ -98,7 +98,7 @@ describe("结算页零元单", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /not picked up in time/ }));
     expect(screen.queryByText("Tick the box above before you pay.")).toBeNull();
     fireEvent.click(button);
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/submit"))?.body).toMatchObject({ acceptedTermsVersions: ["PICKUP_NO_REFUND_V1"] }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/submit"))?.body).toMatchObject({ acceptedTermsVersions: ["PICKUP_NO_REFUND_V2"] }));
   });
 
   it("不显示卡与 PayPal、按钮 Place order、提交不带支付方式并进入结果页", async () => {

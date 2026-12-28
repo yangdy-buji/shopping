@@ -37,6 +37,8 @@ export const pickupApi = {
     }),
   newKey: () => newIdempotencyKey(),
   record: (no: string | undefined, reason: string) => request<void>(one(no, "record"), { method: "POST", body: { reason } }),
+  closeUncollected: (no: string | undefined, reason: string) =>
+    request<void>(one(no, "close-uncollected"), { method: "POST", body: { reason } }),
   extend: (no: string | undefined, days: number) => request<void>(one(no, "extend"), { method: "POST", body: { days } }),
   contact: (no: string | undefined) => request<PickupContact>(one(no, "contact/reveal"), { method: "POST" }),
   confirmExpired: (no: string | undefined) => request<void>(one(no, "confirm-expired"), { method: "POST" }),
@@ -57,6 +59,7 @@ export const PICKUP_METHOD_LABELS: Record<string, string> = {
   STAFF_CODE: t("店员核对取货码"),
   SELF_SCAN: t("买家自助扫码"),
   STAFF_RECORDED: t("店员补记"),
+  UNCOLLECTED: t("逾期未取结案"),
 };
 
 /** 打印包裹标签：100×150 毫米，与顺丰面单同一种纸、同一台打印机；每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */

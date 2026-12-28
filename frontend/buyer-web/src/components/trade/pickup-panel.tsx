@@ -18,7 +18,8 @@ export function usePickupTime(): (at: string | undefined) => string {
 }
 
 /** 自提订单的标题：备货中 / 待取货 / 已取货；其余（已取消等）用订单状态文案。 */
-export function pickupTitleKey(status: string | undefined, orderStatus: string | undefined): "preparing" | "ready" | "pickedUp" | null {
+export function pickupTitleKey(status: string | undefined, orderStatus: string | undefined, uncollected = false): "preparing" | "ready" | "pickedUp" | null {
+  if (uncollected) return null; // 逾期未取已结案：用订单状态文案
   if (orderStatus === "CLOSED" || orderStatus === "WAIT_PAY" || orderStatus === "COMPLETED") return null;
   if (status === "READY_FOR_PICKUP") return "ready";
   if (status === "DELIVERED") return "pickedUp";
@@ -31,6 +32,7 @@ export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { order
   const locale = useLocale();
   const time = usePickupTime();
   const [showCode, setShowCode] = useState(false);
+  const [now] = useState(() => Date.now());
   const open = orderStatus === "WAIT_SHIP";
   const ready = open && pickup.status === "READY_FOR_PICKUP" && !pickup.refunding;
   const dayName = dayNameOf(locale);
@@ -51,6 +53,10 @@ export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { order
         <p className="text-sm">{pickup.expectedReadyAt ? t("expectedReady", { time: time(pickup.expectedReadyAt) }) : t("preparingNote")}</p>
       )}
       {pickup.pickedUpAt && <p className="text-sm">{t("pickedUpAt", { time: time(pickup.pickedUpAt) })}</p>}
+      {pickup.closedUncollectedAt && <p role="status" className="text-sm font-medium">{t("closedUncollected", { time: time(pickup.closedUncollectedAt) })}</p>}
+      {open && !pickup.refunding && pickup.cancelUntil && Date.parse(pickup.cancelUntil) > now && (
+        <p className="text-sm text-ink-muted">{t("cancelUntil", { time: time(pickup.cancelUntil) })}</p>
+      )}
       {ready && (
         <div className="space-y-3">
           {pickup.holdUntil && <p className="text-sm font-medium">{t("holdUntil", { time: time(pickup.holdUntil) })}</p>}

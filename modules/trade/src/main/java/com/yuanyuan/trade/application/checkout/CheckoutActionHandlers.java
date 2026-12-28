@@ -314,6 +314,11 @@ final class CheckoutActionHandlers {
         public Outcome apply(Input in, CheckoutAction.SetFulfillMode a, Context ctx) {
             CheckoutSession.PickupChoice old = in.pickup();
             if (CheckoutAction.SetFulfillMode.DELIVERY.equals(a.mode())) {
+                if (ctx.last() != null
+                        && ctx.last().pickup() != null
+                        && ctx.last().pickup().pickupOnly()) {
+                    throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupOnly"));
+                }
                 return Outcome.of(
                         old == null
                                 ? in

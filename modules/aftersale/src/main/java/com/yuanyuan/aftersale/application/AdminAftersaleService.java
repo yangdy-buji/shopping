@@ -49,6 +49,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     private final ForceRefundReviews reviews;
     private final OrderEntries entries;
     private final OrderFactsService facts;
+    private final PickupLimits pickupLimits;
 
     AdminAftersaleService(
             AftersaleSupport s,
@@ -59,7 +60,9 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             AftersaleTimeoutService timeouts,
             ForceRefundReviews reviews,
             OrderEntries entries,
-            OrderFactsService facts) {
+            OrderFactsService facts,
+            PickupLimits pickupLimits) {
+        this.pickupLimits = pickupLimits;
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -139,7 +142,8 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     }
 
     private String pickupDifference(PickupDifferenceCommand cmd) {
-        var order = facts.load(cmd.orderNo(), "", false).order();
+        var ctx = facts.load(cmd.orderNo(), "", false);
+        var order = ctx.order();
         if (order.sellerId() != cmd.sellerId()) {
             throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
         }
@@ -148,6 +152,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
                     AftersaleError.AFTERSALE_NOT_ELIGIBLE,
                     MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "pickupDifferenceAfterHandOver"));
         }
+        pickupLimits.require(ctx, false); // 逾期未取结案的没有差价可退
         Money max = s.configMoney(PICKUP_DIFF_MAX_KEY, Money.of(PICKUP_DIFF_MAX, SiteContext.currency()));
         BigDecimal prior = store.orders.appliedTotal(cmd.orderNo(), PICKUP_DIFF_REASON);
         if (cmd.amount() == null
