@@ -3931,6 +3931,23 @@ class CnSiteIntegrationTest {
                 .asString();
         assertThat(get.apply("?tab=ALL&keyword=" + order)).contains(no).doesNotContain("13800975011");
         assertThat(get.apply("?tab=READY&keyword=" + pickupNo)).contains(no);
+        // 店员要打电话催领：点开才给完整号码，并记审计（不含号码）；不存在的、已交货的单不给
+        HttpResponse<String> contact = post(admin, cookies, desk + "/" + no + "/contact/reveal", "{}");
+        assertThat(contact.statusCode()).as(contact.body()).isEqualTo(200);
+        assertThat(contact.body()).contains("13800975011", "李四");
+        eventually(() -> assertThat(getPath(admin, "/api/admin/v1/system/audit-logs?action=fulfillment:pickup:contact")
+                        .body())
+                .contains(no)
+                .doesNotContain("13800975011"));
+        assertThat(post(admin, cookies, desk + "/NOPE/contact/reveal", "{}").body())
+                .contains("FUL_PICKUP_NOT_FOUND");
+        String handed = jdbc.sql("SELECT delivery_no FROM pickup_order WHERE handed_over_at IS NOT NULL LIMIT 1")
+                .query(String.class)
+                .single();
+        assertThat(post(admin, cookies, desk + "/" + handed + "/contact/reveal", "{}")
+                        .body())
+                .contains("FUL_PICKUP_NOT_ALLOWED")
+                .doesNotContain("13800975011");
         eventually(() -> assertThat(getPath(admin, "/api/admin/v1/system/audit-logs?action=fulfillment:pickup:ready")
                         .body())
                 .contains(no));

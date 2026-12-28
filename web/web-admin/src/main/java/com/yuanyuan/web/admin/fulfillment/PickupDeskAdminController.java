@@ -314,6 +314,17 @@ class PickupDeskAdminController {
                 Map.of("itemId", req.itemId(), "amount", amount == null ? "" : amount.toPlainString()));
     }
 
+    record PickupContactView(String name, String phone) {}
+
+    @Operation(summary = "查看取货人完整手机号，供店员电话催领；只限备货中和待取货的单，每次查看记审计")
+    @RequirePermission(Permissions.FULFILLMENT_PICKUP)
+    @PostMapping("/{deliveryNo}/contact/reveal")
+    PickupContactView revealContact(@PathVariable String deliveryNo, HttpServletRequest http) {
+        PickupDeskApi.PickupContact c = desk.contact(SELLER, deliveryNo);
+        record(http, "fulfillment:pickup:contact", deliveryNo, Map.of()); // 先记审计再返回，记不上就不给明文
+        return new PickupContactView(c.name(), c.phone());
+    }
+
     private static DeskCommand command(String deliveryNo, HttpServletRequest http) {
         return new DeskCommand(SELLER, deliveryNo, Auth.admin(http).accountId());
     }

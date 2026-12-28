@@ -9856,6 +9856,37 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/contact/reveal": {
+      "post": {
+        "operationId": "revealContact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupContactView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看取货人完整手机号，供店员电话催领；只限备货中和待取货的单，每次查看记审计",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/pickups/{deliveryNo}/extend": {
       "post": {
         "operationId": "extend_1",
@@ -42449,6 +42480,17 @@
           "offlinePending": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PickupContactView": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
           }
         }
       },

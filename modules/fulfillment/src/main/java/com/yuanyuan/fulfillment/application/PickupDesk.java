@@ -565,6 +565,21 @@ class PickupDesk implements PickupDeskApi {
                 s.bizCodeOfDelivery(l.d)));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PickupContact contact(long sellerId, String deliveryNo) {
+        PickupOrderRow po = find(deliveryNo);
+        if (po == null || po.sellerId != sellerId) {
+            throw new BizException(FulfillmentError.FUL_PICKUP_NOT_FOUND);
+        }
+        DeliveryOrderRow d = s.delivery(deliveryNo);
+        if (!OPEN.contains(d.status)) {
+            throw notAllowed("closed"); // 交货或取消后没有联系的理由
+        }
+        PostalAddressDto contact = s.decrypt(d.receiverSnapshot).address();
+        return new PickupContact(contact == null ? null : contact.name(), contact == null ? null : contact.phone());
+    }
+
     // ================================================================ 列表
 
     @Override

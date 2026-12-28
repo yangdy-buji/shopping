@@ -3908,6 +3908,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/contact/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看取货人完整手机号，供店员电话催领；只限备货中和待取货的单，每次查看记审计 */
+        post: operations["revealContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/pickups/{deliveryNo}/extend": {
         parameters: {
             query?: never;
@@ -15815,6 +15832,10 @@ export interface components {
             /** Format: int64 */
             offlinePending?: number;
         };
+        PickupContactView: {
+            name?: string;
+            phone?: string;
+        };
         PickupDeskItem: {
             itemId?: string;
             quantity?: string;
@@ -25886,6 +25907,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    revealContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupContactView"];
+                };
             };
         };
     };

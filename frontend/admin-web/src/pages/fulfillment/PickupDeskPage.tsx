@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Card, Checkbox, Descriptions, Input, InputNumber, Modal, QRCode, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Card, Checkbox, Descriptions, Input, InputNumber, Modal, QRCode, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { t } from "../../i18n";
@@ -84,6 +84,25 @@ export function PickupDeskPage() {
       okText: t("包裹还在，退款"),
       onOk: () => run(() => pickupApi.confirmExpired(o.deliveryNo), t("已发起退款")),
     });
+
+  /** 点开才取完整号码（后端记审计），不留在列表里。 */
+  const showPhone = async (o: PickupOrder) => {
+    try {
+      const c = await pickupApi.contact(o.deliveryNo);
+      modal.info({
+        title: t("{{name}} 的电话", { name: c.name ?? "" }),
+        content: c.phone ? (
+          <Typography.Text copyable strong style={{ fontSize: 20 }}>
+            {c.phone}
+          </Typography.Text>
+        ) : (
+          t("没有留电话")
+        ),
+      });
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    }
+  };
 
   const actions = (o: PickupOrder) => {
     if (o.refundReason && !o.handedOverAt) return <Tag color="orange">{t("退款中或已退款")}</Tag>;
@@ -192,7 +211,19 @@ export function PickupDeskPage() {
             { title: t("取货号"), dataIndex: "pickupNo", render: (v?: string) => (v ? <b>{v}</b> : "—") },
             { title: t("订单"), dataIndex: "orderNo" },
             { title: t("商品"), render: (_, o) => itemsText(o) },
-            { title: t("取货人"), render: (_, o) => `${o.contactName ?? ""} ${o.phoneMasked ?? ""}` },
+            {
+              title: t("取货人"),
+              render: (_, o) => (
+                <Space size={4}>
+                  {`${o.contactName ?? ""} ${o.phoneMasked ?? ""}`}
+                  {(o.status === "PENDING_PICKUP_PREP" || o.status === "READY_FOR_PICKUP") && (
+                    <Button size="small" type="link" onClick={() => showPhone(o)}>
+                      {t("查看电话")}
+                    </Button>
+                  )}
+                </Space>
+              ),
+            },
             { title: t("状态"), dataIndex: "status", render: (v: string) => STATUS_LABELS[v] ?? v },
             tab === "PREPARING"
               ? { title: t("预计备好"), dataIndex: "expectedReadyAt", render: late }

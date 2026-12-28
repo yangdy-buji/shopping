@@ -6,6 +6,7 @@ export type PickupOrder = S["PickupDeskOrder"];
 export type PickupLabel = S["PickupDeskLabel"];
 export type PickupPage = S["PageResultPickupDeskOrder"];
 export type PickupStore = S["PickupDeskStore"];
+export type PickupContact = S["PickupContactView"];
 
 const base = "/api/admin/v1/fulfillment/pickups";
 const one = (deliveryNo: string | undefined, action: string) => `${base}/${encodeURIComponent(deliveryNo ?? "")}/${action}`;
@@ -37,6 +38,7 @@ export const pickupApi = {
   newKey: () => newIdempotencyKey(),
   record: (no: string | undefined, reason: string) => request<void>(one(no, "record"), { method: "POST", body: { reason } }),
   extend: (no: string | undefined, days: number) => request<void>(one(no, "extend"), { method: "POST", body: { days } }),
+  contact: (no: string | undefined) => request<PickupContact>(one(no, "contact/reveal"), { method: "POST" }),
   confirmExpired: (no: string | undefined) => request<void>(one(no, "confirm-expired"), { method: "POST" }),
 };
 

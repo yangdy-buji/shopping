@@ -122,6 +122,21 @@ describe("门店自提（cn-#144）", () => {
     expect(screen.getByRole("button", { name: /延\s?长/ })).toBeTruthy();
   });
 
+  it("查看电话：点开才取完整号码；已交货的单没有入口", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", overdue: true }), { method: "POST", path: `${base}/D1/contact/reveal`, body: { name: "李四", phone: "13800975011" } });
+    const view = renderPage(<PickupDeskPage />);
+    const open = await screen.findByRole("button", { name: "查看电话" });
+    expect(screen.queryByText("13800975011")).toBeNull();
+    fireEvent.click(open);
+    expect(await screen.findByText("13800975011")).toBeTruthy();
+    view.unmount();
+
+    serve(stores, list({ ...order, status: "DELIVERED", handedOverAt: "2026-12-29T06:00:00Z" }));
+    renderPage(<PickupDeskPage />);
+    await screen.findByRole("button", { name: "退差价" });
+    expect(screen.queryByRole("button", { name: "查看电话" })).toBeNull();
+  });
+
   it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
     serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }), {
       method: "POST",
