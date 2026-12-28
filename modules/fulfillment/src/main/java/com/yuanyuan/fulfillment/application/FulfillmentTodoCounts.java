@@ -125,10 +125,12 @@ class FulfillmentTodoCounts implements TodoCountApi {
                 case "PICKUP_TO_CONFIRM" ->
                     count(
                             sellerId,
-                            "SELECT COUNT(*) FROM pickup_order WHERE expire_pending_at IS NOT NULL"
+                            "SELECT COUNT(*) FROM pickup_order WHERE delivery_no IN (SELECT delivery_no"
+                                    + " FROM delivery_order WHERE status = 'READY_FOR_PICKUP')"
+                                    + " AND (cancel_requested_at IS NOT NULL OR (expire_pending_at IS NOT NULL"
                                     + " AND refund_requested_at IS NULL AND delivery_no IN (SELECT delivery_no"
                                     + " FROM delivery_order WHERE status = 'READY_FOR_PICKUP'"
-                                    + " AND aftersale_hold IS NULL AND dispute_hold IS NULL)" + seller);
+                                    + " AND aftersale_hold IS NULL AND dispute_hold IS NULL)))" + seller);
                 case "WORK_ORDER_UNASSIGNED" ->
                     count(
                             sellerId,

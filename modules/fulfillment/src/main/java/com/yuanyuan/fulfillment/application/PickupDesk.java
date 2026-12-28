@@ -90,6 +90,8 @@ class PickupDesk implements PickupDeskApi {
     private final PickupOrderMapper pickups;
     private final ShipmentProgress progress;
     private final MerchantApi merchants;
+    private final PickupShelfChecks shelf;
+    private final DeliveryIntercepts intercepts;
     private final TransactionTemplate tx;
 
     PickupDesk(
@@ -98,12 +100,16 @@ class PickupDesk implements PickupDeskApi {
             PickupOrderMapper pickups,
             ShipmentProgress progress,
             MerchantApi merchants,
+            PickupShelfChecks shelf,
+            DeliveryIntercepts intercepts,
             PlatformTransactionManager txm) {
         this.s = s;
         this.keys = keys;
         this.pickups = pickups;
         this.progress = progress;
         this.merchants = merchants;
+        this.shelf = shelf;
+        this.intercepts = intercepts;
         this.tx = new TransactionTemplate(txm);
     }
 
@@ -287,8 +293,17 @@ class PickupDesk implements PickupDeskApi {
         String note = requireNote(reason);
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
-        requireNoHold(l);
+        String cancelNo = l.po.cancelAftersaleNo;
+        if (cancelNo != null) {
+            requireNoDisputeOrRisk(l); // 在等确认的取消本身不挡：查实已取走，这次取消不退款
+            clearCancel(l.po);
+        } else {
+            requireNoHold(l);
+        }
         deliver(l, STAFF_RECORDED, cmd.operatorId(), note);
+        if (cancelNo != null) {
+            intercepts.resolveShelfCheck(cancelNo, false);
+        }
     }
 
     /** 出库并签收（无运单包裹，同送装提货）：库存扣减、发货单、履约单与事件都在本事务内。 */
@@ -335,9 +350,16 @@ class PickupDesk implements PickupDeskApi {
 
     @Override
     @Transactional
-    public void confirmExpired(DeskCommand cmd) {
+    public void confirmOnShelf(DeskCommand cmd) {
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
+        String cancelNo = l.po.cancelAftersaleNo;
+        if (cancelNo != null) {
+            clearCancel(l.po);
+            save(l.po);
+            intercepts.resolveShelfCheck(cancelNo, true);
+            return;
+        }
         requireNoHold(l);
         if (!expired(l.po, store(l.po.storeId), s.now())) {
             throw notAllowed("notExpired");
@@ -358,6 +380,7 @@ class PickupDesk implements PickupDeskApi {
         po.refundRequestedAt = null;
         po.refundReason = null;
         po.refundNote = null;
+        clearCancel(po);
         boolean ready = DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status);
         if (ready) {
             startHold(po, store(po.storeId), s.now());
@@ -422,9 +445,7 @@ class PickupDesk implements PickupDeskApi {
         if (l == null || l.po.expirePendingAt != null || postponed(l.po)) {
             return;
         }
-        StoreView store = store(l.po.storeId);
-        if (Boolean.TRUE.equals(l.po.selfService)
-                || (store != null && store.pickup().selfServiceEnabled())) {
+        if (shelf.needed(l.po)) {
             // 可能已被拿走而没扫码：店员确认包裹还在，才退款
             l.po.expirePendingAt = s.nowLdt();
             save(l.po);
@@ -522,9 +543,11 @@ class PickupDesk implements PickupDeskApi {
                 w.inSql("delivery_no", WITH_STATUS + "status = 'READY_FOR_PICKUP'")
                         .orderByAsc("hold_until");
             case "TO_CONFIRM" ->
-                w.inSql("delivery_no", COUNTING)
-                        .isNotNull("expire_pending_at")
-                        .isNull("refund_requested_at")
+                w.inSql("delivery_no", WITH_STATUS + "status = 'READY_FOR_PICKUP'")
+                        .and(x -> x.isNotNull("cancel_requested_at")
+                                .or(y -> y.inSql("delivery_no", COUNTING)
+                                        .isNotNull("expire_pending_at")
+                                        .isNull("refund_requested_at")))
                         .orderByAsc("hold_until");
             case "DONE" -> w.isNotNull("handed_over_at").orderByDesc("handed_over_at");
             default -> w.orderByDesc("created_at");
@@ -576,13 +599,14 @@ class PickupDesk implements PickupDeskApi {
                 FulfillmentStore.instant(po.expectedReadyAt),
                 FulfillmentStore.instant(po.readyAt),
                 po.holdFrom == null ? null : deadline(po, store),
-                po.expirePendingAt != null && OPEN.contains(d.status),
+                (po.expirePendingAt != null || po.cancelRequestedAt != null) && OPEN.contains(d.status),
                 po.refundReason,
                 block,
                 FulfillmentStore.instant(po.handedOverAt),
                 po.handedMethod,
                 po.handedBy,
-                po.handedNote);
+                po.handedNote,
+                FulfillmentStore.instant(po.cancelRequestedAt));
     }
 
     private String block(PickupOrderRow po, DeliveryOrderRow d, StoreView store, long storeId) {
@@ -591,6 +615,9 @@ class PickupDesk implements PickupDeskApi {
         }
         if (po.refundRequestedAt != null) {
             return "REFUNDING";
+        }
+        if (po.cancelRequestedAt != null) {
+            return "CANCEL_REQUESTED";
         }
         if (d.aftersaleHold != null || d.disputeHold != null || Boolean.TRUE.equals(d.riskHold)) {
             return "HOLD";
@@ -648,12 +675,21 @@ class PickupDesk implements PickupDeskApi {
         if (l.d.aftersaleHold != null) {
             throw new BizException(FulfillmentError.FUL_AFTERSALE_HOLD);
         }
+        requireNoDisputeOrRisk(l);
+    }
+
+    private static void requireNoDisputeOrRisk(Locked l) {
         if (l.d.disputeHold != null) {
             throw new BizException(FulfillmentError.FUL_DISPUTE_HOLD);
         }
         if (Boolean.TRUE.equals(l.d.riskHold)) {
             throw new BizException(FulfillmentError.FUL_RISK_HOLD);
         }
+    }
+
+    private static void clearCancel(PickupOrderRow po) {
+        po.cancelAftersaleNo = null;
+        po.cancelRequestedAt = null;
     }
 
     private void status(DeliveryOrderRow d, DeliveryStatus to) {
@@ -692,6 +728,8 @@ class PickupDesk implements PickupDeskApi {
                         .set("hold_until", po.holdUntil)
                         .set("reminded_at", po.remindedAt)
                         .set("expire_pending_at", po.expirePendingAt)
+                        .set("cancel_aftersale_no", po.cancelAftersaleNo)
+                        .set("cancel_requested_at", po.cancelRequestedAt)
                         .set("refund_requested_at", po.refundRequestedAt)
                         .set("refund_reason", po.refundReason)
                         .set("refund_note", po.refundNote)

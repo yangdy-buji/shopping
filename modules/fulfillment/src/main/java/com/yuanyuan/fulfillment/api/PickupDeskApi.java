@@ -27,7 +27,7 @@ public interface PickupDeskApi {
     /** 交货：出库并记签收，与买家取消、到期退款只有一个成功。 */
     void handOver(HandOver cmd);
 
-    /** 补记交货：货已被拿走但没有扫码；过了最晚取货时间也可以记，reason 必填。 */
+    /** 补记交货：货已被拿走但没有扫码；过了最晚取货时间也可以记，reason 必填。有等确认的取消时，取消随之不成立、不退款。 */
     void recordHandedOver(DeskCommand cmd, String reason);
 
     /** 延长保留 days 个营业日，累计不超过 fulfillment.pickup.extend-max-days；返回新的最晚取货时间。 */
@@ -36,8 +36,8 @@ public interface PickupDeskApi {
     /** 补打标签：换新令牌，旧标签失效；取货号不变。 */
     PickupLabel reissueLabel(DeskCommand cmd);
 
-    /** 已到期的自提单，店员确认包裹还在货架上，发起退款。 */
-    void confirmExpired(DeskCommand cmd);
+    /** 店员确认包裹还在货架上：买家已申请取消或退款的，按申请拦下并退款；已到期的，整单退款。 */
+    void confirmOnShelf(DeskCommand cmd);
 
     /** @param operatorId 店员账号 */
     record DeskCommand(long sellerId, String deliveryNo, long operatorId) {}
@@ -49,7 +49,7 @@ public interface PickupDeskApi {
     record HandOver(long sellerId, String deliveryNo, long storeId, String method, long operatorId, String note) {}
 
     /**
-     * @param tab PREPARING / READY / TO_CONFIRM（已到期待确认）/ DONE / ALL
+     * @param tab PREPARING / READY / TO_CONFIRM（到期或申请取消，待店员确认包裹还在）/ DONE / ALL
      * @param keyword 订单号或取货号，可空
      */
     record PickupQuery(long sellerId, Long storeId, String tab, String keyword, PageQuery page) {}
@@ -74,8 +74,9 @@ public interface PickupDeskApi {
     /**
      * @param contactName 取货人姓名
      * @param phoneMasked 掩码后的取货人手机号
-     * @param block 现在不能交货的原因（NOT_READY / WRONG_STORE / EXPIRED / REFUNDING / HOLD / CLOSED），可以交货为空
+     * @param block 现在不能交货的原因（NOT_READY / WRONG_STORE / EXPIRED / REFUNDING / CANCEL_REQUESTED / HOLD / CLOSED），可以交货为空
      * @param handedMethod STAFF_CODE / SELF_SCAN / STAFF_RECORDED
+     * @param cancelRequestedAt 买家已申请取消或退款，等店员确认包裹还在；没有为空
      */
     record PickupRow(
             String deliveryNo,
@@ -98,7 +99,8 @@ public interface PickupDeskApi {
             Instant handedOverAt,
             String handedMethod,
             Long handedBy,
-            String handedNote) {
+            String handedNote,
+            Instant cancelRequestedAt) {
         @Override
         public String toString() {
             return "PickupRow[deliveryNo=" + deliveryNo + ", status=" + status + "]";

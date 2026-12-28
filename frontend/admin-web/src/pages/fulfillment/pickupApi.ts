@@ -39,6 +39,7 @@ export const PICKUP_BLOCK_LABELS: Record<string, string> = {
   WRONG_STORE: t("不是本门店的自提单"),
   EXPIRED: t("已过最晚取货时间，请先延长"),
   REFUNDING: t("正在退款，不能交货"),
+  CANCEL_REQUESTED: t("买家已申请取消：包裹还在就确认退款，已被取走请补记交货"),
   HOLD: t("有售后、争议或复核在处理，暂不能交货"),
   CLOSED: t("已交货或已取消"),
 };
