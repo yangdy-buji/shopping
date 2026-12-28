@@ -125,46 +125,49 @@ export function SiteFooter({
             </ul>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-5 text-[13px]">
-          <p data-testid="footer-copyright">{t("copyright", { year: String(new Date().getUTCFullYear()), wordmark: entityName || wordmark })}</p>
-          <ul className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
-            {legal.map((l) => (
-              <li key={l.href}>
-                <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
-              </li>
-            ))}
-            {legalPages && !china && (
+        {/* 版权行与备案行是同一块信息，间距小于上面的分栏（用户 2026-12-28） */}
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-5 text-[13px]">
+            <p data-testid="footer-copyright">{t("copyright", { year: String(new Date().getUTCFullYear()), wordmark: entityName || wordmark })}</p>
+            <ul className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
+              {legal.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
+                </li>
+              ))}
+              {legalPages && !china && (
+                <li>
+                  <Link href="/privacy-choices" className={`inline-flex items-center gap-1 ${LINK}`}>
+                    {t.rich("yourPrivacyChoices", { privacyChoicesIcon: () => <PrivacyChoicesIcon /> })}</Link>
+                </li>
+              )}
               <li>
-                <Link href="/privacy-choices" className={`inline-flex items-center gap-1 ${LINK}`}>
-                  {t.rich("yourPrivacyChoices", { privacyChoicesIcon: () => <PrivacyChoicesIcon /> })}</Link>
+                <CookieSettingsButton className={`${LINK} min-h-6`} />
               </li>
-            )}
-            <li>
-              <CookieSettingsButton className={`${LINK} min-h-6`} />
-            </li>
-          </ul>
-        </div>
-        {(info.icpNo || info.psbNo || info.businessLicenseCreditCode) && (
-          <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" data-testid="site-filing">
-            {info.icpNo && (
-              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("icpNo")} ${info.icpNo}`}>
-                {info.icpNo}
-              </a>
-            )}
-            {info.psbNo && (
-              <a href={psbQueryUrl(info.psbNo)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 ${LINK}`} aria-label={`${t("psbNo")} ${info.psbNo}`}>
-                {/* 官方备案图标，取自 beian.mps.gov.cn 页脚；装饰性，链接文字承载含义 */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/psb-filing.png" alt="" width={16} height={17} loading="lazy" decoding="async" />
-                {info.psbNo}
-              </a>
-            )}
-            {/* 主体信息在营业执照页完整公示，首页只放链接标识（cn-#114） */}
-            {info.businessLicenseCreditCode && (
-              <Link href="/business-license" className={LINK} data-testid="business-license">{t("businessLicense")}</Link>
-            )}
+            </ul>
           </div>
-        )}
+          {(info.icpNo || info.psbNo || info.businessLicenseCreditCode) && (
+            <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" data-testid="site-filing">
+              {info.icpNo && (
+                <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("icpNo")} ${info.icpNo}`}>
+                  {info.icpNo}
+                </a>
+              )}
+              {info.psbNo && (
+                <a href={psbQueryUrl(info.psbNo)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 ${LINK}`} aria-label={`${t("psbNo")} ${info.psbNo}`}>
+                  {/* 官方备案图标，取自 beian.mps.gov.cn 页脚；装饰性，链接文字承载含义 */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/psb-filing.png" alt="" width={16} height={17} loading="lazy" decoding="async" />
+                  {info.psbNo}
+                </a>
+              )}
+              {/* 主体信息在营业执照页完整公示，首页只放链接标识（cn-#114） */}
+              {info.businessLicenseCreditCode && (
+                <Link href="/business-license" className={LINK} data-testid="business-license">{t("businessLicense")}</Link>
+              )}
+            </div>
+          )}
+        </div>
       </nav>
     </footer>
   );
