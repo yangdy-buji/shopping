@@ -3883,7 +3883,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 到期单：确认包裹还在货架上，退款 */
+        /** 确认包裹还在货架上，退款：已到期，或买家申请了取消 */
         post: operations["confirmExpired"];
         delete?: never;
         options?: never;
@@ -15814,6 +15814,8 @@ export interface components {
         };
         PickupDeskOrder: {
             block?: string;
+            /** Format: date-time */
+            cancelRequestedAt?: string;
             contactName?: string;
             currency?: string;
             deliveryNo?: string;

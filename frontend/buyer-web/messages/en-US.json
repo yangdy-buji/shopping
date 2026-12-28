@@ -330,6 +330,9 @@
     },
     "promotions": {
       "metaTitle": "Promotion"
+    },
+    "pickup": {
+      "metaTitle": "Self-service pickup"
     }
   },
   "legal": {
@@ -809,7 +812,10 @@
       "keepTheGift": "Keep the gift",
       "qualityEligibleUntilDate": "The no-reason return window has closed. For defects, you can request until <time>{date}</time>",
       "giftKeptDeducted": "Free gift: {title} — keep it; we''ll deduct its value of <moneyText></moneyText>",
-      "giftKeptDeduction": "Gift kept"
+      "giftKeptDeduction": "Gift kept",
+      "collectFrom": "Pickup address for the courier",
+      "collectFromHint": "The courier collects the return here.",
+      "addCollectAddress": "Please <link>add an address</link> before requesting a courier pickup."
     },
     "returnsViews": {
       "returnsRefunds": "Returns & refunds",
@@ -1808,8 +1814,10 @@
         "Delivered": "Delivered",
         "Completed": "Completed",
         "CancellationRequested": "Cancellation requested",
-        "Canceled": "Canceled"
-      }
+        "Canceled": "Canceled",
+        "PickedUp": "Picked up"
+      },
+      "cancelPickupQuestion": "Cancel this order? You''ll get a full refund once the store confirms the package is still there."
     },
     "parts": {
       "decreaseQuantity": "Decrease quantity",
@@ -1981,6 +1989,53 @@
       "payWith": "Pay with",
       "wechatPay": "WeChat Pay",
       "alipay": "Alipay"
+    },
+    "pickup": {
+      "preparing": "Preparing",
+      "ready": "Ready for pickup",
+      "pickedUp": "Picked up",
+      "section": "Store pickup",
+      "pickupNo": "Pickup number {no}",
+      "packages": "{count, plural, one {# package} other {# packages}}",
+      "expectedReady": "Expected ready by {time}. We''ll let you know.",
+      "preparingNote": "The store is preparing your order. We''ll let you know when it''s ready.",
+      "holdUntil": "Pick up by {time}. After that the order is canceled and fully refunded.",
+      "pickedUpAt": "Picked up {time}",
+      "cancelWaiting": "Cancellation requested. You''ll get a full refund once the store confirms the package is still there.",
+      "refunding": "Refund in progress. This order can no longer be picked up.",
+      "address": "Store address",
+      "phone": "Store phone",
+      "hours": "Open hours",
+      "staffed": "Staffed hours",
+      "closed": "Closed on {dates}",
+      "to": "–",
+      "selfHow": "At the store, scan the QR code on the package label to pick up on your own, or show your pickup code to staff.",
+      "staffHow": "Show your pickup code to staff at the store.",
+      "showCode": "Show pickup code",
+      "hideCode": "Hide pickup code",
+      "codeLoading": "Getting your code…",
+      "codeAlt": "Pickup QR code",
+      "codeText": "Code {code}",
+      "codeHint": "Staff can scan it, or enter the code with the last 4 digits of the pickup phone number. Don''t share a screenshot.",
+      "notReceived": "Didn''t get your order?",
+      "scanTitle": "Self-service pickup",
+      "scanOrder": "Order {no}",
+      "scanItems": "In this package",
+      "confirmHint": "Check that the pickup number matches the label, take the package, then confirm.",
+      "confirm": "Confirm pickup",
+      "done": "Picked up. Thank you!",
+      "doneNote": "Recorded {time}.",
+      "viewOrder": "View order",
+      "findStaff": "Please ask the staff for your package",
+      "block": {
+        "SELF_OFF": "Self-service pickup isn''t available at this store.",
+        "STORE_CLOSED": "The store is closed now.",
+        "OVER_LIMIT": "The staff must hand over this order because of its amount.",
+        "EXPIRED": "The pickup deadline has passed.",
+        "REFUNDING": "This order is being canceled or refunded.",
+        "HOLD": "This order has an open return or dispute.",
+        "NOT_READY": "The package isn''t ready yet."
+      }
     }
   },
   "ui": {

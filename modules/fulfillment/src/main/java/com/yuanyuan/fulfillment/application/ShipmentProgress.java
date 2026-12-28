@@ -191,6 +191,8 @@ class ShipmentProgress {
         p.seq = 1;
         p.sellerId = d.sellerId;
         p.warehouseId = d.warehouseId;
+        // 自提单标出来，通知据此不发“已发货”（cn-#144）
+        p.serviceLevel = PickupDesk.SHIP_MODE.equals(d.shipMode) ? PickupDesk.SHIP_MODE : null;
         p.trackingEditCount = 0;
         p.costAdjustment = BigDecimal.ZERO;
         p.signatureRequired = false;
@@ -508,7 +510,10 @@ class ShipmentProgress {
                     fo.buyerId,
                     fo.sellerId,
                     deliveredAt,
-                    fo.bizCode));
+                    fo.bizCode,
+                    s.deliveriesOf(orderNo).stream().anyMatch(d -> PickupDesk.SHIP_MODE.equals(d.shipMode))
+                            ? PickupDesk.SHIP_MODE
+                            : null));
         }
     }
 

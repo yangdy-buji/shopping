@@ -9808,7 +9808,7 @@
             "description": "OK"
           }
         },
-        "summary": "到期单：确认包裹还在货架上，退款",
+        "summary": "确认包裹还在货架上，退款：已到期，或买家申请了取消",
         "tags": [
           "admin-pickup-desk"
         ]
@@ -42451,6 +42451,10 @@
         "properties": {
           "block": {
             "type": "string"
+          },
+          "cancelRequestedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "contactName": {
             "type": "string"

@@ -2514,6 +2514,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/pickup-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 取货码：动态二维码内容（约 90 秒有效，页面每 60 秒刷新）与 8 位数字码；只在可取货时返回，否则 FUL_PICKUP_NOT_ALLOWED */
+        get: operations["code"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/rebuy": {
         parameters: {
             query?: never;
@@ -2645,6 +2662,40 @@ export interface paths {
         put?: never;
         /** 设为默认 */
         post: operations["savedPaymentMethodSetDefault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/pickups/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 扫包裹标签后查看本人的包裹（不出库）；不是本人的 FUL_PICKUP_NOT_YOURS，标签无效 FUL_PICKUP_LABEL_INVALID。block 不为空表示现在不能自助取走 */
+        get: operations["scan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/pickups/{token}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认取走：出库并完成交货；重复确认返回同一结果；不能自助取走时 FUL_PICKUP_NOT_ALLOWED */
+        post: operations["confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3320,6 +3371,7 @@ export interface components {
             giftChoices?: components["schemas"]["AfsGiftChoiceInput"][];
             items?: components["schemas"]["AfsItemInput"][];
             orderNo?: string;
+            pickupAddressId?: string;
             reasonCode?: string;
             requestId?: string;
             returnMethod?: string;
@@ -3352,6 +3404,7 @@ export interface components {
             maxQuantity?: string;
             maxRefundable?: components["schemas"]["AfsMoney"];
             notAllowedReason?: string;
+            pickupAddressRequired?: boolean;
             policyIn?: boolean;
             reasons?: components["schemas"]["AfsReason"][];
             refundByQuantity?: components["schemas"]["AfsMoney"][];
@@ -4639,6 +4692,7 @@ export interface components {
             /** Format: date-time */
             payDeadline?: string;
             paymentMethodBrief?: string;
+            pickup?: components["schemas"]["PickupInfoResponse"];
             price?: components["schemas"]["PriceResponse"];
             progress?: string;
             receiver?: components["schemas"]["ReceiverResponse"];
@@ -4809,6 +4863,44 @@ export interface components {
             challengeToken?: string;
             code: string;
             phone: string;
+        };
+        PickupCodeResponse: {
+            code?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            pickupNo?: string;
+            /** Format: int32 */
+            refreshAfterSeconds?: number;
+            token?: string;
+        };
+        PickupInfoResponse: {
+            businessHours?: {
+                [key: string]: string[];
+            };
+            cancelNeedsStoreCheck?: boolean;
+            cancelWaitingForStore?: boolean;
+            closedDates?: string[];
+            /** Format: date-time */
+            expectedReadyAt?: string;
+            /** Format: date-time */
+            holdUntil?: string;
+            note?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            /** Format: date-time */
+            pickedUpAt?: string;
+            pickupNo?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            refunding?: boolean;
+            selfService?: boolean;
+            staffedHours?: {
+                [key: string]: string[];
+            };
+            status?: string;
+            storeAddress?: string;
+            storeName?: string;
+            storePhone?: string;
         };
         PolicyPageResponse: {
             body?: string;
@@ -5215,6 +5307,26 @@ export interface components {
             last4?: string;
             method?: string;
             usedBySubscription?: boolean;
+        };
+        ScannedItemResponse: {
+            quantity?: string;
+            title?: string;
+        };
+        ScannedPickupResponse: {
+            block?: string;
+            items?: components["schemas"]["ScannedItemResponse"][];
+            orderNo?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            payAmount?: components["schemas"]["TradeMoney"];
+            /** Format: date-time */
+            pickedUpAt?: string;
+            pickupNo?: string;
+            staffedHours?: {
+                [key: string]: string[];
+            };
+            storeName?: string;
+            storePhone?: string;
         };
         ScopeItem: {
             allItems?: boolean;
@@ -9364,6 +9476,28 @@ export interface operations {
             };
         };
     };
+    code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupCodeResponse"];
+                };
+            };
+        };
+    };
     rebuy: {
         parameters: {
             query?: never;
@@ -9559,6 +9693,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScannedPickupResponse"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ScannedPickupResponse"];
+                };
             };
         };
     };

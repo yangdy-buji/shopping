@@ -105,7 +105,8 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                                 Initiator.BUYER,
                                 Actor.buyer(cmd.buyerId()),
                                 false,
-                                null))
+                                null,
+                                cmd.pickupFrom()))
                         .no());
         return views.buyerView(store.get(no));
     }

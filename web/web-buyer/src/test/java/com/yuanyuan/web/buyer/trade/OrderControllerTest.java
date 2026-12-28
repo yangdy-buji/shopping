@@ -44,7 +44,9 @@ class OrderControllerTest {
             new org.springframework.beans.factory.support.StaticListableBeanFactory()
                     .getBeanProvider(com.yuanyuan.product.api.CustomerReviewApi.class),
             new org.springframework.beans.factory.support.StaticListableBeanFactory()
-                    .getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class));
+                    .getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class),
+            new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                    .getBeanProvider(com.yuanyuan.fulfillment.api.BuyerPickupApi.class));
 
     @Test
     void subOrdersComeFromTradeByParentWithoutScanningTheOrderList() {
@@ -109,7 +111,8 @@ class OrderControllerTest {
                 aftersales,
                 mock(com.yuanyuan.web.buyer.auth.WechatPayer.class),
                 beans.getBeanProvider(CustomerReviewApi.class),
-                beans.getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class));
+                beans.getBeanProvider(com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.class),
+                beans.getBeanProvider(com.yuanyuan.fulfillment.api.BuyerPickupApi.class));
         when(reviews.pendingToReview(42L)).thenReturn(List.of(pending(1, "S1"), pending(2, "S2")));
         when(orders.deletedOrderNos(42L, List.of("S1", "S2"))).thenReturn(Set.of("S1"));
 
@@ -149,7 +152,8 @@ class OrderControllerTest {
                 returning,
                 "self.vsmall.2c",
                 2,
-                Money.usd(new BigDecimal("30.00")));
+                Money.usd(new BigDecimal("30.00")),
+                null);
     }
 
     /** 订单详情（变更 iteration-5 #742 #743 #746）：已退金额、退回途中来自交易，退款中 / 取消处理中由售后判定，web 层只转述。 */

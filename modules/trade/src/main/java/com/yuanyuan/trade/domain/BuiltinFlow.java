@@ -122,6 +122,28 @@ public final class BuiltinFlow {
         return out;
     }
 
+    /** 门店自提的动作白名单（cn-#144）：同实物，去掉改地址、查看物流与确认收货（交货由门店记录）。 */
+    public static Map<Viewer, Set<String>> pickupActions(OrderStatus status) {
+        Map<Viewer, Set<String>> out = new java.util.EnumMap<>(Viewer.class);
+        stageActions(status).forEach((viewer, codes) -> {
+            Set<String> actions = new java.util.LinkedHashSet<>(codes);
+            actions.remove(OrderActionCodes.MODIFY_ADDRESS);
+            actions.remove(OrderActionCodes.VIEW_LOGISTICS);
+            out.put(viewer, Set.copyOf(actions));
+        });
+        return out;
+    }
+
+    /** 门店自提的买家文案；备货中还是待取货由履约给出，这里不细分。 */
+    public static String pickupStatusText(OrderStatus status) {
+        boolean zh = SiteContext.chinaSite();
+        return switch (status) {
+            case WAIT_SHIP -> zh ? "待自提" : "Store pickup";
+            case SHIPPED -> zh ? "已取货" : "Picked up";
+            default -> buyerStatusText(status);
+        };
+    }
+
     /** 虚拟子单的买家文案：服务券已交付为 Ready to use、凭证为 Code issued，完成为 Completed（不显示 Shipped / Delivered）。 */
     public static String buyerStatusText(OrderStatus status, FulfillmentType fulfillmentType) {
         if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {

@@ -285,7 +285,8 @@ final class AftersaleResponses {
             List<AfsGiftToReturn> giftsToReturn,
             AfsVirtual virtual,
             List<AfsMoney> refundByQuantity,
-            String deadlineKind) {
+            String deadlineKind,
+            boolean pickupAddressRequired) {
         /**
          * refundByQuantity：第 i 项 = 申请 i + 1 件时的预估可退（后端按件折算，前端只展示，变更 iteration-5 #744）。
          * deadlineKind：RETURN 无理由退货截止、QUALITY 只能按质量问题申请的截止（cn-#64）；没有 deadline 时为 null。
@@ -315,7 +316,8 @@ final class AftersaleResponses {
                     v.refundByQuantity() == null
                             ? List.of()
                             : v.refundByQuantity().stream().map(AfsMoney::of).toList(),
-                    v.deadlineKind());
+                    v.deadlineKind(),
+                    v.pickupAddressRequired());
         }
     }
 

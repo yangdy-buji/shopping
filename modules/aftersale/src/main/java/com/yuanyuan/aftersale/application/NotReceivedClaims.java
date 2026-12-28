@@ -89,10 +89,13 @@ class NotReceivedClaims {
         Instant now = s.now();
         Money amount = claimAmount(ctx, lines, cfg, now);
         BuyerRisk risk = apps.risk(ctx.order().userId());
-        boolean proof = deliveryProof(cmd.orderNo(), lines, ctx.order().shipToZip3());
+        // 自提单以门店的交货记录为凭证（cn-#144）
+        boolean proof = (ctx.order().pickup() && ctx.order().deliveredAt() != null)
+                || deliveryProof(cmd.orderNo(), lines, ctx.order().shipToZip3());
         InrOutcome outcome = ReturnPolicyEngine.judgeInr(proof, risk, amount, cfg);
         ReasonDef reason = reasons.require("NOT_RECEIVED");
-        AftersaleType type = cmd.preferReship() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
+        AftersaleType type =
+                cmd.preferReship() && !ctx.order().pickup() ? AftersaleType.RESHIP : AftersaleType.REFUND_ONLY_SHIPPED;
         if (type == AftersaleType.RESHIP) {
             lines = zeroAmounts(lines);
         }

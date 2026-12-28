@@ -136,15 +136,22 @@
 | 再次购买 | `POST /orders/{orderNo}/rebuy` |
 | 删除订单 | `POST /orders/{orderNo}/delete`，请求体可空，前端先二次确认；返回 `{ orderNo, deletedAt }`，重复删除返回同一结果。只有 `actions[]` 里 `DELETE` 且 `enabled` 的子单能删（已完成或已取消，没有处理中的售后与拒付）；删除后列表、数量、详情、物流、发票、待评价都不再返回，按订单号查询一律 404 `TRADE_ORDER_NOT_FOUND`，已有的售后单仍可查。不能恢复。**按父单合并展示的卡片**用 `POST /orders/parents/{parentOrderNo}/delete` 一次删掉整张卡：能删的子单都删，还不能删的保留，返回 `{ parentOrderNo, deletedOrderNos, remainingOrderNos }`，`remainingOrderNos` 为空表示整张卡已删除；一个都不能删时返回 `TRADE_ACTION_NOT_ALLOWED` |
 | 物流 | `GET /orders/{orderNo}/tracking`：逐包裹，`events[]` 是轨迹 |
+| 到店自提（中国站） | 自提订单的详情带 `pickup`，快递订单为 null，见下 |
 | 付款后改地址 | `GET /orders/parents/{parentOrderNo}/address-change/preview` → `POST …/address-change` |
 
 `actions[].code` 常见取值：`PAY`、`CANCEL`、`CANCEL_AFTER_PAY`、`CONFIRM_RECEIPT`、`APPLY_RETURN`、`VIEW_LOGISTICS`、`REBUY`、`MODIFY_ADDRESS`、`DOWNLOAD_RECEIPT`、`DELETE`。`enabled = false` 时显示 `reason`。
+
+**到店自提**（中国站，`GET /orders/{orderNo}` 的 `pickup` 不为空时）：
+
+- 页面用 `pickup` 代替收货地址和物流：`status`（`PENDING_PICKUP_PREP` 备货中 / `READY_FOR_PICKUP` 待取货 / `DELIVERED` 已取货；还没建发货单时为空，按备货中显示）、`pickupNo` 取货号、`packageCount`、`expectedReadyAt`、`holdUntil` 最晚取货时间、`pickedUpAt`、`refunding`（正在退款，不能取货）、`cancelWaitingForStore`（已申请取消，等门店确认包裹还在后退款）、`selfService`（这一单能否自助取件）、`cancelNeedsStoreCheck`（现在申请取消要等门店确认包裹还在才退款，取消前的提问据此写明）、门店名称、地址、电话、`businessHours`、`staffedHours`、`closedDates`、`note`。`actions[]` 里没有改地址、查看物流、确认收货。
+- 取货码：`GET /orders/{orderNo}/pickup-code` → `{ pickupNo, token, expiresAt, code, refreshAfterSeconds }`，只在待取货且没有退款时可取。`token` 画成二维码给店员扫，按 `refreshAfterSeconds` 重新取；`code` 是 8 位数字码，要同时报取货人手机号后 4 位。返回错误时停止刷新并重新取订单。不要缓存或写进日志。
+- 自助取件：包裹标签上的二维码是 `https://www.vsshop.cn/pickup/{token}`。登录后 `GET /pickups/{token}` 核对（不出库），返回订单号、取货号、件数、商品、`pickedUpAt`、`block`；`block` 为空才显示“确认取走”，调 `POST /pickups/{token}/confirm`，重复调用结果相同。`block` 取值：`SELF_OFF`、`STORE_CLOSED`、`OVER_LIMIT`、`EXPIRED`、`REFUNDING`、`HOLD`、`NOT_READY`。标签无效返回 404 `FUL_PICKUP_LABEL_INVALID`，不是本人的包裹返回 403 `FUL_PICKUP_NOT_YOURS`。
 
 ### 3.5 售后
 
 1. `GET /aftersales/eligibility?orderNo=&itemId=`：一次返回可申请的类型、原因列表（`reasons[]`，`requireEvidence`）、可退上限、退货方式。
 2. 要凭证时先 `POST /aftersales/evidence-uploads` 签发上传地址（见 §3.9）。
-3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys }`。
+3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys, pickupAddressId }`。第 1 步返回 `pickupAddressRequired = true`（自提订单）且 `returnMethod` 是 `PREPAID_LABEL`（上门取件）时，`pickupAddressId` 必填，取自买家地址簿；其他情况不传。自提订单不能选补发。
 4. `GET /aftersales?status=&orderNo=&page=&size=`：`status` 可多选（重复参数或逗号分隔，如 `status=REFUNDING,REFUNDED`），列表项带 `statusText`、`actions`、`firstItemImage`；`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions`，商品行 `items[].image`）。
 5. 买家自寄：详情的 `returnAddress { name, phone, country, region, city, district, regionCode, line1, line2, postalCode }` 是寄回地址（只在自寄且 `WAIT_BUYER_RETURN` / `WAIT_SELLER_RECEIVE` 时有值；仓库没登记发货地址时 `name` 是仓库名、`phone` 为空）。寄出后 `POST /aftersales/{aftersaleNo}/return-shipment`，`{ carrierCode, trackingNo, requestId }`，快递公司取 `GET /carriers`。中国站另有“上门取件”退货方式（看 `returnMethods`）。
 6. 撤销 `POST /aftersales/{aftersaleNo}/cancel`；对结果有异议 `POST …/escalate`。

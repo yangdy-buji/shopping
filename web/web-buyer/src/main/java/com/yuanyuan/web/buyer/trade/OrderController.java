@@ -54,6 +54,7 @@ class OrderController {
     private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi>
             fulfillment;
     private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews;
+    private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerPickupApi> pickups;
 
     OrderController(
             BuyerOrderApi orders,
@@ -63,7 +64,9 @@ class OrderController {
             com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer,
             org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews,
             org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi>
-                    fulfillment) {
+                    fulfillment,
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerPickupApi> pickups) {
+        this.pickups = pickups;
         this.reviews = reviews;
         this.fulfillment = fulfillment;
         this.wechatPayer = wechatPayer;
@@ -77,7 +80,14 @@ class OrderController {
     OrderResponses.OrderDetailResponse detailOf(long userId, String orderNo) {
         OrderDetailView d = orders.detail(userId, orderNo);
         return OrderResponses.OrderDetailResponse.of(
-                d, this::reason, aftersales.orderProgress(d.orderNo()), aftersaleEntries(d));
+                d, this::reason, aftersales.orderProgress(d.orderNo()), aftersaleEntries(d), pickupOf(userId, d));
+    }
+
+    private PickupResponses.PickupInfoResponse pickupOf(long userId, OrderDetailView d) {
+        com.yuanyuan.fulfillment.api.BuyerPickupApi api = pickups.getIfAvailable();
+        return d.pickupStoreId() == null || api == null
+                ? null
+                : PickupResponses.PickupInfoResponse.of(api.info(userId, d.orderNo(), d.pickupStoreId()));
     }
 
     /** 售后入口只在发货后有；包裹退回途中只留“查看售后进度”，由系统按退回流程退款，不让买家重复申请（变更 iteration-5 #1048）。 */

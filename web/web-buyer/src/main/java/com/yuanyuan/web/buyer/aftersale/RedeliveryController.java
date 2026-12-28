@@ -58,27 +58,33 @@ class RedeliveryController {
                         MessageText.variant(
                                 CommonError.COMMON_INVALID_ARGUMENT, "aftersale.redeliveryAddressRequired"));
             }
-            long addressId;
-            try {
-                addressId = Long.parseLong(req.addressId().trim());
-            } catch (NumberFormatException e) {
-                throw new BizException(
-                        CommonError.COMMON_INVALID_ARGUMENT,
-                        MessageText.variant(
-                                CommonError.COMMON_INVALID_ARGUMENT, "aftersale.redeliveryAddressRequired"));
-            }
-            BuyerApi.Address a = buyers.addressForOrder(buyerId, addressId).address();
-            to = new RedeliveryAddress(
-                    a.receiverName(),
-                    a.line1(),
-                    a.line2(),
-                    a.city(),
-                    a.region(),
-                    a.postalCode(),
-                    a.country(),
-                    a.phone());
+            to = address(buyers, buyerId, req.addressId(), "aftersale.redeliveryAddressRequired");
         }
         return AfsResult.of(aftersale.resolveReturnToSender(new AftersaleBuyerApi.ResolveReturnToSenderCommand(
                 AftersaleController.requestId(key, req.requestId()), buyerId, aftersaleNo, reship, to)));
+    }
+
+    /** 按买家地址簿取地址（重发收货、自提订单的退货取件共用）；编号不对时提示 messageKey。 */
+    static RedeliveryAddress address(BuyerApi buyers, long buyerId, String id, String messageKey) {
+        long addressId;
+        try {
+            addressId = Long.parseLong(id.trim());
+        } catch (NumberFormatException e) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, messageKey));
+        }
+        BuyerApi.Address a = buyers.addressForOrder(buyerId, addressId).address();
+        return new RedeliveryAddress(
+                a.receiverName(),
+                a.line1(),
+                a.line2(),
+                a.city(),
+                a.region(),
+                a.postalCode(),
+                a.country(),
+                a.phone(),
+                a.district(),
+                a.regionCode());
     }
 }

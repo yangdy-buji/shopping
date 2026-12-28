@@ -64,7 +64,7 @@
 
 已完成。以实现为准：`cannotPrepare` 收不能再卖的行号；取货页是独立的“门店自提”（`/fulfillment/pickups`），不并入核销台；PickupReady、PickupExpiring 已发出，通知在 P4 接入。
 
-P4 打开开关前必须处理（P3 复核时发现）：
+P3 复核时发现、已在 P4 处理：
 
 - 交货会发 `PackageShipped` 与 `OrderDelivered`，现有“已发货 / 已送达”站内信和邮件会发给自提买家，要屏蔽或换文案。
 - 改派只看已建好的发货单，建单前拦不住；改为按订单 `ship_mode` 判断。
@@ -78,6 +78,8 @@ P4 打开开关前必须处理（P3 复核时发现）：
 - 测试：不生成面单；取消 / 交货 / 到期三方并发；停业日顺延；停用门店后仍可取货。
 
 ## P4 买家端与外围
+
+已完成（后端与买家网页同一个 PR；小程序页面在 uxapp 单独做）。以实现为准：订单详情加 `pickup`；取货码与扫码接口由履约 `BuyerPickupApi` 提供；申请退货加 `pickupAddressId`；自提订单不发“已发货 / 已送达”站内信与邮件；改派按订单 `ship_mode` 拦截；开启自助的门店备好后取消要等店员确认。
 
 - `GET /orders/{orderNo}/pickup-code`、`GET /pickups/{token}`、`POST /pickups/{token}/confirm`；扫码页 `/pickup/[token]`（登录后返回本页）。
 - 订单详情的自提信息；`OrderActionPolicy` 隐藏改地址、查看物流、确认收货。

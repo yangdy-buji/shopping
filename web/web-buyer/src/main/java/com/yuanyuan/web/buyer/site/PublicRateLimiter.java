@@ -70,6 +70,15 @@ public class PublicRateLimiter {
             "web.rate.auth-start.per-subject",
             120);
 
+    /** 扫包裹标签自助取件（/pickups/{token}，cn-#144）：每 IP（门店 Wi-Fi 共用出口）、每账号每分钟。 */
+    public static final Scene PICKUP_SCAN = new Scene(
+            "pickup-scan",
+            Duration.ofMinutes(1),
+            "web.rate.pickup-scan.per-ip",
+            120,
+            "web.rate.pickup-scan.per-subject",
+            20);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;

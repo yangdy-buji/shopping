@@ -92,6 +92,17 @@ describe("门店自提（cn-#144）", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
   });
 
+  it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }));
+    renderPage(<PickupDeskPage />, "/?tab=TO_CONFIRM");
+    expect(await screen.findByText("买家申请取消")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /延\s?长/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "无法备货" })).toBeNull();
+    expect(screen.getByRole("button", { name: "补记交货" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "包裹还在，退款" }));
+    expect((await lastDialog()).textContent).toContain("这次取消就不退款");
+  });
+
   it("待取货的单可以延长、补记交货、补打标签；操作失败时给出提示且不关窗", async () => {
     const ready = { ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001" };
     serve(

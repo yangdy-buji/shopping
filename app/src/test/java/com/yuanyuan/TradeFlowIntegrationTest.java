@@ -1531,7 +1531,8 @@ class TradeFlowIntegrationTest {
                 Long.parseLong(buyerId),
                 1L,
                 delivered,
-                "self.vsmall.2c"));
+                "self.vsmall.2c",
+                null));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> jdbc.sql("SELECT COUNT(*) FROM order_item WHERE order_no = ? AND signed_at IS NOT NULL")
                                 .param(orderNo)

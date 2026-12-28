@@ -40,6 +40,8 @@ public class PickupOrderRow {
     public LocalDateTime holdUntil;
     public LocalDateTime remindedAt;
     public LocalDateTime expirePendingAt;
+    public String cancelAftersaleNo;
+    public LocalDateTime cancelRequestedAt;
     public LocalDateTime refundRequestedAt;
     public String refundReason;
     public String refundNote;

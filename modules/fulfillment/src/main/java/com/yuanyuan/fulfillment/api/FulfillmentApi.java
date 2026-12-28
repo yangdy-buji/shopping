@@ -541,12 +541,21 @@ public interface FulfillmentApi {
 
     record ReturnLineDto(long itemId, Quantity quantity) {}
 
+    /** @param pickupFrom 上门取件地址；为空用原收货地址，自提订单必填（原收货地址是门店，cn-#144） */
     record CreateReturnLabelCommand(
             String aftersaleNo,
             String orderNo,
             long returnWarehouseId,
             List<ReturnLineDto> lines,
-            boolean chargeBuyer) {}
+            boolean chargeBuyer,
+            PostalAddressDto pickupFrom) {
+
+        /** 从原收货地址取件。 */
+        public CreateReturnLabelCommand(
+                String aftersaleNo, String orderNo, long warehouseId, List<ReturnLineDto> lines, boolean chargeBuyer) {
+            this(aftersaleNo, orderNo, warehouseId, lines, chargeBuyer, null);
+        }
+    }
 
     /** @param qrCodeUrl 承运商支持免打印二维码时非空 */
     record ReturnLabelView(

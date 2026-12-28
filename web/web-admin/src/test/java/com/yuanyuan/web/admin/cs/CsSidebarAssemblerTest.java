@@ -92,6 +92,7 @@ class CsSidebarAssemblerTest {
                 false,
                 "self.vsmall.2c",
                 1,
+                null,
                 null);
     }
 

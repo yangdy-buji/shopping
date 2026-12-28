@@ -2,6 +2,7 @@ package com.yuanyuan.aftersale.application;
 
 import com.yuanyuan.aftersale.api.ActorType;
 import com.yuanyuan.aftersale.api.AftersaleAction;
+import com.yuanyuan.aftersale.api.AftersaleBuyerApi;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
@@ -26,6 +27,7 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Request;
 import com.yuanyuan.aftersale.domain.ServiceRefundRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
@@ -59,6 +61,7 @@ class AftersaleApplications {
     private final RiskApi risk;
     private final VirtualAftersale virtual;
     private final ServiceAftersale services;
+    private final RedeliveryAddresses addresses;
 
     AftersaleApplications(
             AftersaleSupport s,
@@ -68,7 +71,9 @@ class AftersaleApplications {
             ReasonCatalog reasons,
             RiskApi risk,
             VirtualAftersale virtual,
-            ServiceAftersale services) {
+            ServiceAftersale services,
+            RedeliveryAddresses addresses) {
+        this.addresses = addresses;
         this.services = services;
         this.virtual = virtual;
         this.s = s;
@@ -122,7 +127,40 @@ class AftersaleApplications {
             Initiator initiator,
             Actor actor,
             boolean force,
-            String caseNo) {}
+            String caseNo,
+            AftersaleBuyerApi.RedeliveryAddress pickupFrom) {
+
+        ApplyInput(
+                Long buyerId,
+                String orderNo,
+                AftersaleType type,
+                List<ItemApply> items,
+                List<GiftChoice> giftChoices,
+                String reasonCode,
+                String description,
+                List<String> evidenceKeys,
+                ReturnMethod returnMethod,
+                Initiator initiator,
+                Actor actor,
+                boolean force,
+                String caseNo) {
+            this(
+                    buyerId,
+                    orderNo,
+                    type,
+                    items,
+                    giftChoices,
+                    reasonCode,
+                    description,
+                    evidenceKeys,
+                    returnMethod,
+                    initiator,
+                    actor,
+                    force,
+                    caseNo,
+                    null);
+        }
+    }
 
     /** 申请建单与路由。 */
     Agg apply(ApplyInput in) {
@@ -154,9 +192,21 @@ class AftersaleApplications {
         if (VirtualAftersale.isVirtual(ctx) && in.type() != AftersaleType.REFUND_ONLY_UNSHIPPED) {
             return applyVirtual(ctx, in, reason, null);
         }
+        if (ctx.order().pickup() && in.type() == AftersaleType.RESHIP) {
+            throw new BizException(
+                    AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "pickupNoReship"));
+        }
         List<LineSpec> lines = lines(ctx, in.items(), byBuyer);
         BuyerRisk r = risk(ctx.order().userId());
         Plan plan = plan(ctx, in.type(), reason, lines, in.evidenceKeys(), r, byBuyer, in.returnMethod());
+        boolean needsAddress = ctx.order().pickup() && plan.decision().returnMethod() == ReturnMethod.PREPAID_LABEL;
+        if (needsAddress && byBuyer && in.pickupFrom() == null) {
+            // 收货地址是门店，不能让快递员去门店取退货
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "aftersale.returnPickupAddressRequired"));
+        }
         boolean policyIn = plan.decision().policyIn() || in.force();
         if (in.type() == AftersaleType.REFUND_ONLY_SHIPPED
                 && byBuyer
@@ -178,6 +228,9 @@ class AftersaleApplications {
                 in.actor(),
                 in.caseNo(),
                 null));
+        if (needsAddress && in.pickupFrom() != null) {
+            addresses.save(a.no(), in.pickupFrom());
+        }
         route(a, plan.decision(), policyIn, in.actor());
         return a;
     }

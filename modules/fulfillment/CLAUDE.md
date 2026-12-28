@@ -256,3 +256,4 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 退款不在履约做：只记 `refund_requested_at` 并发 PickupRefundRequired；有此标记就不能备好或交货。售后暂停解除、争议胜诉时 `restartHold` 清标记并重新给完整保留期
 - 新状态在 `DeliveryStatus.AWAITING_OUTBOUND`（可拦截），不在 `FulfillmentStore.UNSHIPPED`（不计发货超期、不打面单）
 - 标签令牌只存 SHA-256、取货码存密文加 HMAC；门店一律按编号读，停用或关掉总开关不影响已下的单。自提单不能改派（web-admin `reallocate` 拒绝）
+- `api/BuyerPickupApi`（`application/BuyerPickups`，cn-#144 P4，调用方 web-buyer）：订单页自提信息、取货码、扫包裹标签查看与确认取走；自助取走经 `PickupDesk.selfCollect`，与店员交货同一套检查，多三条自助条件（门店开着自助、营业中、金额不超上限）；标签令牌只认包裹，非本人一律 `FUL_PICKUP_NOT_YOURS`、不带订单信息。备好后取消是否等店员由 `PickupShelfChecks.needed` 判定（门店级，与金额无关），页面用 `cancelNeedsStoreCheck`。

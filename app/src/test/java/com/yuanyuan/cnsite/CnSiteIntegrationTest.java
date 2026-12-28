@@ -1495,6 +1495,20 @@ class CnSiteIntegrationTest {
                 .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.ALREADY_REQUESTED);
         assertThat(WECHATPAY.uploads()).hasSize(before + 1);
 
+        // 门店自提：按用户自提（logistics_type 4）上传，没有快递公司与运单号（cn-#144）
+        String pickedTxn = paid.apply("PCNSHIPPK");
+        assertThat(shippingUploads.requestShippingUpload(
+                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                                "PCNSHIPPK",
+                                "PICKUP",
+                                List.of(new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
+                                        null, null, "保温杯*1", null)))))
+                .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.REQUESTED);
+        assertThat(row.apply(pickedTxn).get("status")).isEqualTo("UPLOADED");
+        assertThat(WECHATPAY.uploads().getLast().body())
+                .contains("\"logistics_type\":4")
+                .doesNotContain("tracking_no", "express_company");
+
         // 网页扫码付款：不登记
         paid.apply("PCNSHIP2N");
         assertThat(shippingUploads.requestShippingUpload(
@@ -3749,6 +3763,7 @@ class CnSiteIntegrationTest {
             pickupIsPreparedHandedOverOrRefunded(user, offer, storeWarehouse, store.id(), paid);
             pickupKeepsWorkingAfterTheStoreChanges(store.id(), paid, beforePay);
             pickupDeskOverHttp(store.id(), paid);
+            buyerPicksUpWithCodeOrScan(user, store.id(), paid);
         } finally {
             jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.pickup'")
                     .update();
@@ -3865,6 +3880,13 @@ class CnSiteIntegrationTest {
                         "UPDATE pickup_order SET expected_ready_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
                 .param("d", no)
                 .update();
+        // 自提单只能从买家选的门店出货：不能改派
+        HttpResponse<String> moved = post(
+                admin,
+                cookies,
+                "/api/admin/v1/inventory/allocations/reallocate",
+                "{\"requestId\":\"re-pickup\",\"orderNo\":\"" + order + "\",\"itemId\":\"1\",\"toWarehouseId\":\"1\"}");
+        assertThat(moved.body()).contains("FUL_PICKUP_NOT_ALLOWED");
         assertThat(fulfillmentTodo("PICKUP_PREP_OVERDUE")).isEqualTo(1L);
         assertThat(fulfillmentTodo("PICKUP_TO_PREPARE")).isEqualTo(1L);
         assertThat(fulfillmentTodo("PICKUP_TO_CONFIRM")).isZero();
@@ -3895,6 +3917,269 @@ class CnSiteIntegrationTest {
         eventually(() -> assertThat(getPath(admin, "/api/admin/v1/system/audit-logs?action=fulfillment:pickup:ready")
                         .body())
                 .contains(no));
+    }
+
+    /** 买家侧（P4）：订单页的自提信息与取货码、扫标签自助取走、别人的包裹、各种不能自助的原因、通知与退货地址。 */
+    private void buyerPicksUpWithCodeOrScan(long user, long store, java.util.function.Supplier<String> paid)
+            throws Exception {
+        var desk = applicationContext.getBean(com.yuanyuan.fulfillment.api.PickupDeskApi.class);
+        var pickups = applicationContext.getBean(com.yuanyuan.fulfillment.api.BuyerPickupApi.class);
+        java.util.function.Function<String, com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand> cmd =
+                n -> new com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand(1L, n, 7L);
+        java.util.function.BiConsumer<org.assertj.core.api.ThrowableAssert.ThrowingCallable, String> refused =
+                (call, key) -> assertThatThrownBy(call)
+                        .isInstanceOfSatisfying(
+                                com.yuanyuan.common.BizException.class,
+                                e -> assertThat(e.messageKey()).isEqualTo(key));
+        java.util.function.BiConsumer<String, Object> setStore =
+                (col, v) -> jdbc.sql("UPDATE store SET " + col + " = :v WHERE id = :s")
+                        .param("v", v)
+                        .param("s", store)
+                        .update();
+        java.util.function.Function<String, List<String>> inboxTitles = order -> jdbc.sql(
+                        "SELECT title FROM inbox_message WHERE recipient_type = 'BUYER' AND recipient_id = :u AND CONCAT(title, link) LIKE :o")
+                .param("u", user)
+                .param("o", "%" + order + "%")
+                .query(String.class)
+                .list();
+        Map<java.time.DayOfWeek, List<com.yuanyuan.merchant.api.OpeningHours.Range>> always =
+                new java.util.EnumMap<>(java.time.DayOfWeek.class);
+        for (var d : java.time.DayOfWeek.values()) {
+            always.put(
+                    d,
+                    List.of(new com.yuanyuan.merchant.api.OpeningHours.Range(
+                            java.time.LocalTime.MIN, java.time.LocalTime.MAX)));
+        }
+        String allDay = com.yuanyuan.merchant.infrastructure.OpeningHoursJson.write(
+                new com.yuanyuan.merchant.api.OpeningHours(always, java.util.Set.of()));
+        Object hours = jdbc.sql("SELECT business_hours FROM store WHERE id = :s")
+                .param("s", store)
+                .query(String.class)
+                .single();
+
+        String no = paid.get();
+        String order = String.valueOf(pickupRow(no).get("order_no"));
+
+        // ---- 备货中：看得到门店，拿不到取货码；订单动作没有改地址、物流与确认收货
+        var preparing = pickups.info(user, order, store);
+        assertThat(preparing.status()).isEqualTo("PENDING_PICKUP_PREP");
+        assertThat(preparing.storeName()).isEqualTo("余杭店");
+        assertThat(preparing.storeAddress()).contains("文一西路 1 号");
+        assertThat(preparing.pickupNo()).isNull();
+        assertThat(preparing.cancelNeedsStoreCheck()).isFalse();
+        assertThat(pickups.info(user + 1, order, store).status()).isNull();
+        refused.accept(() -> pickups.code(user, order), "FUL_PICKUP_NOT_ALLOWED.notReady");
+        refused.accept(() -> pickups.code(user + 1, order), "FUL_PICKUP_NOT_FOUND");
+        var waiting = buyerOrders.detail(user, order);
+        assertThat(waiting.pickupStoreId()).isEqualTo(store);
+        assertThat(waiting.statusText()).isEqualTo("待自提");
+        assertThat(waiting.actions())
+                .extracting(com.yuanyuan.trade.api.ActionView::code)
+                .contains("CANCEL_AFTER_PAY")
+                .doesNotContain("MODIFY_ADDRESS", "VIEW_LOGISTICS", "CONFIRM_RECEIPT");
+
+        // ---- 备好：站内信不带取货码；取货码与后台核对的是同一个
+        String token = desk.markReady(cmd.apply(no), 1).token();
+        eventually(() -> assertThat(inboxTitles.apply(order)).contains("订单 " + order + " 可以取货了"));
+        var code = pickups.code(user, order);
+        assertThat(code.code()).matches("\\d{8}");
+        assertThat(code.expiresAt()).isAfter(Instant.now());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM inbox_message WHERE CONCAT(title, body) LIKE :c")
+                        .param("c", "%" + code.code() + "%")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        CookieManager jar = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient http = browser(jar);
+        assertThat(getPath(http, "/api/buyer/v1/orders/" + order + "/pickup-code")
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(getPath(http, "/api/buyer/v1/pickups/" + token).statusCode()).isEqualTo(401);
+        SMS.clear();
+        String challenge = field(
+                post(http, jar, "/api/buyer/v1/auth/otp/send", "{\"phone\":\"13800975010\"}")
+                        .body(),
+                "challengeId");
+        HttpResponse<String> in = post(
+                http,
+                jar,
+                "/api/buyer/v1/auth/otp/verify",
+                "{\"challengeId\":\"" + challenge + "\",\"phone\":\"13800975010\",\"code\":\"" + lastSmsCode() + "\"}");
+        assertThat(in.statusCode()).as(in.body()).isEqualTo(200);
+        assertThat(getPath(http, "/api/buyer/v1/orders/" + order).body())
+                .contains("\"status\":\"READY_FOR_PICKUP\"")
+                .contains("余杭店")
+                .doesNotContain(code.code());
+        HttpResponse<String> overHttp = getPath(http, "/api/buyer/v1/orders/" + order + "/pickup-code");
+        assertThat(overHttp.body()).contains("\"code\":\"" + code.code() + "\"");
+        assertThat(overHttp.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(getPath(http, "/api/buyer/v1/pickups/" + token).body()).contains("\"orderNo\":\"" + order + "\"");
+        assertThat(getPath(http, "/api/buyer/v1/pickups/nope").statusCode()).isEqualTo(404);
+        assertThat(desk.lookup(new com.yuanyuan.fulfillment.api.PickupDeskApi.PickupLookup(
+                                1L, store, code.token(), null, null))
+                        .deliveryNo())
+                .isEqualTo(no);
+
+        // ---- 扫标签：别人的、失效的标签都不给信息；不能自助时说明原因，也不能硬确认
+        refused.accept(() -> pickups.scan(user + 1, token), "FUL_PICKUP_NOT_YOURS");
+        refused.accept(() -> pickups.confirm(user + 1, token, "web"), "FUL_PICKUP_NOT_YOURS");
+        refused.accept(() -> pickups.scan(user, "nope"), "FUL_PICKUP_LABEL_INVALID");
+        Object selfWas = jdbc.sql("SELECT self_pickup_enabled FROM store WHERE id = :s")
+                .param("s", store)
+                .query(Boolean.class)
+                .single();
+        try {
+            setStore.accept("self_pickup_enabled", false);
+            assertThat(pickups.scan(user, token).block()).isEqualTo("SELF_OFF");
+            refused.accept(() -> pickups.confirm(user, token, "web"), "FUL_PICKUP_NOT_ALLOWED.self.SELF_OFF");
+            setStore.accept("self_pickup_enabled", true);
+            setConfig("fulfillment.pickup.self-max-amount", "0.01");
+            assertThat(pickups.scan(user, token).block()).isEqualTo("OVER_LIMIT");
+            // 超过自助上限的订单，备好后取消同样要等店员确认（按门店判定，与金额无关）
+            assertThat(pickups.info(user, order, store))
+                    .satisfies(i -> assertThat(i.selfService()).isFalse())
+                    .satisfies(i -> assertThat(i.cancelNeedsStoreCheck()).isTrue());
+            setConfig("fulfillment.pickup.self-max-amount", "500");
+            setStore.accept("business_hours", null);
+            assertThat(pickups.scan(user, token).block()).isEqualTo("STORE_CLOSED");
+            refused.accept(() -> pickups.confirm(user, token, "web"), "FUL_PICKUP_NOT_ALLOWED.self.STORE_CLOSED");
+            assertThat(pickupRow(no)).containsEntry("status", "READY_FOR_PICKUP");
+
+            // ---- 可以自助：查看不出库，确认后出库并完成交货，重复确认结果相同
+            setStore.accept("business_hours", allDay);
+            var seen = pickups.scan(user, token);
+            assertThat(seen.block()).isNull();
+            assertThat(seen.pickedUpAt()).isNull();
+            assertThat(seen.items()).hasSize(1);
+            assertThat(pickupRow(no)).containsEntry("status", "READY_FOR_PICKUP");
+            // 微信内置浏览器的标识很长，不能因此取不了货
+            HttpResponse<String> taken = http.send(
+                    HttpRequest.newBuilder(uri("/api/buyer/v1/pickups/" + token + "/confirm"))
+                            .header("Content-Type", "application/json")
+                            .header("User-Agent", "Mozilla/5.0 MicroMessenger/8.0.50 " + "x".repeat(330))
+                            .header(
+                                    "X-XSRF-TOKEN",
+                                    jar.getCookieStore().getCookies().stream()
+                                            .filter(c -> c.getName().equals("XSRF-TOKEN"))
+                                            .findFirst()
+                                            .orElseThrow()
+                                            .getValue())
+                            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(taken.statusCode()).as(taken.body()).isEqualTo(200);
+            assertThat(taken.body()).contains("\"pickedUpAt\":\"");
+            assertThat(String.valueOf(pickupRow(no).get("handed_note"))).contains("MicroMessenger");
+            var done = pickups.scan(user, token);
+            assertThat(done.pickedUpAt()).isNotNull();
+            assertThat(pickups.confirm(user, token, "web test").pickedUpAt()).isEqualTo(done.pickedUpAt());
+            assertThat(pickupRow(no)).containsEntry("status", "DELIVERED").containsEntry("handed_method", "SELF_SCAN");
+        } finally {
+            setConfig("fulfillment.pickup.self-max-amount", "500");
+            setStore.accept("self_pickup_enabled", selfWas);
+            setStore.accept("business_hours", hours);
+        }
+        refused.accept(() -> pickups.code(user, order), "FUL_PICKUP_NOT_ALLOWED.notReady");
+        eventually(
+                () -> assertThat(buyerOrders.detail(user, order).statusText()).isEqualTo("已取货"));
+        assertThat(buyerOrders.detail(user, order).actions())
+                .extracting(com.yuanyuan.trade.api.ActionView::code)
+                .doesNotContain("VIEW_LOGISTICS", "CONFIRM_RECEIPT");
+        eventually(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE COMPLETION_DATE IS NULL"
+                                + " AND SERIALIZED_EVENT LIKE :o")
+                        .param("o", "%" + order + "%")
+                        .query(Long.class)
+                        .single())
+                .isZero());
+        // 前面的流程里有过到期提醒、到期退款与无法备货：各有一封站内信（设计 24 页 §5.7）
+        eventually(() -> assertThat(jdbc.sql("SELECT title FROM inbox_message WHERE recipient_id = :u")
+                        .param("u", user)
+                        .query(String.class)
+                        .list())
+                .anyMatch(t -> t.endsWith("快到最晚取货时间"))
+                .anyMatch(t -> t.endsWith("已过取货期"))
+                .anyMatch(t -> t.endsWith("无法备货")));
+        // 只有“可以取货了”与付款确认，没有“已发货”“已签收”
+        assertThat(inboxTitles.apply(order))
+                .isNotEmpty()
+                .noneMatch(t -> t.contains("发货") || t.contains("签收") || t.contains("送达"));
+
+        // ---- 退货：不提供补发；快递上门取件要另选地址，寄件人是买家填的地址而不是门店
+        var aftersales = applicationContext.getBean(com.yuanyuan.aftersale.api.AftersaleBuyerApi.class);
+        long item = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = :o")
+                .param("o", order)
+                .query(Long.class)
+                .single();
+        var can = aftersales.checkEligibility(
+                new com.yuanyuan.aftersale.api.AftersaleBuyerApi.EligibilityQuery(user, order, item));
+        assertThat(can.pickupAddressRequired()).isTrue();
+        assertThat(can.allowedTypes())
+                .contains(com.yuanyuan.aftersale.api.AftersaleType.RETURN_REFUND)
+                .doesNotContain(com.yuanyuan.aftersale.api.AftersaleType.RESHIP);
+        java.util.function.BiFunction<
+                        com.yuanyuan.aftersale.api.AftersaleType,
+                        com.yuanyuan.aftersale.api.AftersaleBuyerApi.RedeliveryAddress,
+                        com.yuanyuan.aftersale.api.AftersaleBuyerApi.ApplyAftersaleCommand>
+                ask = (type, from) -> new com.yuanyuan.aftersale.api.AftersaleBuyerApi.ApplyAftersaleCommand(
+                null,
+                user,
+                order,
+                type,
+                List.of(new com.yuanyuan.aftersale.api.ItemApply(item, com.yuanyuan.common.Quantity.ONE, null, null)),
+                List.of(),
+                type == com.yuanyuan.aftersale.api.AftersaleType.RESHIP ? "WRONG_ITEM" : "NO_LONGER_NEEDED",
+                null,
+                List.of(),
+                com.yuanyuan.aftersale.api.ReturnMethod.PREPAID_LABEL,
+                from);
+        refused.accept(
+                () -> aftersales.apply(ask.apply(com.yuanyuan.aftersale.api.AftersaleType.RESHIP, null)),
+                "AFTERSALE_NOT_ELIGIBLE.pickupNoReship");
+        refused.accept(
+                () -> aftersales.apply(ask.apply(com.yuanyuan.aftersale.api.AftersaleType.RETURN_REFUND, null)),
+                "COMMON_INVALID_ARGUMENT.aftersale.returnPickupAddressRequired");
+        int calls = KDNIAO_CALLS.size();
+        aftersales.apply(ask.apply(
+                com.yuanyuan.aftersale.api.AftersaleType.RETURN_REFUND,
+                new com.yuanyuan.aftersale.api.AftersaleBuyerApi.RedeliveryAddress(
+                        "王五", "莫干山路 9 号", null, "杭州市", "浙江省", "310005", "CN", "13700000009", "拱墅区", "330105")));
+        eventually(() -> assertThat(KDNIAO_CALLS.subList(calls, KDNIAO_CALLS.size()))
+                .anySatisfy(c -> {
+                    String data = c.get("RequestData");
+                    assertThat(data).contains("莫干山路 9 号", "拱墅区", "13700000009");
+                    assertThat(data.indexOf("莫干山路 9 号")).isLessThan(data.indexOf("\"Receiver\":{"));
+                }));
+
+        // ---- 客服代建的退货没有取件地址：按买家自己寄回处理，不叫快递去门店取
+        String second = paid.get();
+        String secondOrder = String.valueOf(pickupRow(second).get("order_no"));
+        desk.markReady(cmd.apply(second), 1);
+        desk.handOver(
+                new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, second, store, "STAFF_CODE", 7L, null));
+        eventually(() ->
+                assertThat(buyerOrders.detail(user, secondOrder).statusText()).isEqualTo("已取货"));
+        var admin = applicationContext.getBean(com.yuanyuan.aftersale.api.AftersaleAdminApi.class);
+        var byStaff = admin.createOnBehalf(new com.yuanyuan.aftersale.api.AftersaleAdminApi.PlatformAftersaleCommand(
+                "pickup-staff-return",
+                1L,
+                secondOrder,
+                com.yuanyuan.aftersale.api.AftersaleType.RETURN_REFUND,
+                List.of(new com.yuanyuan.aftersale.api.ItemApply(
+                        jdbc.sql("SELECT item_id FROM order_item WHERE order_no = :o")
+                                .param("o", secondOrder)
+                                .query(Long.class)
+                                .single(),
+                        com.yuanyuan.common.Quantity.ONE,
+                        null)),
+                "NO_LONGER_NEEDED",
+                null,
+                null,
+                true));
+        assertThat(jdbc.sql("SELECT method FROM return_shipment WHERE aftersale_no = :a")
+                        .param("a", byStaff.aftersaleNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("BUYER_SELF");
     }
 
     private long fulfillmentTodo(String type) {
@@ -4060,7 +4345,7 @@ class CnSiteIntegrationTest {
         // ---- 到期：门店开着自助取件，先等店员确认包裹还在；延长后撤回，再到期并确认后退款
         String late = paid.get();
         desk.markReady(cmd.apply(late), 1);
-        refused.accept(() -> desk.confirmExpired(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
+        refused.accept(() -> desk.confirmOnShelf(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
         refused.accept(() -> desk.extend(cmd.apply(late), 8), "FUL_PICKUP_NOT_ALLOWED");
         Runnable overdue = () -> jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY,"
                         + " hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
@@ -4079,11 +4364,42 @@ class CnSiteIntegrationTest {
         assertThat(pickupRow(late).get("expire_pending_at")).isNull();
         overdue.run();
         Object available = stockRow(offer, warehouse).get("available");
-        desk.confirmExpired(cmd.apply(late));
+        desk.confirmOnShelf(cmd.apply(late));
         pickupRefunded(late, "PICKUP_EXPIRED");
         assertThat(((java.math.BigDecimal) stockRow(offer, warehouse).get("available"))
                         .subtract((java.math.BigDecimal) available))
                 .isEqualByComparingTo("1");
+
+        // ---- 自助门店备好后买家取消：先等店员确认包裹还在，确认后退款；查实已取走则补记交货，不退款
+        for (boolean taken : new boolean[] {false, true}) {
+            String asked = paid.get();
+            String askedOrder = String.valueOf(pickupRow(asked).get("order_no"));
+            desk.markReady(cmd.apply(asked), 1);
+            buyerOrders.cancel(user, askedOrder, null);
+            eventually(() ->
+                    assertThat(pickupRow(asked).get("cancel_requested_at")).isNotNull());
+            assertThat(pickupRow(asked)).containsEntry("status", "READY_FOR_PICKUP");
+            assertThat(fulfillmentTodo("PICKUP_TO_CONFIRM")).isEqualTo(1L);
+            assertThat(desk.list(new com.yuanyuan.fulfillment.api.PickupDeskApi.PickupQuery(
+                                    1L, store, "TO_CONFIRM", null, null))
+                            .items())
+                    .singleElement()
+                    .satisfies(r -> assertThat(r.block()).isEqualTo("CANCEL_REQUESTED"));
+            refused.accept(() -> desk.handOver(hand.apply(asked, store)), "FUL_AFTERSALE_HOLD");
+            if (taken) {
+                desk.recordHandedOver(cmd.apply(asked), "监控显示已取走");
+            } else {
+                desk.confirmOnShelf(cmd.apply(asked));
+            }
+            eventually(() -> assertThat(jdbc.sql("SELECT status FROM aftersale_order WHERE order_no = :o")
+                            .param("o", askedOrder)
+                            .query(String.class)
+                            .list())
+                    .containsExactly(taken ? "CLOSED" : "REFUNDED"));
+            assertThat(pickupRow(asked))
+                    .containsEntry("status", taken ? "DELIVERED" : "INTERCEPTED")
+                    .containsEntry("cancel_requested_at", null);
+        }
 
         // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期直接退款
         jdbc.sql("UPDATE store SET self_pickup_enabled = 0 WHERE id = :s")

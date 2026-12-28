@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Action, PageComponent } from "@/lib/trade";
-import { FulfillModeSection, hoursText } from "./fulfill-mode";
+import { hoursText } from "@/lib/opening-hours";
+import { FulfillModeSection } from "./fulfill-mode";
 
 /** 结算页的快递 / 到店自提选择（cn-#144）。 */
 const store = {

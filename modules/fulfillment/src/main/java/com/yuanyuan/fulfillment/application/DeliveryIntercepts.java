@@ -40,18 +40,21 @@ class DeliveryIntercepts {
     private final InterceptMapper intercepts;
     private final DropshipSupply dropship;
     private final DeliverySettler settler;
+    private final PickupShelfChecks shelf;
 
     DeliveryIntercepts(
             FulfillmentStore s,
             ShipmentProgress progress,
             InterceptMapper intercepts,
             DropshipSupply dropship,
-            DeliverySettler settler) {
+            DeliverySettler settler,
+            PickupShelfChecks shelf) {
         this.s = s;
         this.progress = progress;
         this.intercepts = intercepts;
         this.dropship = dropship;
         this.settler = settler;
+        this.shelf = shelf;
     }
 
     /**
@@ -80,6 +83,12 @@ class DeliveryIntercepts {
         DropshipIntercept dropshipDecision = dropshipIntercept(cmd, ds);
         if (dropshipDecision == DropshipIntercept.PENDING) {
             InterceptResultView pending = new InterceptResultView(true, List.of(), List.of());
+            saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), pending);
+            return pending;
+        }
+        if (shelf.defer(cmd.aftersaleNo(), ds)) {
+            // 自助取件的包裹可能已被拿走：等店员确认（resolveShelfCheck），申请的行先记在待定结果里
+            InterceptResultView pending = new InterceptResultView(true, failed(cmd.lines(), "SHELF_CHECK"), List.of());
             saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), pending);
             return pending;
         }
@@ -214,6 +223,51 @@ class DeliveryIntercepts {
         };
     }
 
+    private static List<InterceptLineResult> failed(List<InterceptLine> lines, String reason) {
+        return lines.stream()
+                .map(l -> new InterceptLineResult(l.itemId(), l.quantity(), Quantity.of(0), false, reason))
+                .toList();
+    }
+
+    /**
+     * 店员确认了自提包裹在不在（cn-#144）：在就按申请的行扣减，售后随后退款；不在（已补记交货）按已出库回报，售后关闭、不退款。
+     * 调用方已锁发货单；只处理仍待定的申请。
+     */
+    void resolveShelfCheck(String aftersaleNo, boolean onShelf) {
+        InterceptRow row = intercepts.selectOne(
+                new QueryWrapper<InterceptRow>().eq("aftersale_no", aftersaleNo).last("FOR UPDATE"));
+        InterceptResultView prior =
+                row == null ? null : FulfillmentStore.JSON.readValue(row.result, InterceptResultView.class);
+        if (prior == null || !prior.pending()) {
+            return;
+        }
+        List<InterceptLine> lines = prior.lines().stream()
+                .map(l -> new InterceptLine(l.itemId(), l.requested()))
+                .toList();
+        Map<String, Set<Long>> touched = new LinkedHashMap<>();
+        List<DeliveryOrderRow> ds = s.deliveriesOf(row.orderNo).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .map(d -> s.deliveryForUpdate(d.deliveryNo))
+                .toList();
+        List<InterceptLineResult> results = onShelf ? cut(lines, ds, touched) : failed(lines, "OUTBOUND");
+        complete(row, results, touched);
+    }
+
+    /** 待定的拦截有了结果：整理发货单、改写记录、发 InterceptResult 并重算子单。 */
+    private void complete(InterceptRow row, List<InterceptLineResult> results, Map<String, Set<Long>> touched) {
+        List<String> voided = new ArrayList<>();
+        for (String no : touched.keySet()) {
+            voided.addAll(settler.settleAfterCut(s.delivery(no), DeliveryStatus.INTERCEPTED.name()));
+        }
+        intercepts.update(
+                null,
+                new UpdateWrapper<InterceptRow>()
+                        .set("result", FulfillmentStore.json(new InterceptResultView(false, results, voided)))
+                        .eq("aftersale_no", row.aftersaleNo));
+        publishIntercept(row.aftersaleNo, row.orderNo, results);
+        progress.recompute(row.orderNo);
+    }
+
     private List<InterceptLineResult> rejectAll(List<InterceptLine> lines, List<DeliveryOrderRow> ds) {
         Set<Long> known = new java.util.HashSet<>();
         ds.forEach(d -> s.items(d.deliveryNo).forEach(i -> known.add(i.itemId)));
@@ -257,18 +311,7 @@ class DeliveryIntercepts {
                 .filter(l -> !l.success())
                 .forEach(l -> results.add(new InterceptLineResult(
                         l.itemId(), Quantity.of(l.quantity()), Quantity.of(0), false, "OUTBOUND")));
-        List<String> voided = new ArrayList<>();
-        for (String no : touched.keySet()) {
-            voided.addAll(settler.settleAfterCut(s.delivery(no), DeliveryStatus.INTERCEPTED.name()));
-        }
-        InterceptResultView view = new InterceptResultView(false, results, voided);
-        intercepts.update(
-                null,
-                new UpdateWrapper<InterceptRow>()
-                        .set("result", FulfillmentStore.json(view))
-                        .eq("aftersale_no", requestNo));
-        publishIntercept(requestNo, row.orderNo, results);
-        progress.recompute(row.orderNo);
+        complete(row, results, touched);
         DeliveryOrderRow d = s.delivery(deliveryNo);
         dropship.count("cancel", results.stream().allMatch(InterceptLineResult::success) ? "SUCCEEDED" : "FAILED", d);
         log.info("dropship cancel resolved: delivery={} po={} request={}", deliveryNo, d.supplierPoNo, requestNo);

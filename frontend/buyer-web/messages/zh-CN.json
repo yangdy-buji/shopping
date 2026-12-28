@@ -330,6 +330,9 @@
     },
     "promotions": {
       "metaTitle": "活动详情"
+    },
+    "pickup": {
+      "metaTitle": "自助取件"
     }
   },
   "legal": {
@@ -809,7 +812,10 @@
       "keepTheGift": "保留赠品",
       "qualityEligibleUntilDate": "七天无理由退货期已过；商品有质量问题的，可申请至 <time>{date}</time>",
       "giftKeptDeducted": "赠品：{title}——本次申请不用寄回赠品，将从退款中扣除赠品价值 <moneyText></moneyText>",
-      "giftKeptDeduction": "保留赠品扣款"
+      "giftKeptDeduction": "保留赠品扣款",
+      "collectFrom": "快递上门取件地址",
+      "collectFromHint": "快递员到这个地址取件。",
+      "addCollectAddress": "还没有地址，请先<link>添加地址</link>再申请上门取件。"
     },
     "returnsViews": {
       "returnsRefunds": "退货 / 退款",
@@ -1808,8 +1814,10 @@
         "Delivered": "签收",
         "Completed": "完成",
         "CancellationRequested": "申请取消",
-        "Canceled": "已取消"
-      }
+        "Canceled": "已取消",
+        "PickedUp": "取货"
+      },
+      "cancelPickupQuestion": "确定取消订单吗？门店确认包裹还在后，全额原路退款。"
     },
     "parts": {
       "decreaseQuantity": "减少数量",
@@ -1981,6 +1989,53 @@
       "payWith": "支持的支付方式",
       "wechatPay": "微信支付",
       "alipay": "支付宝"
+    },
+    "pickup": {
+      "preparing": "备货中",
+      "ready": "待取货",
+      "pickedUp": "已取货",
+      "section": "到店自提",
+      "pickupNo": "取货号 {no}",
+      "packages": "共 {count} 个包裹",
+      "expectedReady": "预计 {time} 备好，备好后会通知你。",
+      "preparingNote": "门店正在备货，备好后会通知你。",
+      "holdUntil": "请在 {time} 前取货，过期未取将自动取消并全额退款。",
+      "pickedUpAt": "{time} 已取货",
+      "cancelWaiting": "已申请取消。门店确认包裹还在后，全额原路退款。",
+      "refunding": "正在退款，不能再取货。",
+      "address": "门店地址",
+      "phone": "门店电话",
+      "hours": "营业时间",
+      "staffed": "店员在店时间",
+      "closed": "临时停业：{dates}",
+      "to": "至",
+      "selfHow": "到店后扫包裹标签上的二维码自助取走，也可以把取货码给店员。",
+      "staffHow": "到店后把取货码给店员取货。",
+      "showCode": "显示取货码",
+      "hideCode": "收起取货码",
+      "codeLoading": "正在取码…",
+      "codeAlt": "取货二维码",
+      "codeText": "数字码 {code}",
+      "codeHint": "店员扫码，或报数字码和取货人手机号后 4 位。请不要截图转发。",
+      "notReceived": "没有取到货？",
+      "scanTitle": "自助取件",
+      "scanOrder": "订单 {no}",
+      "scanItems": "包裹里的商品",
+      "confirmHint": "请核对取货号与包裹标签一致，拿好包裹后再确认。",
+      "confirm": "确认取走",
+      "done": "已取走，谢谢",
+      "doneNote": "{time} 已登记取货。",
+      "viewOrder": "查看订单",
+      "findStaff": "请找店员取货",
+      "block": {
+        "SELF_OFF": "该门店现在不能自助取件。",
+        "STORE_CLOSED": "门店现在未营业。",
+        "OVER_LIMIT": "该订单金额较高，须由店员交货。",
+        "EXPIRED": "已过最晚取货时间。",
+        "REFUNDING": "订单正在取消或退款，不能取货。",
+        "HOLD": "订单有售后或争议在处理，暂时不能取货。",
+        "NOT_READY": "包裹还没备好。"
+      }
     }
   },
   "ui": {

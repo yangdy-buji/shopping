@@ -69,7 +69,16 @@ class RevenueLedgerListenerTest {
 
     OrderDelivered delivered() {
         return new OrderDelivered(
-                "e2", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, Instant.EPOCH.plusSeconds(86400), "self.vsmall.2c");
+                "e2",
+                "S1",
+                Instant.EPOCH,
+                "S1",
+                "P1",
+                42L,
+                1L,
+                Instant.EPOCH.plusSeconds(86400),
+                "self.vsmall.2c",
+                null);
     }
 
     @Test

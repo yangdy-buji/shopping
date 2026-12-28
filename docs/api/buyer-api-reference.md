@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 187 个路径、203 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 190 个路径、206 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -39,6 +39,7 @@
 - [埋点](#埋点)（4）
 - [推广落地页](#推广落地页)（2）
 - [浏览器安全上报](#浏览器安全上报)（1）
+- [buyer-pickup](#buyer-pickup)（3）
 
 ## 站点设置
 
@@ -2743,6 +2744,26 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }
     payDeadline?: string（ISO-8601 时间）
     paymentMethodBrief?: string
+    pickup?: {
+      businessHours?: { [key: string]: string[] }
+      cancelNeedsStoreCheck?: boolean
+      cancelWaitingForStore?: boolean
+      closedDates?: string[]
+      expectedReadyAt?: string（ISO-8601 时间）
+      holdUntil?: string（ISO-8601 时间）
+      note?: string
+      packageCount?: number
+      pickedUpAt?: string（ISO-8601 时间）
+      pickupNo?: string
+      readyAt?: string（ISO-8601 时间）
+      refunding?: boolean
+      selfService?: boolean
+      staffedHours?: { [key: string]: string[] }
+      status?: string
+      storeAddress?: string
+      storeName?: string
+      storePhone?: string
+    }
     price?: {
       coupon?: {
         amount?: string
@@ -3063,6 +3084,26 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
+  pickup?: {
+    businessHours?: { [key: string]: string[] }
+    cancelNeedsStoreCheck?: boolean
+    cancelWaitingForStore?: boolean
+    closedDates?: string[]
+    expectedReadyAt?: string（ISO-8601 时间）
+    holdUntil?: string（ISO-8601 时间）
+    note?: string
+    packageCount?: number
+    pickedUpAt?: string（ISO-8601 时间）
+    pickupNo?: string
+    readyAt?: string（ISO-8601 时间）
+    refunding?: boolean
+    selfService?: boolean
+    staffedHours?: { [key: string]: string[] }
+    status?: string
+    storeAddress?: string
+    storeName?: string
+    storePhone?: string
+  }
   price?: {
     coupon?: {
       amount?: string
@@ -3214,6 +3255,26 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   }
   payDeadline?: string（ISO-8601 时间）
   paymentMethodBrief?: string
+  pickup?: {
+    businessHours?: { [key: string]: string[] }
+    cancelNeedsStoreCheck?: boolean
+    cancelWaitingForStore?: boolean
+    closedDates?: string[]
+    expectedReadyAt?: string（ISO-8601 时间）
+    holdUntil?: string（ISO-8601 时间）
+    note?: string
+    packageCount?: number
+    pickedUpAt?: string（ISO-8601 时间）
+    pickupNo?: string
+    readyAt?: string（ISO-8601 时间）
+    refunding?: boolean
+    selfService?: boolean
+    staffedHours?: { [key: string]: string[] }
+    status?: string
+    storeAddress?: string
+    storeName?: string
+    storePhone?: string
+  }
   price?: {
     coupon?: {
       amount?: string
@@ -3818,6 +3879,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     uses?: number
   }[]
   orderNo?: string
+  pickupAddressId?: string
   reasonCode?: string
   requestId?: string
   returnMethod?: string
@@ -3871,6 +3933,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     currency?: string
   }
   notAllowedReason?: string
+  pickupAddressRequired?: boolean
   policyIn?: boolean
   reasons?: {
     code?: string
@@ -6700,3 +6763,93 @@ string
 ```
 
 响应：无内容。
+
+## buyer-pickup
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/orders/{orderNo}/pickup-code` | 取货码：动态二维码内容（约 90 秒有效，页面每 60 秒刷新）与 8 位数字码；只在可取货时返回，否则 FUL_PICKUP_NOT_ALLOWED |
+| GET | `/pickups/{token}` | 扫包裹标签后查看本人的包裹（不出库）；不是本人的 FUL_PICKUP_NOT_YOURS，标签无效 FUL_PICKUP_LABEL_INVALID。block 不为空表示现在不能自助取走 |
+| POST | `/pickups/{token}/confirm` | 确认取走：出库并完成交货；重复确认返回同一结果；不能自助取走时 FUL_PICKUP_NOT_ALLOWED |
+
+### GET /orders/{orderNo}/pickup-code
+
+取货码：动态二维码内容（约 90 秒有效，页面每 60 秒刷新）与 8 位数字码；只在可取货时返回，否则 FUL_PICKUP_NOT_ALLOWED
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `orderNo` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  code?: string
+  expiresAt?: string（ISO-8601 时间）
+  pickupNo?: string
+  refreshAfterSeconds?: number
+  token?: string
+}
+```
+
+### GET /pickups/{token}
+
+扫包裹标签后查看本人的包裹（不出库）；不是本人的 FUL_PICKUP_NOT_YOURS，标签无效 FUL_PICKUP_LABEL_INVALID。block 不为空表示现在不能自助取走
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `token` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  block?: string
+  items?: {
+    quantity?: string
+    title?: string
+  }[]
+  orderNo?: string
+  packageCount?: number
+  payAmount?: {
+    amount?: string
+    currency?: string
+  }
+  pickedUpAt?: string（ISO-8601 时间）
+  pickupNo?: string
+  staffedHours?: { [key: string]: string[] }
+  storeName?: string
+  storePhone?: string
+}
+```
+
+### POST /pickups/{token}/confirm
+
+确认取走：出库并完成交货；重复确认返回同一结果；不能自助取走时 FUL_PICKUP_NOT_ALLOWED
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `token` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  block?: string
+  items?: {
+    quantity?: string
+    title?: string
+  }[]
+  orderNo?: string
+  packageCount?: number
+  payAmount?: {
+    amount?: string
+    currency?: string
+  }
+  pickedUpAt?: string（ISO-8601 时间）
+  pickupNo?: string
+  staffedHours?: { [key: string]: string[] }
+  storeName?: string
+  storePhone?: string
+}
+```

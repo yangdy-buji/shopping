@@ -70,6 +70,10 @@ public enum FulfillmentError implements ErrorCode {
     FUL_PICKUP_NOT_FOUND(ErrorCategory.NOT_FOUND, "Pickup order not found."),
     /** 取货码或标签码不对、已过期，或手机后 4 位不匹配。 */
     FUL_PICKUP_CODE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The pickup code is invalid or has expired."),
+    /** 包裹标签无效，或已补打换新。 */
+    FUL_PICKUP_LABEL_INVALID(ErrorCategory.NOT_FOUND, "This parcel label is no longer valid."),
+    /** 扫到别人的包裹：不给任何订单信息。 */
+    FUL_PICKUP_NOT_YOURS(ErrorCategory.FORBIDDEN, "This isn't your parcel."),
     /** 现在不能备好、交货、延长或确认到期；变体给出原因。 */
     FUL_PICKUP_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This isn't allowed for this pickup order right now."),
     // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----

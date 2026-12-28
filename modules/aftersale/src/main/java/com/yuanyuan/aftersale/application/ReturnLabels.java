@@ -36,12 +36,19 @@ class ReturnLabels {
     private final AftersaleStore store;
     private final FulfillmentApi fulfillment;
     private final AftersaleCloser closer;
+    private final RedeliveryAddresses addresses;
 
-    ReturnLabels(AftersaleSupport s, AftersaleStore store, FulfillmentApi fulfillment, AftersaleCloser closer) {
+    ReturnLabels(
+            AftersaleSupport s,
+            AftersaleStore store,
+            FulfillmentApi fulfillment,
+            AftersaleCloser closer,
+            RedeliveryAddresses addresses) {
         this.s = s;
         this.store = store;
         this.fulfillment = fulfillment;
         this.closer = closer;
+        this.addresses = addresses;
     }
 
     /** 本次要买的面单：在第一段短事务内读出，事务外调用履约。 */
@@ -233,6 +240,11 @@ class ReturnLabels {
         return r;
     }
 
+    /** 买家另填过取件地址（自提订单的收货地址是门店，没填就不能上门取件）。 */
+    boolean collectable(String aftersaleNo) {
+        return addresses.load(aftersaleNo) != null;
+    }
+
     /** 是否需要买面单：已有、已作废、不在待买家退货或不是预付面单 / 二维码方式时 command 为空。 */
     private LabelRequest labelRequest(Agg a) {
         ReturnShipmentRow r = a.shipment;
@@ -252,6 +264,11 @@ class ReturnLabels {
         return new LabelRequest(
                 r,
                 new CreateReturnLabelCommand(
-                        a.no(), a.o.orderNo, a.o.returnWarehouseId, lines, Boolean.TRUE.equals(r.chargeBuyer)));
+                        a.no(),
+                        a.o.orderNo,
+                        a.o.returnWarehouseId,
+                        lines,
+                        Boolean.TRUE.equals(r.chargeBuyer),
+                        addresses.load(a.no())));
     }
 }

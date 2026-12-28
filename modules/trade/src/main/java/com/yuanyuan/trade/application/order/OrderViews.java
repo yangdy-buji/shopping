@@ -187,7 +187,8 @@ public class OrderViews {
                         openAftersale,
                         f.disputed(o.orderNo),
                         o.paidAt != null),
-                serviceHints(o, f));
+                serviceHints(o, f),
+                pickup(o));
     }
 
     /** 服务行的工单状态与可否预约 / 改约（履约判定，这里只转述）。返工单优先：同一服务行取最新一张。 */
@@ -218,10 +219,12 @@ public class OrderViews {
         if (o.paidAt != null && !(viewer == Viewer.BUYER && zeroPay(p))) {
             timeline.add(new OrderDetailView.TimelineEntry("Paid", instant(o.paidAt)));
         }
-        if (o.shippedAt != null) {
+        if (o.shippedAt != null && pickup(o)) {
+            timeline.add(new OrderDetailView.TimelineEntry("Picked up", instant(o.shippedAt)));
+        } else if (o.shippedAt != null) {
             timeline.add(new OrderDetailView.TimelineEntry("Shipped", instant(o.shippedAt)));
         }
-        if (o.deliveredAt != null) {
+        if (o.deliveredAt != null && !pickup(o)) {
             timeline.add(new OrderDetailView.TimelineEntry("Delivered", instant(o.deliveredAt)));
         }
         if (o.completedAt != null && viewer != Viewer.BUYER) {
@@ -261,7 +264,13 @@ public class OrderViews {
                 returningToSender(o),
                 o.bizCode,
                 f.siblings(o.parentOrderNo).size(),
-                parentPayAmount(p));
+                parentPayAmount(p),
+                pickup(o) ? o.pickupStoreId : null);
+    }
+
+    /** 门店自提的子单（cn-#144）。 */
+    static boolean pickup(TradeOrderRow o) {
+        return "PICKUP".equals(o.shipMode);
     }
 
     /** 付款后取消已发起、子单仍待发货（取消处理中）；与 {@link #subText} 的 “Cancellation requested” 同一判定。 */
@@ -287,6 +296,9 @@ public class OrderViews {
     /** 买家文案：已发货且全部签收显示 Delivered（买家端全局规范）。 */
     static String buyerStatusText(TradeOrderRow o) {
         OrderStatus status = OrderStatus.valueOf(o.status);
+        if (pickup(o)) {
+            return BuiltinFlow.pickupStatusText(status);
+        }
         if (status == OrderStatus.SHIPPED && o.deliveredAt != null) {
             return BuiltinFlow.buyerDeliveredText();
         }
@@ -327,6 +339,9 @@ public class OrderViews {
         }
         if (o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status)) {
             return zh ? "取消处理中" : "Cancellation requested";
+        }
+        if (pickup(o)) {
+            return null; // 备货与取货时间由履约给出（订单详情的 pickup）
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
             // 有区间时给区间，与结算页承诺的预计送达一致（买家验收：结算 Dec 24–31，确认页只剩 “by Dec 31”）
