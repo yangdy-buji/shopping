@@ -201,7 +201,7 @@ describe("发送", () => {
   });
 
   it("支付与私有令牌路由不发送也不排队", async () => {
-    for (const path of ["/checkout", "/pay/abc", "/delay-response"]) {
+    for (const path of ["/checkout", "/pay/abc", "/delay-response", "/pickup/abc"]) {
       goTo(path);
       setPosthogActive(CONFIG, true);
       trackBrowse("product_viewed", { product_id: "1001" });

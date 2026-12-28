@@ -13,6 +13,9 @@ export type SubmitResultResponse = S["SubmitResultResponse"];
 export type OrderPage = S["OrderPageResponse"];
 export type OrderCard = S["OrderCardResponse"];
 export type OrderDetail = S["OrderDetailResponse"];
+export type PickupInfo = S["PickupInfoResponse"];
+export type PickupCode = S["PickupCodeResponse"];
+export type ScannedPickup = S["ScannedPickupResponse"];
 export type PaymentResult = S["PaymentResultResponse"];
 export type SpecOptions = S["SpecOptionsResponse"];
 export type TradeMoney = S["TradeMoney"];
@@ -170,6 +173,10 @@ export const tradeApi = {
     request<DeletedParentOrder>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/delete`, { method: "POST", body: {} }),
   /** 再次购买：仍在售的商品按当前价加入购物车，返回加入数与未能加入的商品。 */
   /** 确认收货（中国站，C4-1a，cn-#40）：返回最新详情。 */
+  /** 门店自提（cn-#144）：取货码、扫包裹标签查看与确认取走。 */
+  pickupCode: (orderNo: string) => request<PickupCode>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/pickup-code`),
+  scanPickup: (token: string) => request<ScannedPickup>(`${BUYER}/pickups/${encodeURIComponent(token)}`),
+  confirmPickup: (token: string) => request<ScannedPickup>(`${BUYER}/pickups/${encodeURIComponent(token)}/confirm`, { method: "POST", body: {} }),
   confirmReceipt: (orderNo: string) =>
     request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/confirm-receipt`, { method: "POST", body: {} }),
   rebuy: (orderNo: string) =>

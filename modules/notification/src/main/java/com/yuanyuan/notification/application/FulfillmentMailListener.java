@@ -65,6 +65,9 @@ class FulfillmentMailListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PackageShipped e) {
+        if (NoticeText.pickup(e)) {
+            return;
+        }
         send(
                 "PackageShipped",
                 "ORDER_SHIPPED",

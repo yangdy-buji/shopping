@@ -10,6 +10,9 @@ import com.yuanyuan.events.cs.CompensationApproved;
 import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
+import com.yuanyuan.events.fulfillment.PickupExpiring;
+import com.yuanyuan.events.fulfillment.PickupReady;
+import com.yuanyuan.events.fulfillment.PickupRefundRequired;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.promotion.CouponExpiring;
 import com.yuanyuan.events.promotion.CouponIssued;
@@ -66,6 +69,9 @@ class InboxListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PackageShipped e) {
+        if (NoticeText.pickup(e)) {
+            return; // 自提：买家当面取走，不发“已发货”（cn-#144）
+        }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("orderNo", e.orderNo());
         v.put("carrierLine", NoticeText.carrierLine(e.carrierCode()));
@@ -75,6 +81,9 @@ class InboxListener {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(OrderDelivered e) {
+        if ("PICKUP".equals(e.shipMode())) {
+            return; // 自提：买家当面取走，不发“已签收”（cn-#144）
+        }
         Map<String, String> v = new LinkedHashMap<>();
         v.put("orderNo", e.orderNo());
         v.put("link", "/orders/" + e.orderNo());
@@ -98,6 +107,52 @@ class InboxListener {
                 "INBOX:AFTERSALE_UPDATE:" + e.aftersaleNo() + ":" + e.to(),
                 e.userId(),
                 v);
+    }
+
+    /** 自提单可以取货（cn-#144）；售后结束后重新起算保留期会再发一次。内容不带取货码。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PickupReady e) {
+        send(
+                "PickupReady",
+                "PICKUP_READY",
+                "INBOX:PICKUP_READY:" + e.eventId(),
+                e.buyerId(),
+                pickup(e.orderNo(), e.storeName(), e.holdUntil()));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PickupExpiring e) {
+        send(
+                "PickupExpiring",
+                "PICKUP_EXPIRING",
+                "INBOX:PICKUP_EXPIRING:" + e.eventId(),
+                e.buyerId(),
+                pickup(e.orderNo(), e.storeName(), e.holdUntil()));
+    }
+
+    /** 到期未取或门店无法备货，正在全额退款。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PickupRefundRequired e) {
+        String template = "EXPIRED".equals(e.reason()) ? "PICKUP_EXPIRED" : "PICKUP_UNAVAILABLE";
+        send(
+                "PickupRefundRequired",
+                template,
+                "INBOX:" + template + ":" + e.deliveryNo(),
+                e.buyerId(),
+                pickup(e.orderNo(), null, null));
+    }
+
+    private static Map<String, String> pickup(String orderNo, String storeName, java.time.Instant holdUntil) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("orderNo", orderNo);
+        if (storeName != null) {
+            v.put("storeName", storeName);
+        }
+        if (holdUntil != null) {
+            v.put("holdUntil", NoticeText.dateTime(holdUntil));
+        }
+        v.put("link", "/orders/" + orderNo);
+        return v;
     }
 
     /** 丢件、退回发件人的系统单不是“审核中”，是等买家选择（变更 iteration-5 #321）：站内信由 AftersaleChoiceRequired 发。 */

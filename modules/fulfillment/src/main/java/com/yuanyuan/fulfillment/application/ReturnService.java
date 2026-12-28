@@ -15,6 +15,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
+import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ClaimStatus;
@@ -121,6 +122,13 @@ class ReturnService {
             value = value.add(i.payAmount.multiply(l.quantity().value()).divide(i.quantity, 2, RoundingMode.HALF_UP));
             hazmat = hazmat == null ? i.hazmatClass : hazmat;
         }
+        if (cmd.pickupFrom() == null && PickupDesk.SHIP_MODE.equals(base.shipMode)) {
+            // 收货地址是门店：没有另填取件地址就不能叫快递，转客服或由买家自寄
+            throw new BizException(
+                    FulfillmentError.FUL_RETURN_LABEL_FAILED,
+                    FulfillmentError.FUL_RETURN_LABEL_FAILED.defaultMessage(),
+                    Map.of("reason", LabelFailReason.ADDRESS_INVALID.name()));
+        }
         FulfillmentStore.Receiver buyer = s.decrypt(base.receiverSnapshot);
         ChannelLogisticsApi.PostalAddress warehouse = s.warehouseAddress(base.sellerId, cmd.returnWarehouseId());
         LabelPurchaser.Outcome o = purchaser.buy(new LabelPurchaser.Request(
@@ -129,7 +137,8 @@ class ReturnService {
                 cmd.aftersaleNo(),
                 key,
                 warehouse,
-                FulfillmentStore.channelAddress(buyer.address(), buyer.email(), null),
+                FulfillmentStore.channelAddress(
+                        cmd.pickupFrom() == null ? buyer.address() : cmd.pickupFrom(), buyer.email(), null),
                 lines,
                 hazmat,
                 BigDecimal.ZERO,

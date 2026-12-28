@@ -140,7 +140,8 @@ public interface TradeInternalApi {
             Map<String, String> orderExtAttrs,
             List<ItemForAftersale> items,
             String shipToZip3,
-            String bizCode) {
+            String bizCode,
+            boolean pickup) {
 
         public OrderForAftersaleView {
             bizCode = bizCode == null ? "" : bizCode;

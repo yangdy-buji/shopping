@@ -84,6 +84,9 @@ class AftersaleEligibility {
         Instant now = s.now();
         BuyerRisk risk = apps.risk(ctx.order().userId());
         List<AftersaleType> types = new ArrayList<>(ReturnPolicyEngine.allowedTypes(policy, timing, cfg, now));
+        if (ctx.order().pickup()) {
+            types.remove(AftersaleType.RESHIP); // 自提单不提供补发（cn-#144）
+        }
         String notAllowed = notAllowedReason(q, it, line, types);
         Instant returnDeadline = ReturnPolicyEngine.returnDeadline(policy, timing, cfg);
         if (types.contains(AftersaleType.RETURN_REFUND)
@@ -122,7 +125,8 @@ class AftersaleEligibility {
                 List.of(),
                 null,
                 notAllowed == null ? refundByQuantity(line) : List.of(),
-                deadlineKind);
+                deadlineKind,
+                ctx.order().pickup());
     }
 
     /** 实物行不可申请的原因（附带行、已退完、已有进行中的申请、窗口已过）；可申请时为 null。 */

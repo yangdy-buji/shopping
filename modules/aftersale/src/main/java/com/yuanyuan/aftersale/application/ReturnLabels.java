@@ -36,12 +36,19 @@ class ReturnLabels {
     private final AftersaleStore store;
     private final FulfillmentApi fulfillment;
     private final AftersaleCloser closer;
+    private final RedeliveryAddresses addresses;
 
-    ReturnLabels(AftersaleSupport s, AftersaleStore store, FulfillmentApi fulfillment, AftersaleCloser closer) {
+    ReturnLabels(
+            AftersaleSupport s,
+            AftersaleStore store,
+            FulfillmentApi fulfillment,
+            AftersaleCloser closer,
+            RedeliveryAddresses addresses) {
         this.s = s;
         this.store = store;
         this.fulfillment = fulfillment;
         this.closer = closer;
+        this.addresses = addresses;
     }
 
     /** 本次要买的面单：在第一段短事务内读出，事务外调用履约。 */
@@ -252,6 +259,11 @@ class ReturnLabels {
         return new LabelRequest(
                 r,
                 new CreateReturnLabelCommand(
-                        a.no(), a.o.orderNo, a.o.returnWarehouseId, lines, Boolean.TRUE.equals(r.chargeBuyer)));
+                        a.no(),
+                        a.o.orderNo,
+                        a.o.returnWarehouseId,
+                        lines,
+                        Boolean.TRUE.equals(r.chargeBuyer),
+                        addresses.load(a.no())));
     }
 }

@@ -66,12 +66,15 @@ class AftersaleController {
     private final ObjectProvider<ObjectStorage> storage;
     private final com.yuanyuan.trade.api.BuyerOrderApi orders;
     private final BuyerFulfillmentApi fulfillment;
+    private final com.yuanyuan.user.api.BuyerApi buyers;
 
     AftersaleController(
             AftersaleBuyerApi aftersale,
             ObjectProvider<ObjectStorage> storage,
             com.yuanyuan.trade.api.BuyerOrderApi orders,
-            BuyerFulfillmentApi fulfillment) {
+            BuyerFulfillmentApi fulfillment,
+            com.yuanyuan.user.api.BuyerApi buyers) {
+        this.buyers = buyers;
         this.aftersale = aftersale;
         this.storage = storage;
         this.orders = orders;
@@ -106,7 +109,8 @@ class AftersaleController {
             String reasonCode,
             String description,
             List<String> evidenceFileKeys,
-            String returnMethod) {}
+            String returnMethod,
+            String pickupAddressId) {}
 
     record AfsNotReceivedRequest(
             String requestId,
@@ -155,7 +159,11 @@ class AftersaleController {
                 req.reasonCode(),
                 req.description(),
                 evidenceKeys(req.evidenceFileKeys(), buyer(http)),
-                req.returnMethod() == null ? null : enumOf(ReturnMethod.class, req.returnMethod()))));
+                req.returnMethod() == null ? null : enumOf(ReturnMethod.class, req.returnMethod()),
+                req.pickupAddressId() == null || req.pickupAddressId().isBlank()
+                        ? null
+                        : RedeliveryController.address(
+                                buyers, buyer(http), req.pickupAddressId(), "aftersale.returnPickupAddressRequired"))));
     }
 
     @Operation(summary = "没收到包裹（签收 48 小时后或过承诺送达上限才可申请；低风险自动退款或补发，其余转客服）")

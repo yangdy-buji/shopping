@@ -14,6 +14,8 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
 import { tradeApi, type OrderDetail } from "@/lib/trade";
 import { SizedImage } from "@/components/ui/sized-image";
+import { accountApi, type AddressResponse } from "@/lib/account";
+import { formatAddressWithName } from "@/lib/address";
 
 /**
  * 申请售后（买家端 #13）：选类型、件数与原因（原因决定责任方与是否需要凭证）→ 提交前显示可退金额与面单费 → 政策内即时批准，
@@ -41,6 +43,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   // 申请页标明退的是哪件商品（买家自测 2026-12-18：页面只有表单，看不出是哪件）；取不到订单时不显示，不挡申请
   const [line, setLine] = useState<NonNullable<OrderDetail["lines"]>[number] | null>(null);
   const [attempt, retry] = useRetry(() => setError(null));
+  // 自提订单的收货地址是门店，叫快递上门取退货要另选地址（cn-#144）
+  const [addresses, setAddresses] = useState<AddressResponse[] | null>(null);
+  const [addressId, setAddressId] = useState("");
 
   useEffect(() => {
     tradeApi.order(orderNo).then((o) => setLine((o.lines ?? []).find((l) => String(l.itemId) === itemId) ?? null), () => {});
@@ -48,6 +53,14 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       setEl(v);
       setType(v.allowedTypes?.[0] ?? "");
       setMethod(v.returnMethods?.[0] ?? "");
+      if (!v.pickupAddressRequired) return;
+      accountApi.addresses().then(
+        (list) => {
+          setAddresses(list);
+          setAddressId((list.find((a) => a.isDefault) ?? list[0])?.id ?? "");
+        },
+        setError,
+      );
     }, setError);
   }, [orderNo, itemId, attempt]);
 
@@ -91,6 +104,8 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       ? el.estimatedLabelFee?.amount
       : undefined;
 
+  const collect = needsReturn && method === "PREPAID_LABEL" && el.pickupAddressRequired === true;
+
   const onFiles = async (input: HTMLInputElement) => {
     // 先取出文件再清空输入框：清空后同一个文件（比如上传失败的那个）可以再选一次
     const list = Array.from(input.files ?? []);
@@ -132,6 +147,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         description: description || undefined,
         evidenceFileKeys: files,
         returnMethod: needsReturn ? method : undefined,
+        pickupAddressId: collect ? addressId : undefined,
       });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
@@ -200,6 +216,19 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
           ))}
         </fieldset>
       )}
+      {collect && addresses && (addresses.length > 0 ? (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">{tr("collectFrom")}</span>
+          <select aria-label={tr("collectFrom")} value={addressId} onChange={(e) => setAddressId(e.target.value)} className="vs-box p-2">
+            {addresses.map((a) => (
+              <option key={a.id} value={a.id}>{formatAddressWithName(a.address)}</option>
+            ))}
+          </select>
+          <span className="text-ink-muted">{tr("collectFromHint")}</span>
+        </label>
+      ) : (
+        <p className="text-sm">{tr.rich("addCollectAddress", { link: (chunks) => <a className="text-brand-600 underline" href="/account/addresses">{chunks}</a> })}</p>
+      ))}
       {!giftChoiceOpen &&
         giftLines.map((g) => (
           <p key={g.giftItemId} className="text-sm" data-testid="gift-kept">
@@ -281,7 +310,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
           {notice}
         </p>
       )}
-      <Button loading={busy} disabled={uploading !== null} onClick={submit}>{tr("submitRequest")}</Button>
+      <Button loading={busy} disabled={uploading !== null || (collect && !addressId)} onClick={submit}>{tr("submitRequest")}</Button>
     </div>
   );
 }
@@ -293,6 +322,11 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
 export function NotReceivedView({ orderNo }: { orderNo: string }) {
   const tr = useTranslations("aftersale.requestViews");
   const [reship, setReship] = useState(false);
+  // 自提订单没有投递，也不提供补发（cn-#144）
+  const [pickup, setPickup] = useState(false);
+  useEffect(() => {
+    tradeApi.order(orderNo).then((o) => setPickup(!!o.pickup), () => {});
+  }, [orderNo]);
   const [description, setDescription] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -314,6 +348,8 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
   return (
     <div className="max-w-xl space-y-4">
       <h1 className="text-2xl font-semibold">{tr("didntGetYourPackage")}</h1>
+      {!pickup && (
+        <>
       <ul className="list-disc pl-5 text-sm">
         <li>{tr("checkAroundYourDoorMailbox")}</li>
         <li>{tr("askNeighborsOrPeopleIn")}</li>
@@ -326,6 +362,8 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
         <label className="flex items-center gap-2">
           <input type="radio" name="resolution" checked={reship} onChange={() => setReship(true)} />{tr("sendAReplacement")}</label>
       </fieldset>
+        </>
+      )}
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{tr("anythingElseWeShouldKnow")}</span>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="vs-box p-2" maxLength={1000} />

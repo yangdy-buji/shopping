@@ -77,6 +77,7 @@ public interface AftersaleBuyerApi {
      *     买家端申请页只展示，不在前端折算；变更 iteration-5 #744）。不可申请或非实物商品行为空
      * @param deadlineKind deadline 是哪种截止（cn-#64）：{@code RETURN} 无理由退货截止，{@code QUALITY} 无理由期已过或商品不可无理由退货、
      *     只能按质量问题申请的截止；没有 deadline 时为 null。申请页按它显示不同说明，不让买家把质量问题期限当成无理由期限
+     * @param pickupAddressRequired 选快递上门取件（PREPAID_LABEL）时必须另选取件地址（自提订单的收货地址是门店，cn-#144）
      */
     record EligibilityView(
             List<AftersaleType> allowedTypes,
@@ -92,7 +93,8 @@ public interface AftersaleBuyerApi {
             List<LinkedServiceView> linkedServices,
             VirtualRefundView virtual,
             List<Money> refundByQuantity,
-            String deadlineKind) {
+            String deadlineKind,
+            boolean pickupAddressRequired) {
 
         public static final String DEADLINE_RETURN = "RETURN";
         public static final String DEADLINE_QUALITY = "QUALITY";
@@ -126,7 +128,8 @@ public interface AftersaleBuyerApi {
                     linkedServices,
                     virtual,
                     refundByQuantity,
-                    deadline == null ? null : DEADLINE_RETURN);
+                    deadline == null ? null : DEADLINE_RETURN,
+                    false);
         }
 
         /** 追加 refundByQuantity 前的构造器（按件预估为空）。 */
@@ -199,6 +202,7 @@ public interface AftersaleBuyerApi {
     record VirtualRefundView(
             String type, boolean refundable, int maxUses, Quantity maxQuantity, Money amount, String block) {}
 
+    /** @param pickupFrom 上门取件地址（自提订单选快递上门取件时必填，cn-#144）；快递订单为空，从原收货地址取件 */
     record ApplyAftersaleCommand(
             String requestId,
             long buyerId,
@@ -209,7 +213,34 @@ public interface AftersaleBuyerApi {
             String reasonCode,
             String description,
             List<String> evidenceFileKeys,
-            ReturnMethod returnMethod) {}
+            ReturnMethod returnMethod,
+            RedeliveryAddress pickupFrom) {
+
+        public ApplyAftersaleCommand(
+                String requestId,
+                long buyerId,
+                String orderNo,
+                AftersaleType type,
+                List<ItemApply> items,
+                List<GiftChoice> giftChoices,
+                String reasonCode,
+                String description,
+                List<String> evidenceFileKeys,
+                ReturnMethod returnMethod) {
+            this(
+                    requestId,
+                    buyerId,
+                    orderNo,
+                    type,
+                    items,
+                    giftChoices,
+                    reasonCode,
+                    description,
+                    evidenceFileKeys,
+                    returnMethod,
+                    null);
+        }
+    }
 
     record ReportNotReceivedCommand(
             String requestId,
@@ -226,7 +257,7 @@ public interface AftersaleBuyerApi {
     record ResolveReturnToSenderCommand(
             String requestId, long buyerId, String aftersaleNo, boolean reship, RedeliveryAddress shipTo) {}
 
-    /** 重发收货地址（含个人信息：只在内存与密文列中出现，不进日志与事件）。 */
+    /** 重发收货地址，或自提订单退货的上门取件地址（含个人信息：只在内存与密文列中出现，不进日志与事件）。 */
     record RedeliveryAddress(
             String name,
             String street1,
@@ -235,7 +266,23 @@ public interface AftersaleBuyerApi {
             String state,
             String zip,
             String country,
-            String phone) {
+            String phone,
+            String district,
+            String regionCode) {
+
+        /** 美国地址：没有区县与区划代码。 */
+        public RedeliveryAddress(
+                String name,
+                String street1,
+                String street2,
+                String city,
+                String state,
+                String zip,
+                String country,
+                String phone) {
+            this(name, street1, street2, city, state, zip, country, phone, null, null);
+        }
+
         /** 掩码：只露州与邮编前 3 位，避免日志与异常拼接带出明文地址。 */
         @Override
         public String toString() {

@@ -460,6 +460,41 @@ describe("ReturnRequestView", () => {
   });
 });
 
+describe("自提订单的退货与没取到货（cn-#144）", () => {
+  const address = (id: string, name: string, isDefault = false) => ({
+    id,
+    isDefault,
+    address: { receiverName: name, line1: "1 Main St", city: "Austin", stateCode: "TX", postalCode: "78701", countryCode: "US" },
+  });
+  const el = { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ pickupAddressRequired: true, giftsToReturn: [], returnMethods: ["PREPAID_LABEL", "BUYER_SELF"] }) };
+
+  it("叫快递上门取件要选地址，缺省用默认地址，提交带 pickupAddressId；自己寄回不用选", async () => {
+    serve(el, { path: "/api/buyer/v1/addresses", body: [address("31", "Ann"), address("32", "Bob", true)] }, { method: "POST", path: "/api/buyer/v1/aftersales", body: { aftersaleNo: "AS8", status: "WAIT_AUDIT" } });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    const select = (await screen.findByLabelText("Pickup address for the courier")) as HTMLSelectElement;
+    expect(select.value).toBe("32");
+    fireEvent.change(select, { target: { value: "31" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "NO_LONGER_NEEDED" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ returnMethod: "PREPAID_LABEL", pickupAddressId: "31" }));
+  });
+
+  it("没有地址时提示先添加，不能提交", async () => {
+    serve(el, { path: "/api/buyer/v1/addresses", body: [] });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect((await screen.findByRole("link", { name: "add an address" })).getAttribute("href")).toBe("/account/addresses");
+    expect((screen.getByRole("button", { name: "Submit request" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("没取到货：不提示找门口，也不给补发", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: { orderNo: "S1", pickup: { status: "DELIVERED" } } });
+    render(<NotReceivedView orderNo="S1" />);
+    await waitFor(() => expect(screen.queryByLabelText("Send a replacement")).toBeNull());
+    expect(screen.queryByText(/Check around your door/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Report not received" })).toBeTruthy();
+  });
+});
+
 describe("NotReceivedView", () => {
   it("选择补发后提交；过早时显示后端提示", async () => {
     serve({ method: "POST", path: "/api/buyer/v1/aftersales/not-received", body: { aftersaleNo: "AS5", status: "REFUNDING" } });

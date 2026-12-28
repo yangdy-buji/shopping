@@ -20,6 +20,7 @@ import java.util.Map;
  * @param bizCode 子单业务身份编码（trade_order.biz_code，如 self.vsmall.2c；平台 SPI 计划 A3），只展示不参与判定
  * @param parentOrderCount 同一父单的子单数：付款、未付款取消与改地址都按父单生效，大于 1 时客户端要说明会影响全部子单（cn-#130）
  * @param parentPayAmount 父单应付合计（付款时实际支付的金额）
+ * @param pickupStoreId 门店自提的门店（cn-#144）；快递与虚拟子单为空
  */
 public record OrderDetailView(
         String orderNo,
@@ -45,7 +46,8 @@ public record OrderDetailView(
         boolean returningToSender,
         String bizCode,
         int parentOrderCount,
-        Money parentPayAmount) {
+        Money parentPayAmount,
+        Long pickupStoreId) {
 
     public record TimelineEntry(String label, Instant at) {}
 

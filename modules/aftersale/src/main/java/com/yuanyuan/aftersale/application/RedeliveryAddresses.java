@@ -36,7 +36,7 @@ class RedeliveryAddresses {
         mapper.save(aftersaleNo, cipher.encrypt(plain), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
     }
 
-    /** 没有改地址时返回 null（履约沿用原收货地址）。 */
+    /** 没有另填地址时返回 null（履约沿用原收货地址）。 */
     PostalAddressDto load(String aftersaleNo) {
         RedeliveryMapper.CipherRow row = mapper.load(aftersaleNo);
         byte[] c = row == null ? null : row.reshipShipTo;
@@ -54,6 +54,8 @@ class RedeliveryAddresses {
                 a.state(),
                 a.zip(),
                 a.country() == null || a.country().isBlank() ? "US" : a.country(),
-                a.phone());
+                a.phone(),
+                a.district(),
+                a.regionCode());
     }
 }

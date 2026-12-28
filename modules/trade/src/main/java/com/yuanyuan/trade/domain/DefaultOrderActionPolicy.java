@@ -325,11 +325,18 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
     /** @param services 服务行的工单提示（迭代 6 切片 6A） */
     public static OrderActionContext context(OrderFacts f, List<ServiceActionHint> services) {
+        return context(f, services, false);
+    }
+
+    /** @param pickup 门店自提（cn-#144）：没有收货地址、物流与确认收货 */
+    public static OrderActionContext context(OrderFacts f, List<ServiceActionHint> services, boolean pickup) {
         return new OrderActionContext(
                 f.status(),
                 BuiltinFlow.FLOW_CODE,
                 BuiltinFlow.stageOf(f.status()),
-                BuiltinFlow.stageActions(f.status(), f.fulfillmentType()),
+                pickup
+                        ? BuiltinFlow.pickupActions(f.status())
+                        : BuiltinFlow.stageActions(f.status(), f.fulfillmentType()),
                 f.fulfillmentType(),
                 f.addressChangeCount(),
                 f.addressVersion(),

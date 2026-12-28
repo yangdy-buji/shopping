@@ -17,6 +17,9 @@ final class NoticeText {
     private static final DateTimeFormatter EN_DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
     private static final DateTimeFormatter ZH_DATE = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA);
 
+    private static final DateTimeFormatter EN_DATE_TIME = DateTimeFormatter.ofPattern("MMM d, yyyy, h:mm a", Locale.US);
+    private static final DateTimeFormatter ZH_DATE_TIME = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA);
+
     private NoticeText() {}
 
     static boolean zh() {
@@ -43,6 +46,22 @@ final class NoticeText {
 
     static String date(boolean zh, Instant at) {
         return (zh ? ZH_DATE : EN_DATE).withZone(SiteContext.businessZone()).format(at);
+    }
+
+    /** 业务日时区的日期与时刻：英文 “Dec 8, 2026, 6:00 PM”，中文 “2026年12月8日 18:00”。 */
+    static String dateTime(Instant at) {
+        return dateTime(zh(), at);
+    }
+
+    static String dateTime(boolean zh, Instant at) {
+        return (zh ? ZH_DATE_TIME : EN_DATE_TIME)
+                .withZone(SiteContext.businessZone())
+                .format(at);
+    }
+
+    /** 门店自提交货时登记的包裹（没有承运商与运单号，cn-#144）。 */
+    static boolean pickup(com.yuanyuan.events.fulfillment.PackageShipped e) {
+        return "PICKUP".equals(e.serviceLevel());
     }
 
     static String closeReason(String reason, boolean wasPaid) {

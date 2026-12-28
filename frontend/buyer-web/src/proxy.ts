@@ -23,7 +23,7 @@ import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
  * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
  * - 类目页 /c/{slug}-{categoryId}：不存在的类目 404 在这里决定（根 loading.tsx 流式输出后页面 notFound() 只能是 200，见 lib/category-route）
  */
-const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search", "/delay-response"];
+const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search", "/delay-response", "/pickup"];
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")';
 
 /**

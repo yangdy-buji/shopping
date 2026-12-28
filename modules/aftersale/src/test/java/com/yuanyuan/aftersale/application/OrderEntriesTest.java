@@ -99,7 +99,8 @@ class OrderEntriesTest {
                 Map.of(),
                 List.copyOf(items.values()),
                 null,
-                null);
+                null,
+                false);
         return new OrderContext(view, null, items, facts, null);
     }
 

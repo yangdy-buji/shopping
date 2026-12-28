@@ -78,7 +78,7 @@ class PickupDesk implements PickupDeskApi {
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
     private static final int SEQ_CYCLE = LETTERS.length() * 999;
-    private static final Set<String> OPEN =
+    static final Set<String> OPEN =
             FulfillmentStore.names(DeliveryStatus.PENDING_PICKUP_PREP, DeliveryStatus.READY_FOR_PICKUP);
     private static final String WITH_STATUS = "SELECT delivery_no FROM delivery_order WHERE ship_mode = 'PICKUP' AND ";
     /** 待取货且没有售后、争议在处理：只有这些计保留期。 */
@@ -157,7 +157,7 @@ class PickupDesk implements PickupDeskApi {
     @Transactional
     public PickupLabel markReady(DeskCommand cmd, int packageCount) {
         if (packageCount < 1 || packageCount > MAX_PACKAGES) {
-            throw invalid("pickupPackageCount", MAX_PACKAGES);
+            throw invalid("fulfillment.pickupPackageCount", MAX_PACKAGES);
         }
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.PENDING_PICKUP_PREP, "notPreparing");
@@ -304,6 +304,46 @@ class PickupDesk implements PickupDeskApi {
         if (cancelNo != null) {
             intercepts.resolveShelfCheck(cancelNo, false);
         }
+    }
+
+    /** 现在能不能交给买家（取货码只在能交货时给）。 */
+    void requireCollectable(PickupOrderRow po) {
+        requireCollectable(new Locked(s.delivery(po.deliveryNo), po));
+    }
+
+    private void requireCollectable(Locked l) {
+        requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
+        requireNoHold(l);
+        if (expired(l.po, store(l.po.storeId), s.now())) {
+            throw notAllowed("expiredBuyer");
+        }
+    }
+
+    /**
+     * 买家自助扫码取走（§5.4.1）：拿到锁后重新核对标签与归属，其余检查同店员交货；已取走的重复确认不再处理。
+     *
+     * @param selfBlock 自助特有的条件，返回不能自助的原因
+     */
+    void selfCollect(
+            String deliveryNo,
+            String labelHash,
+            long buyerId,
+            String device,
+            java.util.function.BiFunction<PickupOrderRow, StoreView, String> selfBlock) {
+        DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
+        Locked l = new Locked(d, find(deliveryNo, "FOR UPDATE"));
+        if (!labelHash.equals(l.po.labelTokenHash) || l.po.buyerId != buyerId) {
+            throw new BizException(FulfillmentError.FUL_PICKUP_LABEL_INVALID); // 等锁时标签已补打换新
+        }
+        if (l.po.handedOverAt != null) {
+            return;
+        }
+        requireCollectable(l);
+        String block = selfBlock.apply(l.po, store(l.po.storeId));
+        if (block != null) {
+            throw notAllowed("self." + block);
+        }
+        deliver(l, SELF_SCAN, buyerId, trim(device));
     }
 
     /** 出库并签收（无运单包裹，同送装提货）：库存扣减、发货单、履约单与事件都在本事务内。 */
@@ -487,7 +527,7 @@ class PickupDesk implements PickupDeskApi {
     }
 
     /** 最晚取货时间：停业日不计；营业时间后来改短的不提前，仍用已告知买家的时间。门店没有营业时间时按自然日。 */
-    private static Instant deadline(PickupOrderRow po, StoreView store) {
+    static Instant deadline(PickupOrderRow po, StoreView store) {
         Instant from = FulfillmentStore.instant(po.holdFrom);
         int days = po.holdDays + po.extendedDays;
         Instant until = store == null
@@ -609,7 +649,7 @@ class PickupDesk implements PickupDeskApi {
                 FulfillmentStore.instant(po.cancelRequestedAt));
     }
 
-    private String block(PickupOrderRow po, DeliveryOrderRow d, StoreView store, long storeId) {
+    String block(PickupOrderRow po, DeliveryOrderRow d, StoreView store, long storeId) {
         if (!OPEN.contains(d.status)) {
             return "CLOSED";
         }
@@ -755,7 +795,7 @@ class PickupDesk implements PickupDeskApi {
                 s.bizCodeOfDelivery(d)));
     }
 
-    private StoreView store(long storeId) {
+    StoreView store(long storeId) {
         List<StoreView> found = merchants.getStores(List.of(storeId));
         return found.isEmpty() ? null : found.getFirst();
     }
@@ -800,7 +840,7 @@ class PickupDesk implements PickupDeskApi {
     private static String requireNote(String reason) {
         String v = trim(reason);
         if (v == null) {
-            throw invalid("pickupReasonRequired");
+            throw invalid("fulfillment.pickupReasonRequired");
         }
         return v;
     }
@@ -816,7 +856,7 @@ class PickupDesk implements PickupDeskApi {
     private static BizException invalid(String variant, Object... args) {
         return new BizException(
                 CommonError.COMMON_INVALID_ARGUMENT,
-                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment." + variant, args));
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, variant, args));
     }
 
     private static BizException notAllowed(String variant, Object... args) {

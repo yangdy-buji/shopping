@@ -10,14 +10,13 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
-import com.yuanyuan.fulfillment.api.DeliveryStatus;
-import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.trade.api.OpsOrderApi;
 import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.GeoRegionApi;
@@ -66,7 +65,7 @@ class WarehouseAdminController {
     private final TransactionTemplate tx;
     private final OrderBizCodeQueryApi orderBizCodes;
     private final GeoRegionApi geo;
-    private final FulfillmentApi fulfillment;
+    private final OpsOrderApi orders;
 
     WarehouseAdminController(
             WarehouseAdminApi warehouses,
@@ -75,14 +74,14 @@ class WarehouseAdminController {
             TransactionTemplate tx,
             OrderBizCodeQueryApi orderBizCodes,
             GeoRegionApi geo,
-            FulfillmentApi fulfillment) {
+            OpsOrderApi orders) {
         this.warehouses = warehouses;
         this.stock = stock;
         this.audit = audit;
         this.tx = tx;
         this.orderBizCodes = orderBizCodes;
         this.geo = geo;
-        this.fulfillment = fulfillment;
+        this.orders = orders;
     }
 
     // ---------------------------------------------------------------- DTO
@@ -504,10 +503,8 @@ class WarehouseAdminController {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
-        // 自提单只能从买家选的门店出货（cn-#144）
-        if (fulfillment.listDeliveries(req.orderNo()).stream()
-                .anyMatch(d -> d.status() == DeliveryStatus.PENDING_PICKUP_PREP
-                        || d.status() == DeliveryStatus.READY_FOR_PICKUP)) {
+        // 自提单只能从买家选的门店出货（cn-#144）；按订单判断，发货单还没建好时也拦得住
+        if (orders.detail(req.orderNo()).pickupStoreId() != null) {
             throw new BizException(
                     FulfillmentError.FUL_PICKUP_NOT_ALLOWED,
                     MessageText.variant(FulfillmentError.FUL_PICKUP_NOT_ALLOWED, "reallocate"));

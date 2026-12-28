@@ -5389,6 +5389,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/pickup-code": {
+      "get": {
+        "operationId": "code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupCodeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "取货码：动态二维码内容（约 90 秒有效，页面每 60 秒刷新）与 8 位数字码；只在可取货时返回，否则 FUL_PICKUP_NOT_ALLOWED",
+        "tags": [
+          "buyer-pickup"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/rebuy": {
       "post": {
         "operationId": "rebuy",
@@ -5669,6 +5700,68 @@
         "summary": "设为默认",
         "tags": [
           "buyer-payment-method"
+        ]
+      }
+    },
+    "/api/buyer/v1/pickups/{token}": {
+      "get": {
+        "operationId": "scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannedPickupResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "扫包裹标签后查看本人的包裹（不出库）；不是本人的 FUL_PICKUP_NOT_YOURS，标签无效 FUL_PICKUP_LABEL_INVALID。block 不为空表示现在不能自助取走",
+        "tags": [
+          "buyer-pickup"
+        ]
+      }
+    },
+    "/api/buyer/v1/pickups/{token}/confirm": {
+      "post": {
+        "operationId": "confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannedPickupResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "确认取走：出库并完成交货；重复确认返回同一结果；不能自助取走时 FUL_PICKUP_NOT_ALLOWED",
+        "tags": [
+          "buyer-pickup"
         ]
       }
     },
@@ -7145,6 +7238,9 @@
           "orderNo": {
             "type": "string"
           },
+          "pickupAddressId": {
+            "type": "string"
+          },
           "reasonCode": {
             "type": "string"
           },
@@ -7254,6 +7350,9 @@
           },
           "notAllowedReason": {
             "type": "string"
+          },
+          "pickupAddressRequired": {
+            "type": "boolean"
           },
           "policyIn": {
             "type": "boolean"
@@ -10910,6 +11009,9 @@
           "paymentMethodBrief": {
             "type": "string"
           },
+          "pickup": {
+            "$ref": "#/components/schemas/PickupInfoResponse"
+          },
           "price": {
             "$ref": "#/components/schemas/PriceResponse"
           },
@@ -11414,6 +11516,104 @@
           "code",
           "phone"
         ]
+      },
+      "PickupCodeResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupNo": {
+            "type": "string"
+          },
+          "refreshAfterSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupInfoResponse": {
+        "type": "object",
+        "properties": {
+          "businessHours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "cancelWaitingForStore": {
+            "type": "boolean"
+          },
+          "closedDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedReadyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pickedUpAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupNo": {
+            "type": "string"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refunding": {
+            "type": "boolean"
+          },
+          "selfService": {
+            "type": "boolean"
+          },
+          "staffedHours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "storeAddress": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "storePhone": {
+            "type": "string"
+          }
+        }
       },
       "PolicyPageResponse": {
         "type": "object",
@@ -12609,6 +12809,63 @@
           },
           "usedBySubscription": {
             "type": "boolean"
+          }
+        }
+      },
+      "ScannedItemResponse": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ScannedPickupResponse": {
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScannedItemResponse"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "pickedUpAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pickupNo": {
+            "type": "string"
+          },
+          "staffedHours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "storePhone": {
+            "type": "string"
           }
         }
       },

@@ -143,7 +143,8 @@ class TradeInternalService implements TradeInternalApi {
                 ext,
                 items,
                 zip3(o.receiverSnapshot),
-                o.bizCode);
+                o.bizCode,
+                OrderViews.pickup(o));
     }
 
     /** 当前收货邮编前 3 位（receiver_snapshot 改地址时更新）；没有收货地（虚拟商品）为空。 */

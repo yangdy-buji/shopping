@@ -82,7 +82,7 @@ class PickupStores implements PickupApi {
         return out;
     }
 
-    private static Map<String, List<String>> hours(OpeningHours h) {
+    static Map<String, List<String>> hours(OpeningHours h) {
         Map<String, List<String>> out = new LinkedHashMap<>();
         h.weekly().forEach((day, ranges) -> {
             if (!ranges.isEmpty()) {

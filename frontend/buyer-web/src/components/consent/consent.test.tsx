@@ -189,6 +189,7 @@ describe("GA4 加载器", () => {
   it("三个条件同时满足才加载", () => {
     // 地址栏带签名令牌的邮件落地页不加载，令牌不进 page_location
     expect(shouldLoadGtag("G-1", true, "/delay-response")).toBe(false);
+    expect(shouldLoadGtag("G-1", true, "/pickup/abc")).toBe(false);
     expect(shouldLoadGtag("G-1", true, "/reviews/opt-out")).toBe(false);
     expect(shouldLoadGtag("G-TEST1234", true, "/")).toBe(true);
     expect(shouldLoadGtag(undefined, true, "/")).toBe(false);

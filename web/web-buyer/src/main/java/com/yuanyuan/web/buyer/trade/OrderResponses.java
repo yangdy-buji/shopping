@@ -236,20 +236,23 @@ final class OrderResponses {
             boolean returningToSender,
             String bizCode,
             int parentOrderCount,
-            TradeMoney parentPayAmount) {
+            TradeMoney parentPayAmount,
+            PickupResponses.PickupInfoResponse pickup) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
-            return of(d, reasons, java.util.Optional.empty(), List.of());
+            return of(d, reasons, java.util.Optional.empty(), List.of(), null);
         }
 
         /**
          * @param aftersale 售后给出的进行中进度（{@code AftersaleQueryApi.orderProgress}）
          * @param entries 售后给出的入口（{@code AftersaleQueryApi.orderEntries}），并在交易的动作之后
+         * @param pickup 门店自提的备货与取货信息（cn-#144）；其他订单为 null
          */
         static OrderDetailResponse of(
                 OrderDetailView d,
                 Function<ActionView, String> reasons,
                 java.util.Optional<OrderAftersaleProgress> aftersale,
-                List<ActionView> entries) {
+                List<ActionView> entries,
+                PickupResponses.PickupInfoResponse pickup) {
             return new OrderDetailResponse(
                     d.orderNo(),
                     d.parentOrderNo(),
@@ -275,7 +278,8 @@ final class OrderResponses {
                     d.returningToSender(),
                     d.bizCode(),
                     d.parentOrderCount(),
-                    TradeMoney.of(d.parentPayAmount()));
+                    TradeMoney.of(d.parentPayAmount()),
+                    pickup);
         }
     }
 

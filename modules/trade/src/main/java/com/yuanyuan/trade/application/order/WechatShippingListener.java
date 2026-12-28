@@ -33,7 +33,8 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>只在中国站；是否需要上传（小程序内微信支付）由支付判定，其余返回 NOT_APPLICABLE
  *   <li>不参与首次上传：补发（RESHIP）发货单、退货包裹；首次上传之后才有的包裹不重传（微信每笔支付只有一次修改与一次重新发货机会，第二轮处理）
- *   <li>没有带运单号的实物包裹（自提）暂不上传，记日志
+ *   <li>门店自提（cn-#144）：交货后按用户自提（logistics_type 4）登记一次，只带商品描述；一期只有一个卖家，父单里实物子单要么全自提、要么全快递，混合时记告警并只按快递登记
+ *   <li>其他没有运单号的实物包裹不上传，记日志
  *   <li>纯虚拟父单（未关闭的子单都是服务券 / 数字凭证）：虚拟子单交付完成（FulfillmentSucceeded）后，若每个未关闭的虚拟子单都已发券 / 发放，
  *       按虚拟发货（logistics_type 3，不带运单号与快递公司，只有商品描述）登记一次；父单里还有未关闭的实物子单时仍按快递走上面的实物路径（cn-#67）
  *   <li>已付款子单关单（OrderClosed wasPaid，未发货取消、整单拦截等）后按剩余子单补登记：别的子单可能早已发完，不会再有 OrderShipped / FulfillmentSucceeded。
@@ -161,6 +162,7 @@ class WechatShippingListener {
             return;
         }
         List<PaymentShippingApi.ShippingPackage> packages = new ArrayList<>();
+        List<GoodsText.Line> collected = new ArrayList<>();
         for (TradeOrderRow o : physical) {
             List<FulfillmentApi.DeliveryView> normal = fulfillment.listDeliveries(o.orderNo).stream()
                     .filter(d -> !"RESHIP".equals(d.deliveryType()))
@@ -173,6 +175,10 @@ class WechatShippingListener {
                     normal.stream().map(FulfillmentApi.DeliveryView::deliveryNo).collect(Collectors.toSet());
             Map<Long, OrderItemRow> items = orders.itemsOf(o.orderNo).stream()
                     .collect(Collectors.toMap(i -> i.itemId, Function.identity(), (a, b) -> a));
+            if (OrderViews.pickup(o)) {
+                items.values().forEach(i -> GoodsText.add(collected, i, i.quantity, "*"));
+                continue;
+            }
             String contact = contact(o);
             for (FulfillmentApi.PackageView p : fulfillment.listPackages(o.orderNo)) {
                 if (p.direction() != Direction.OUTBOUND
@@ -184,6 +190,19 @@ class WechatShippingListener {
                 packages.add(new PaymentShippingApi.ShippingPackage(
                         p.trackingNo(), p.carrierCode(), describe(p, items), contact));
             }
+        }
+        if (packages.isEmpty() && !collected.isEmpty()) {
+            PaymentShippingApi.RequestOutcome r =
+                    shipping.requestShippingUpload(new PaymentShippingApi.ShippingUploadRequest(
+                            parentOrderNo,
+                            "PICKUP",
+                            List.of(new PaymentShippingApi.ShippingPackage(
+                                    null, null, GoodsText.join(collected), null))));
+            log.info("wechat pickup shipping info {}: parent={}", r, parentOrderNo);
+            return;
+        }
+        if (!collected.isEmpty()) {
+            log.warn("wechat shipping info: pickup and express mixed, only express is sent: parent={}", parentOrderNo);
         }
         if (packages.isEmpty()) {
             log.info("wechat shipping info skipped, no tracked package: parent={}", parentOrderNo);

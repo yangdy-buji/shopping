@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { data, findAction, toAction, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { dayNameOf, hoursText } from "@/lib/opening-hours";
 
 interface PickupStore {
   storeId: string;
@@ -30,20 +31,6 @@ interface FulfillModeData {
   store?: PickupStore;
 }
 
-const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
-
-/** 营业时间按相同时段合并相邻的星期：周一至周五 09:00-18:00。没有时段的日子不列（休息）。 */
-export function hoursText(hours: Record<string, string[]> | undefined, dayName: (day: number) => string, to: string): string[] {
-  const out: string[] = [];
-  let from = 0;
-  const key = (i: number) => (hours?.[DAYS[i]!] ?? []).join(" ");
-  for (let i = 1; i <= DAYS.length; i++) {
-    if (i < DAYS.length && key(i) === key(from)) continue;
-    if (key(from)) out.push(`${dayName(from)}${i - 1 > from ? `${to}${dayName(i - 1)}` : ""} ${key(from)}`);
-    from = i;
-  }
-  return out;
-}
 
 /** 快递配送 / 到店自提（cn-#144）：后端没给这个组件时不出现，一律快递。选自提后显示门店与取货人。 */
 export function FulfillModeSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
@@ -102,8 +89,7 @@ function StoreInfo({ store, selfService }: { store: PickupStore; selfService: bo
   const locale = useLocale();
   const { businessZone: timeZone } = useSiteParams();
   const address = [store.state, store.city === store.state ? undefined : store.city, store.district, store.line1].filter(Boolean).join("");
-  // 2024-01-01 是周一
-  const dayName = (i: number) => new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
+  const dayName = dayNameOf(locale);
   const ready =
     store.readyAt &&
     new Date(store.readyAt).toLocaleString(locale, { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone });

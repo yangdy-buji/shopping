@@ -21,6 +21,7 @@ import {
   type OrderDetail,
 } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
+import { PickupPanel, pickupTitleKey } from "./pickup-panel";
 import { AddressChangePanel } from "./address-change";
 import { ConfirmAction } from "./confirm-action";
 import { MoneyText } from "./parts";
@@ -121,6 +122,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   const tg = useTranslations("common");
   const tr = useTranslations("trade.ordersView");
   const tpm = useTranslations("lib.paymentMethods");
+  const tp = useTranslations("trade.pickup");
   const locale = useLocale();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -170,9 +172,12 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   const showPaid = justPaid && !notice && !order.progress && order.status !== "WAIT_PAY" && order.status !== "CLOSED";
   const parentPay = order.parentPayAmount;
   const p = order.price;
+  // 到店自提（cn-#144）：标题按备货进度写，门店信息代替收货地址与物流
+  const pickup = order.pickup;
+  const pickupTitle = pickup ? pickupTitleKey(pickup.status, order.status) : null;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
   // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
-  const everShipped = delivered || (order.timeline ?? []).some((t) => t.label === "Shipped");
+  const everShipped = delivered || (order.timeline ?? []).some((t) => t.label === "Shipped") || !!order.pickup?.pickedUpAt;
   const canComplain = receipt?.enabled === true && (order.status !== "CLOSED" || everShipped);
   // 零元单（应付为 0）取消 / 退货没有退回的钱：行上写 “canceled / returned”，不写 “refunded”（变更 iteration-5 #783）
   const zeroPay = p?.payAmount?.amount !== undefined && Number(p.payAmount.amount) === 0;
@@ -243,9 +248,11 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
             : tr("canceledWithRefund")
           : !deadline
             ? tr("cancelRequested")
-            : isInstantCancel(deadline)
-              ? tr("cancelingWithRefund")
-              : tr("stoppingShipment"),
+            : after?.pickup?.cancelWaitingForStore
+              ? tp("cancelWaiting")
+              : after?.pickup || isInstantCancel(deadline)
+                ? tr("cancelingWithRefund")
+                : tr("stoppingShipment"),
       );
     } catch (e) {
       setNotice(errorMessage(e, tr("cancelFailed")));
@@ -257,7 +264,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
       <Link href="/orders" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-700"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false" className="mr-1"><path d="M15 6l-6 6 6 6" /></svg>{tr("backToOrders")}</Link>
       <div>
         {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
-        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : order.statusText}</h1>
+        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : pickupTitle ? tp(pickupTitle) : order.statusText}</h1>
         <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })}</p>
         {/* 进行中的取消 / 退款（后端判定，变更 iteration-5 #743）优先于副标题 */}
         {order.progress ? (
@@ -281,7 +288,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
           </li>
         ))}
       </ol>
-      {order.receiver && (
+      {order.receiver && !pickup && (
         <section aria-label={tr("shippingAddress")} className="text-sm">
           <h2 className="font-semibold">{tr("shipTo")}</h2>
           <p>
@@ -289,7 +296,13 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
           </p>
         </section>
       )}
-      {viewCode ? <OrderVirtualSection orderNo={orderNo} /> : <ShipmentTracking orderNo={orderNo} />}
+      {pickup ? (
+        <PickupPanel orderNo={orderNo} orderStatus={order.status} pickup={pickup} onChanged={() => void load()} />
+      ) : viewCode ? (
+        <OrderVirtualSection orderNo={orderNo} />
+      ) : (
+        <ShipmentTracking orderNo={orderNo} />
+      )}
       <section aria-label={tr("items")} className="vs-card space-y-3 p-4 md:p-6">
         {(order.lines ?? []).map((l) => (
           <div key={l.itemId} className="flex items-start justify-between gap-3 border-b border-line pb-3 text-sm last:border-b-0 last:pb-0">
@@ -383,7 +396,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
         {cancelAfterPay?.enabled && (
           <ConfirmCancel
             label={cancelLabel(cancelAfterPay.deadline, ta)}
-            question={zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
+            question={pickup?.status === "READY_FOR_PICKUP" && pickup.selfService && !zeroPay ? tr("cancelPickupQuestion") : zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
             onConfirm={doCancelAfterPay}
           />
         )}
@@ -419,7 +432,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
           <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
         )}
         {action("REPORT_NOT_RECEIVED")?.enabled && (
-          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{tr("didntGetYourPackage")}</a>
+          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{pickup ? tp("notReceived") : tr("didntGetYourPackage")}</a>
         )}
       </div>
       {/* 次要入口单独一行、统一为文字链接（买家自测 2026-12-18：按钮、幽灵按钮与下划线链接混排） */}

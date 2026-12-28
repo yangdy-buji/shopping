@@ -2296,7 +2296,8 @@ class ServiceAppointmentChainIntegrationTest {
                 ((Number) o.get("user_id")).longValue(),
                 ((Number) o.get("seller_id")).longValue(),
                 now,
-                "self.vsmall.2c")));
+                "self.vsmall.2c",
+                null)));
     }
 
     JsonNode schedule(String wo, String slotId) throws Exception {
