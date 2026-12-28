@@ -151,7 +151,7 @@ class PickupDesk implements PickupDeskApi {
     @Transactional
     public PickupLabel markReady(DeskCommand cmd, int packageCount) {
         if (packageCount < 1 || packageCount > MAX_PACKAGES) {
-            throw invalid("pickupPackageCount", MAX_PACKAGES);
+            throw invalid("fulfillment.pickupPackageCount", MAX_PACKAGES);
         }
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.PENDING_PICKUP_PREP, "notPreparing");
@@ -762,7 +762,7 @@ class PickupDesk implements PickupDeskApi {
     private static String requireNote(String reason) {
         String v = trim(reason);
         if (v == null) {
-            throw invalid("pickupReasonRequired");
+            throw invalid("fulfillment.pickupReasonRequired");
         }
         return v;
     }
@@ -778,7 +778,7 @@ class PickupDesk implements PickupDeskApi {
     private static BizException invalid(String variant, Object... args) {
         return new BizException(
                 CommonError.COMMON_INVALID_ARGUMENT,
-                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment." + variant, args));
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, variant, args));
     }
 
     private static BizException notAllowed(String variant, Object... args) {
