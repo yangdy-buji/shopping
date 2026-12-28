@@ -5271,6 +5271,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/stores/pickup-warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可关联到门店的发货点（启用的仓库） */
+        get: operations["pickupWarehouses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/stores/{id}": {
         parameters: {
             query?: never;
@@ -18029,11 +18046,25 @@ export interface components {
             reason?: string;
             warehouseId?: string;
         };
+        StoreHourRange: {
+            close?: string;
+            open?: string;
+        };
+        StoreHours: {
+            closedDates?: string[];
+            weekly?: {
+                [key: string]: components["schemas"]["StoreHourRange"][];
+            };
+        };
         StoreItem: {
             address?: string;
             city?: string;
+            district?: string;
             id?: string;
             name?: string;
+            phone?: string;
+            pickup?: components["schemas"]["StorePickup"];
+            regionCode?: string;
             state?: string;
             status?: string;
             timezone?: string;
@@ -18041,16 +18072,35 @@ export interface components {
             version?: number;
             zip?: string;
         };
+        StorePickup: {
+            businessHours?: components["schemas"]["StoreHours"];
+            enabled?: boolean;
+            note?: string;
+            /** Format: int32 */
+            prepMinutes?: number;
+            selfServiceEnabled?: boolean;
+            staffedHours?: components["schemas"]["StoreHours"];
+            warehouseId?: string;
+        };
         StoreSaveRequest: {
             address?: string;
             city?: string;
             name?: string;
+            phone?: string;
+            pickup?: components["schemas"]["StorePickup"];
+            regionCode?: string;
             state?: string;
             status?: string;
             timezone?: string;
             /** Format: int32 */
             version?: number;
             zip?: string;
+        };
+        StoreWarehouseOption: {
+            address?: string;
+            code?: string;
+            name?: string;
+            warehouseId?: string;
         };
         SubmissionItem: {
             /** Format: date-time */
@@ -27920,6 +27970,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StoreItem"];
+                };
+            };
+        };
+    };
+    pickupWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StoreWarehouseOption"][];
                 };
             };
         };

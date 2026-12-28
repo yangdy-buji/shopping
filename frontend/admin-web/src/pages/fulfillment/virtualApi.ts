@@ -14,6 +14,8 @@ export type CredentialImportResult = S["CredentialImportResponse"];
 export type VirtualFailureRow = S["VirtualFailureRow"];
 export type StoreItem = S["StoreItem"];
 export type StoreSaveRequest = S["StoreSaveRequest"];
+export type StoreHours = S["StoreHours"];
+export type StoreWarehouseOption = S["StoreWarehouseOption"];
 
 const voucherBase = "/api/admin/v1/fulfillment/vouchers";
 const credentialBase = "/api/admin/v1/fulfillment/credentials";
@@ -55,6 +57,7 @@ export const credentialApi = {
 /** 门店管理（服务券适用门店）。 */
 export const storeApi = {
   list: () => request<StoreItem[]>(storeBase),
+  pickupWarehouses: () => request<StoreWarehouseOption[]>(`${storeBase}/pickup-warehouses`),
   create: (body: StoreSaveRequest) => request<StoreItem>(storeBase, { method: "POST", body }),
   update: (id: string, body: StoreSaveRequest) => request<StoreItem>(`${storeBase}/${id}`, { method: "PUT", body }),
 };

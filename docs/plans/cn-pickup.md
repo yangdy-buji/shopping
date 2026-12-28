@@ -38,16 +38,16 @@
 
 **产出（后续切片使用）**
 - `OpeningHours(Map<DayOfWeek, List<Range>> weekly, Set<LocalDate> closedDates)`；`boolean isOpen(Instant, ZoneId)`；`Instant plusOpenTime(Instant from, Duration work, ZoneId)`；`Instant holdDeadline(Instant readyAt, int openDays, ZoneId)`（第 N 个营业日的最后关门时间；没有营业时间时返回 null）
-- `StoreView` 末尾追加 `PickupProfile pickup`；`PickupProfile(province, district, regionCode, phone, OpeningHours businessHours, OpeningHours staffedHours, Long warehouseId, boolean pickupEnabled, boolean selfPickupEnabled, int prepMinutes, String note)`
+- `StoreView`、`SaveStoreCommand` 末尾追加 `district, regionCode, phone, PickupSettings pickup`；`PickupSettings(OpeningHours businessHours, OpeningHours staffedHours, Long warehouseId, boolean enabled, boolean selfServiceEnabled, Integer prepMinutes, String note)`，`prepMinutes` 为空取站点缺省
 
 **步骤**
-- [ ] `OpeningHoursTest`：营业中 / 午休 / 停业日；跨午休、跨夜、跨停业日累计备货时长；保留 7 个营业日；全年无营业时间返回空
-- [ ] 实现 `OpeningHours`
-- [ ] `MerchantServiceTest`：中国站地址用 6 位区划码、不要求州代码；开通自提必须有电话、营业时间、发货点；开自助必须先开自提；店员在店时间不得超出营业时间；同一发货点不能关联两家门店；美国站原校验不变
-- [ ] 迁移、行对象、服务实现；`displayAddress()` 中国地址按“省市区街道”拼接
-- [ ] 后台接口校验发货点存在且启用（web-admin 调库存 api，不让 merchant 依赖库存）
-- [ ] 后台页面与前端测试；重新生成 OpenAPI 快照与 api-client
-- [ ] 相关测试、`ModularityTest`、`check-table-owners.py` 通过后提交
+- [x] `OpeningHoursTest`：营业中 / 午休 / 停业日；跨午休、跨夜、跨停业日累计备货时长；保留 7 个营业日；全年无营业时间返回空
+- [x] 实现 `OpeningHours`
+- [x] `MerchantServiceTest`：中国站地址用 6 位区划码、不要求州代码；开通自提必须有电话、营业时间、发货点；开自助必须先开自提；店员在店时间不得超出营业时间；同一发货点不能关联两家门店；美国站原校验不变
+- [x] 迁移、行对象、服务实现；`displayAddress()` 中国地址按“省市区街道”拼接
+- [x] 后台接口校验发货点存在且启用（web-admin 调库存 api，不让 merchant 依赖库存）
+- [x] 后台页面与前端测试；重新生成 OpenAPI 快照与 api-client
+- [x] 相关测试、`ModularityTest`、`check-table-owners.py` 通过后提交
 
 ## P2 结算与下单
 
