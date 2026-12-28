@@ -66,7 +66,7 @@ describe("门店自提（cn-#144）", () => {
     fireEvent.change(screen.getByLabelText("手机后 4 位"), { target: { value: "5011" } });
     fireEvent.click(find);
     fireEvent.click(await screen.findByRole("button", { name: "确认交货" }));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toEqual({ storeId: "9" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toEqual({ storeId: "9", dueCollected: false }));
     expect(calls.find((c) => c.path.endsWith("/lookup"))?.body).toEqual({ storeId: "9", code: "12345678", phoneLast4: "5011" });
 
     serve(stores, list(ready), { method: "POST", path: `${base}/lookup`, body: { ...ready, block: "WRONG_STORE" } });
@@ -75,6 +75,25 @@ describe("门店自提（cn-#144）", () => {
     fireEvent.click(find);
     expect(await screen.findByText("不是本门店的自提单")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "确认交货" })).toBeNull();
+  });
+
+  it("有差价的单：勾选已收差价后才能交货", async () => {
+    serve(
+      stores,
+      list(order),
+      { method: "POST", path: `${base}/lookup`, body: { ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", dueAmount: "3.20", overdue: true } },
+      { method: "POST", path: `${base}/D1/hand-over`, status: 204 },
+    );
+    renderPage(<PickupDeskPage />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "取货码" }), { target: { value: "12345678" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "手机后 4 位" }), { target: { value: "8000" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s?单/ }));
+    const confirm = (await screen.findByRole("button", { name: "确认交货" })) as HTMLButtonElement;
+    expect(screen.getByText("已过最晚取货时间，交货前请检查品质")).toBeTruthy();
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "已用店内收款码收差价 3.20 元" }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toMatchObject({ dueCollected: true }));
   });
 
   it("逾期未取的单提示电话催领，不提供退款确认，仍可延长", async () => {

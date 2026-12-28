@@ -54,6 +54,7 @@ export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { order
       {ready && (
         <div className="space-y-3">
           {pickup.holdUntil && <p className="text-sm font-medium">{t("holdUntil", { time: time(pickup.holdUntil) })}</p>}
+          {pickup.dueAmount && <p className="text-sm font-medium">{t("due", { amount: pickup.dueAmount })}</p>}
           <p className="text-sm text-ink-muted">{pickup.selfService ? t("selfHow") : t("staffHow")}</p>
           {showCode && <PickupCodeView orderNo={orderNo} onStopped={onChanged} />}
           <Button variant={showCode ? "ghost" : undefined} onClick={() => setShowCode(!showCode)}>{showCode ? t("hideCode") : t("showCode")}</Button>

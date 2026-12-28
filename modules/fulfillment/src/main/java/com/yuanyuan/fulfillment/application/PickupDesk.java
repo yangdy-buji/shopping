@@ -70,6 +70,7 @@ class PickupDesk implements PickupDeskApi {
 
     private static final String CODE_HMAC = "pickup-code";
     private static final String PHONE_HMAC = "pickup-phone";
+    static final String DUE_MAX = "fulfillment.pickup.due-max-amount";
     static final String HOLD_DAYS = "fulfillment.pickup.hold-days";
     static final String REMIND_HOURS = "fulfillment.pickup.remind-before-hours";
     static final String EXTEND_MAX = "fulfillment.pickup.extend-max-days";
@@ -150,9 +151,13 @@ class PickupDesk implements PickupDeskApi {
 
     @Override
     @Transactional
-    public PickupLabel markReady(DeskCommand cmd, int packageCount) {
+    public PickupLabel markReady(DeskCommand cmd, int packageCount, Money due) {
         if (packageCount < 1 || packageCount > MAX_PACKAGES) {
             throw invalid("fulfillment.pickupPackageCount", MAX_PACKAGES);
+        }
+        BigDecimal max = new BigDecimal(s.config.getString(DUE_MAX, "50"));
+        if (due != null && (due.amount().signum() <= 0 || due.amount().compareTo(max) > 0)) {
+            throw invalid("fulfillment.pickupDue", max.toPlainString());
         }
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.PENDING_PICKUP_PREP, "notPreparing");
@@ -163,6 +168,7 @@ class PickupDesk implements PickupDeskApi {
         String code = newCode();
         String token = Hashes.randomToken();
         po.packageCount = packageCount;
+        po.dueAmount = due == null ? null : due.amount();
         po.codeHash = keys.hmac(CODE_HMAC, code);
         po.codeCipher = keys.encrypt(code);
         po.labelTokenHash = Hashes.sha256Hex(token);
@@ -275,6 +281,9 @@ class PickupDesk implements PickupDeskApi {
         requireNoHold(l);
         if (l.po.storeId != cmd.storeId()) {
             throw notAllowed("wrongStore", l.po.storeName);
+        }
+        if (l.po.dueAmount != null && !cmd.dueCollected()) {
+            throw notAllowed("due", l.po.dueAmount.toPlainString());
         }
         // 过了最晚取货时间仍可由店员交货：到期不退款，店员催领（用户 2026-12-28 决定）
         deliver(l, cmd.method(), cmd.operatorId(), trim(cmd.note()));
@@ -643,7 +652,8 @@ class PickupDesk implements PickupDeskApi {
                 FulfillmentStore.instant(po.cancelRequestedAt),
                 DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status)
                         && po.refundRequestedAt == null
-                        && expired(po, store, s.now()));
+                        && expired(po, store, s.now()),
+                po.dueAmount == null ? null : Money.of(po.dueAmount, java.util.Currency.getInstance(po.currency)));
     }
 
     String block(PickupOrderRow po, DeliveryOrderRow d, StoreView store, long storeId) {
@@ -760,6 +770,7 @@ class PickupDesk implements PickupDeskApi {
                         .set("ready_at", po.readyAt)
                         .set("ready_by", po.readyBy)
                         .set("hold_from", po.holdFrom)
+                        .set("due_amount", po.dueAmount)
                         .set("hold_days", po.holdDays)
                         .set("extended_days", po.extendedDays)
                         .set("hold_until", po.holdUntil)

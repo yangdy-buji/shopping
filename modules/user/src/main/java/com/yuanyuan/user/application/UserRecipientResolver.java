@@ -46,4 +46,12 @@ class UserRecipientResolver implements RecipientResolver {
         }
         return Optional.empty();
     }
+
+    @Override
+    public Optional<String> buyerPhone(long userId) {
+        UserRow u = users.selectById(userId);
+        return u == null || BuyerStatus.CLOSED.is(u.status) || u.phone == null || u.phone.isBlank()
+                ? Optional.empty()
+                : Optional.of(u.phone);
+    }
 }

@@ -35,6 +35,12 @@ public interface EventTemplateMappingMapper {
     int inboxEnabled(
             @Param("event") String eventType, @Param("role") String recipientRole, @Param("template") String template);
 
+    /** 映射启用且渠道含 SMS（自提逾期短信，cn-#144）。 */
+    @Select("SELECT COUNT(*) FROM event_template_mapping WHERE event_type = #{event} AND recipient_role = #{role}"
+            + " AND template_code = #{template} AND enabled = 1 AND JSON_CONTAINS(channels, '\"SMS\"')")
+    int smsEnabled(
+            @Param("event") String eventType, @Param("role") String recipientRole, @Param("template") String template);
+
     /** 模板的启用映射上的条件（发送前过滤，变更 iteration-5 #528）。 */
     @Select("SELECT filter_expr FROM event_template_mapping WHERE template_code = #{template} AND enabled = 1")
     List<String> conditions(@Param("template") String templateCode);

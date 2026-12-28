@@ -90,6 +90,12 @@ describe("订单页", () => {
     expect(codeCalls()).toBe(3);
   });
 
+  it("有差价时提示到店补差价", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, selfService: false, dueAmount: "3.20" }) });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText(/Pay the ¥3\.20 difference/)).toBeTruthy();
+  });
+
   it("断网时保留旧码，稍后重试", async () => {
     serve({ path: "/api/buyer/v1/orders/S1", body: order(ready) }, { path: "/api/buyer/v1/orders/S1/pickup-code", body: CODE });
     render(<OrderDetailView orderNo="S1" />);

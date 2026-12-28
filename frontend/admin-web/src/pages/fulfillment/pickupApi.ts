@@ -19,15 +19,15 @@ export const pickupApi = {
     if (params.keyword) q.set("keyword", params.keyword);
     return request<PickupPage>(`${base}?${q.toString()}`);
   },
-  ready: (no: string | undefined, packageCount: number) =>
-    request<PickupLabel>(one(no, "ready"), { method: "POST", body: { packageCount } }),
+  ready: (no: string | undefined, packageCount: number, dueAmount?: string) =>
+    request<PickupLabel>(one(no, "ready"), { method: "POST", body: { packageCount, dueAmount } }),
   relabel: (no: string | undefined) => request<PickupLabel>(one(no, "label"), { method: "POST" }),
   unavailable: (no: string | undefined, unsellableItemIds: string[], reason: string) =>
     request<void>(one(no, "unavailable"), { method: "POST", body: { unsellableItemIds, reason } }),
   lookup: (body: { storeId: string; token?: string; code?: string; phoneLast4?: string }) =>
     request<PickupOrder>(`${base}/lookup`, { method: "POST", body }),
-  handOver: (no: string | undefined, storeId: string) =>
-    request<void>(one(no, "hand-over"), { method: "POST", body: { storeId } }),
+  handOver: (no: string | undefined, storeId: string, dueCollected: boolean) =>
+    request<void>(one(no, "hand-over"), { method: "POST", body: { storeId, dueCollected } }),
   record: (no: string | undefined, reason: string) => request<void>(one(no, "record"), { method: "POST", body: { reason } }),
   extend: (no: string | undefined, days: number) => request<void>(one(no, "extend"), { method: "POST", body: { days } }),
   confirmExpired: (no: string | undefined) => request<void>(one(no, "confirm-expired"), { method: "POST" }),

@@ -42465,6 +42465,9 @@
           "deliveryNo": {
             "type": "string"
           },
+          "dueAmount": {
+            "type": "string"
+          },
           "expectedReadyAt": {
             "type": "string",
             "format": "date-time"
@@ -42564,6 +42567,9 @@
       "PickupHandOverRequest": {
         "type": "object",
         "properties": {
+          "dueCollected": {
+            "type": "boolean"
+          },
           "note": {
             "type": "string"
           },
@@ -42592,6 +42598,9 @@
       "PickupReadyRequest": {
         "type": "object",
         "properties": {
+          "dueAmount": {
+            "type": "string"
+          },
           "packageCount": {
             "type": "integer",
             "format": "int32"

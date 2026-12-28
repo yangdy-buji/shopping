@@ -15819,6 +15819,7 @@ export interface components {
             contactName?: string;
             currency?: string;
             deliveryNo?: string;
+            dueAmount?: string;
             /** Format: date-time */
             expectedReadyAt?: string;
             handedBy?: string;
@@ -15857,6 +15858,7 @@ export interface components {
             holdUntil?: string;
         };
         PickupHandOverRequest: {
+            dueCollected?: boolean;
             note?: string;
             storeId?: string;
         };
@@ -15867,6 +15869,7 @@ export interface components {
             token?: string;
         };
         PickupReadyRequest: {
+            dueAmount?: string;
             /** Format: int32 */
             packageCount?: number;
         };

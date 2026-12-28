@@ -434,7 +434,7 @@ class CnSiteIntegrationTest {
                 c + "settings.endpoint",
                 () -> "http://127.0.0.1:" + ALIYUN.getAddress().getPort());
         r.add(c + "settings.sign-name", () -> "vsshop");
-        r.add(c + "settings.templates", () -> "AUTH_OTP:SMS_000001");
+        r.add(c + "settings.templates", () -> "AUTH_OTP:SMS_000001,PICKUP_OVERDUE:SMS_000002");
         r.add(c + "credentials.accessKeyId", () -> "env:test.aliyunsms.keyid");
         r.add(c + "credentials.accessKeySecret", () -> "env:test.aliyunsms.keysecret");
         r.add("test.aliyunsms.keyid", () -> "test-key-id");
@@ -3803,7 +3803,7 @@ class CnSiteIntegrationTest {
                 .singleRow();
 
         String closing = paid.get();
-        desk.markReady(cmd.apply(closing), 1);
+        desk.markReady(cmd.apply(closing), 1, null);
         // 保留期本来刚到；之后三天临时停业，应顺延而不是提醒或退款
         var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
         jdbc.sql("UPDATE store SET business_hours = JSON_SET(business_hours, '$.closedDates', CAST(:c AS JSON))"
@@ -3833,7 +3833,7 @@ class CnSiteIntegrationTest {
                 .update());
         String orphan = paid.get();
         assertThat(pickupRow(orphan).get("expected_ready_at")).isNull();
-        assertThat(desk.markReady(cmd.apply(orphan), 1).holdUntil())
+        assertThat(desk.markReady(cmd.apply(orphan), 1, null).holdUntil())
                 .isAfter(Instant.now().plus(java.time.Duration.ofHours(23)));
         for (String no : List.of(closing, orphan)) {
             desk.handOver(
@@ -3979,7 +3979,7 @@ class CnSiteIntegrationTest {
                 .doesNotContain("MODIFY_ADDRESS", "VIEW_LOGISTICS", "CONFIRM_RECEIPT");
 
         // ---- 备好：站内信不带取货码；取货码与后台核对的是同一个
-        String token = desk.markReady(cmd.apply(no), 1).token();
+        String token = desk.markReady(cmd.apply(no), 1, null).token();
         eventually(() -> assertThat(inboxTitles.apply(order)).contains("订单 " + order + " 可以取货了"));
         var code = pickups.code(user, order);
         assertThat(code.code()).matches("\\d{8}");
@@ -4153,7 +4153,7 @@ class CnSiteIntegrationTest {
         // ---- 客服代建的退货没有取件地址：按买家自己寄回处理，不叫快递去门店取
         String second = paid.get();
         String secondOrder = String.valueOf(pickupRow(second).get("order_no"));
-        desk.markReady(cmd.apply(second), 1);
+        desk.markReady(cmd.apply(second), 1, null);
         desk.handOver(
                 new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, second, store, "STAFF_CODE", 7L, null));
         eventually(() ->
@@ -4285,14 +4285,14 @@ class CnSiteIntegrationTest {
         String order = String.valueOf(pickupRow(no).get("order_no"));
         noCarrierLabel(no);
         refused.accept(() -> desk.handOver(hand.apply(no, store)), "FUL_PICKUP_NOT_ALLOWED");
-        var label = desk.markReady(cmd.apply(no), 2);
+        var label = desk.markReady(cmd.apply(no), 2, null);
         assertThat(label.pickupNo()).isEqualTo("A-001");
         assertThat(label.holdUntil()).isBetween(Instant.now(), Instant.now().plus(java.time.Duration.ofDays(4)));
         Map<String, Object> ready = pickupRow(no);
         assertThat(ready).containsEntry("status", "READY_FOR_PICKUP").containsEntry("package_count", 2);
         noCarrierLabel(no);
         assertThat(ready.get("label_token_hash")).isEqualTo(Hashes.sha256Hex(label.token()));
-        refused.accept(() -> desk.markReady(cmd.apply(no), 1), "FUL_PICKUP_NOT_ALLOWED");
+        refused.accept(() -> desk.markReady(cmd.apply(no), 1, null), "FUL_PICKUP_NOT_ALLOWED");
         assertThat(desk.reissueLabel(cmd.apply(no)).token()).isNotEqualTo(label.token());
         String code = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                 keys, "decrypt", (Object) ready.get("code_cipher"));
@@ -4335,7 +4335,7 @@ class CnSiteIntegrationTest {
                 .single();
         refused.accept(() -> desk.cannotPrepare(cmd.apply(broken), List.of(), " "), "COMMON_INVALID_ARGUMENT");
         desk.cannotPrepare(cmd.apply(broken), List.of(item), "外壳破损");
-        refused.accept(() -> desk.markReady(cmd.apply(broken), 1), "FUL_PICKUP_NOT_ALLOWED");
+        refused.accept(() -> desk.markReady(cmd.apply(broken), 1, null), "FUL_PICKUP_NOT_ALLOWED");
         pickupRefunded(broken, "PICKUP_UNAVAILABLE");
         assertThat(stockRow(offer, warehouse).get("available")).isEqualTo(before.get("available"));
         assertThat(((java.math.BigDecimal) stockRow(offer, warehouse).get("defective"))
@@ -4344,7 +4344,9 @@ class CnSiteIntegrationTest {
 
         // ---- 到期：不退款，进待处理并通知买家；可以延长；逾期后店员仍能交货
         String late = paid.get();
-        desk.markReady(cmd.apply(late), 1);
+        jdbc.sql("UPDATE event_template_mapping SET enabled = 1 WHERE id = 5834")
+                .update();
+        desk.markReady(cmd.apply(late), 1, null);
         refused.accept(() -> desk.confirmOnShelf(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
         refused.accept(() -> desk.extend(cmd.apply(late), 8), "FUL_PICKUP_NOT_ALLOWED");
         Runnable overdue = () -> jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY,"
@@ -4378,6 +4380,13 @@ class CnSiteIntegrationTest {
                         .list())
                 .isNotEmpty()
                 .allSatisfy(x -> assertThat(x).contains("不退款")));
+        eventually(() -> assertThat(SMS)
+                .filteredOn(x -> "SMS_000002".equals(x.get("TemplateCode"))
+                        && x.get("TemplateParam")
+                                .contains(String.valueOf(pickupRow(late).get("order_no"))))
+                .isNotEmpty());
+        jdbc.sql("UPDATE event_template_mapping SET enabled = 0 WHERE id = 5834")
+                .update();
         desk.handOver(hand.apply(late, store));
         assertThat(pickupRow(late)).containsEntry("status", "DELIVERED").containsEntry("refund_requested_at", null);
 
@@ -4385,7 +4394,7 @@ class CnSiteIntegrationTest {
         for (boolean taken : new boolean[] {false, true}) {
             String asked = paid.get();
             String askedOrder = String.valueOf(pickupRow(asked).get("order_no"));
-            desk.markReady(cmd.apply(asked), 1);
+            desk.markReady(cmd.apply(asked), 1, null);
             buyerOrders.cancel(user, askedOrder, null);
             eventually(() ->
                     assertThat(pickupRow(asked).get("cancel_requested_at")).isNotNull());
@@ -4412,12 +4421,32 @@ class CnSiteIntegrationTest {
                     .containsEntry("cancel_requested_at", null);
         }
 
+        // ---- 实际偏重：登记差价后不能自助取走，店员确认已收才交货
+        var buyerPickups = applicationContext.getBean(com.yuanyuan.fulfillment.api.BuyerPickupApi.class);
+        var yuan = com.yuanyuan.common.site.SiteContext.currency();
+        String heavy = paid.get();
+        refused.accept(
+                () -> desk.markReady(cmd.apply(heavy), 1, com.yuanyuan.common.Money.of("50.01", yuan)),
+                "COMMON_INVALID_ARGUMENT");
+        String heavyToken = desk.markReady(cmd.apply(heavy), 1, com.yuanyuan.common.Money.of("3.20", yuan))
+                .token();
+        assertThat(buyerPickups.scan(user, heavyToken).block()).isEqualTo("PRICE_DUE");
+        refused.accept(() -> buyerPickups.confirm(user, heavyToken, "test"), "FUL_PICKUP_NOT_ALLOWED");
+        assertThat(buyerPickups
+                        .info(user, String.valueOf(pickupRow(heavy).get("order_no")), store)
+                        .due())
+                .isEqualTo(com.yuanyuan.common.Money.of("3.20", yuan));
+        refused.accept(() -> desk.handOver(hand.apply(heavy, store)), "FUL_PICKUP_NOT_ALLOWED");
+        desk.handOver(new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(
+                1L, heavy, store, "STAFF_CODE", 7L, null, true));
+        assertThat(pickupRow(heavy)).containsEntry("status", "DELIVERED");
+
         // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期同样不退款
         jdbc.sql("UPDATE store SET self_pickup_enabled = 0 WHERE id = :s")
                 .param("s", store)
                 .update();
         String plain = paid.get();
-        desk.markReady(cmd.apply(plain), 1);
+        desk.markReady(cmd.apply(plain), 1, null);
         java.util.function.Consumer<String> set =
                 v -> jdbc.sql("UPDATE pickup_order p JOIN delivery_order d ON d.delivery_no = p.delivery_no SET " + v
                                 + " WHERE p.delivery_no = :d")
@@ -4452,7 +4481,7 @@ class CnSiteIntegrationTest {
         // ---- 交货与退款同时发生：只有一个成功
         for (int i = 0; i < 3; i++) {
             String race = paid.get();
-            desk.markReady(cmd.apply(race), 1);
+            desk.markReady(cmd.apply(race), 1, null);
             var go = new java.util.concurrent.CountDownLatch(1);
             java.util.function.Function<Runnable, java.util.concurrent.CompletableFuture<Boolean>> run =
                     r -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
@@ -4480,7 +4509,7 @@ class CnSiteIntegrationTest {
         // ---- 买家取消与交货同时发生：要么已交货且不退款，要么已拦下并退款
         String cancelled = paid.get();
         String cancelledOrder = String.valueOf(pickupRow(cancelled).get("order_no"));
-        desk.markReady(cmd.apply(cancelled), 1);
+        desk.markReady(cmd.apply(cancelled), 1, null);
         var cancel = java.util.concurrent.CompletableFuture.runAsync(() -> {
             try {
                 buyerOrders.cancel(user, cancelledOrder, null);

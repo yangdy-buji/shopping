@@ -90,7 +90,8 @@ class BuyerPickups implements BuyerPickupApi {
                         && DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status)
                         && po.refundRequestedAt == null
                         && po.cancelRequestedAt == null
-                        && shelf.needed(po));
+                        && shelf.needed(po),
+                due(po));
     }
 
     @Override
@@ -172,6 +173,9 @@ class BuyerPickups implements BuyerPickupApi {
         if (store == null || !store.pickup().selfServiceEnabled()) {
             return "SELF_OFF";
         }
+        if (po.dueAmount != null) {
+            return "PRICE_DUE";
+        }
         if (overLimit(po)) {
             return "OVER_LIMIT";
         }
@@ -179,7 +183,17 @@ class BuyerPickups implements BuyerPickupApi {
     }
 
     private boolean selfAllowed(PickupOrderRow po, StoreView store) {
-        return store != null && store.pickup().selfServiceEnabled() && !overLimit(po);
+        return store != null
+                && store.pickup().selfServiceEnabled()
+                && !overLimit(po)
+                && po.dueAmount == null
+                && (po.holdFrom == null || s.now().isBefore(PickupDesk.deadline(po, store)));
+    }
+
+    private static Money due(PickupOrderRow po) {
+        return po == null || po.dueAmount == null || po.handedOverAt != null
+                ? null
+                : Money.of(po.dueAmount, Currency.getInstance(po.currency));
     }
 
     private boolean overLimit(PickupOrderRow po) {

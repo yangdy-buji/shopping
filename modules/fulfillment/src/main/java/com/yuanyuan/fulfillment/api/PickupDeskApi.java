@@ -15,8 +15,13 @@ public interface PickupDeskApi {
 
     PageResult<PickupRow> list(PickupQuery query);
 
-    /** 已备好：占用取货号、生成取货码与标签令牌、起算保留期并发 PickupReady。不动库存（付款时已扣）。 */
-    PickupLabel markReady(DeskCommand cmd, int packageCount);
+    /**
+     * 已备好：占用取货号、生成取货码与标签令牌、起算保留期并发 PickupReady。不动库存（付款时已扣）。
+     *
+     * @param due 实际偏重、买家到店须补的差价（扫店内收款码，不经过平台）；没有为 null。不超过 fulfillment.pickup.due-max-amount。
+     *     有差价的不能自助取走，店员交货时须确认已收
+     */
+    PickupLabel markReady(DeskCommand cmd, int packageCount, Money due);
 
     /** 无法备货：整单退款；unsellableItemIds 为缺少或损坏的行，退款时不回可售库存。备货中与待取货都可以。 */
     void cannotPrepare(DeskCommand cmd, List<Long> unsellableItemIds, String reason);
@@ -45,8 +50,20 @@ public interface PickupDeskApi {
     /**
      * @param method STAFF_CODE（店员核对取货码）/ SELF_SCAN（买家自助扫码，operatorId 为买家账号）
      * @param storeId 交货门店，须与自提单一致
+     * @param dueCollected 店员确认已收差价；有差价而没确认的不能交货
      */
-    record HandOver(long sellerId, String deliveryNo, long storeId, String method, long operatorId, String note) {}
+    record HandOver(
+            long sellerId,
+            String deliveryNo,
+            long storeId,
+            String method,
+            long operatorId,
+            String note,
+            boolean dueCollected) {
+        public HandOver(long sellerId, String deliveryNo, long storeId, String method, long operatorId, String note) {
+            this(sellerId, deliveryNo, storeId, method, operatorId, note, false);
+        }
+    }
 
     /**
      * @param tab PREPARING / READY / TO_CONFIRM（待处理：逾期未取要催领，或申请取消待店员确认包裹还在）/ DONE / ALL
@@ -101,7 +118,8 @@ public interface PickupDeskApi {
             Long handedBy,
             String handedNote,
             Instant cancelRequestedAt,
-            boolean overdue) {
+            boolean overdue,
+            Money due) {
         @Override
         public String toString() {
             return "PickupRow[deliveryNo=" + deliveryNo + ", status=" + status + "]";

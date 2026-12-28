@@ -103,6 +103,7 @@ export function PickupDeskPage() {
     return (
       <Space wrap>
         {o.cancelRequestedAt && <Tag color="orange">{t("买家申请取消")}</Tag>}
+        {o.dueAmount && <Tag color="gold">{t("须补差价 {{amount}} 元", { amount: o.dueAmount })}</Tag>}
         {o.overdue && !o.cancelRequestedAt && <Tag color="red">{t("逾期未取，请电话催领")}</Tag>}
         {o.cancelRequestedAt && (
           <Button size="small" type="primary" onClick={() => confirmExpired(o)}>
@@ -224,12 +225,14 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
   const [last4, setLast4] = useState("");
   const [found, setFound] = useState<PickupOrder | null>(null);
   const [busy, setBusy] = useState(false);
+  const [collected, setCollected] = useState(false);
   const digits = input.replace(/\s/g, "");
   const manual = /^\d{0,8}$/.test(digits);
 
   const lookup = async () => {
     setBusy(true);
     setFound(null);
+    setCollected(false);
     try {
       setFound(
         await pickupApi.lookup(manual ? { storeId, code: digits, phoneLast4: last4.trim() } : { storeId, token: input.trim() }),
@@ -245,7 +248,7 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
     if (!found) return;
     setBusy(true);
     try {
-      await pickupApi.handOver(found.deliveryNo, storeId);
+      await pickupApi.handOver(found.deliveryNo, storeId, collected);
       message.success(t("已交货：{{no}}", { no: found.pickupNo }));
       setFound(null);
       setInput("");
@@ -307,9 +310,17 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
           {found.block ? (
             <Alert type="warning" showIcon message={PICKUP_BLOCK_LABELS[found.block] ?? found.block} />
           ) : (
-            <Button type="primary" loading={busy} onClick={handOver}>
-              {t("确认交货")}
-            </Button>
+            <Space direction="vertical">
+              {found.overdue && <Alert type="warning" showIcon message={t("已过最晚取货时间，交货前请检查品质")} />}
+              {found.dueAmount && (
+                <Checkbox checked={collected} onChange={(e) => setCollected(e.target.checked)}>
+                  {t("已用店内收款码收差价 {{amount}} 元", { amount: found.dueAmount })}
+                </Checkbox>
+              )}
+              <Button type="primary" loading={busy} disabled={!!found.dueAmount && !collected} onClick={handOver}>
+                {t("确认交货")}
+              </Button>
+            </Space>
           )}
         </Card>
       )}
@@ -330,6 +341,7 @@ function ActionDialog({
 }) {
   const { kind, order } = dialog;
   const [count, setCount] = useState(1);
+  const [due, setDue] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [bad, setBad] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -343,7 +355,7 @@ function ActionDialog({
     setBusy(true);
     const no = order.deliveryNo;
     const ok = await (kind === "ready"
-      ? run(async () => onLabel(await pickupApi.ready(no, count)), t("已备好，已通知买家"))
+      ? run(async () => onLabel(await pickupApi.ready(no, count, due || undefined)), t("已备好，已通知买家"))
       : kind === "unavailable"
         ? run(() => pickupApi.unavailable(no, bad, reason.trim()), t("已发起退款"))
         : kind === "record"
@@ -376,6 +388,20 @@ function ActionDialog({
               value={count}
               onChange={(v) => setCount(Number(v ?? 1))}
             />
+          </Space>
+        )}
+        {kind === "ready" && (
+          <Space wrap>
+            <span>{t("须补差价（元）")}</span>
+            <InputNumber<string>
+              aria-label={t("须补差价（元）")}
+              stringMode
+              min="0.01"
+              precision={2}
+              value={due}
+              onChange={setDue}
+            />
+            <span>{t("实际偏重时填；买家到店扫店内收款码补，不能自助取走")}</span>
           </Space>
         )}
         {kind === "unavailable" && (

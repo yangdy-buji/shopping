@@ -91,7 +91,8 @@ class PickupDeskAdminController {
             String handedBy,
             String handedNote,
             Instant cancelRequestedAt,
-            boolean overdue) {
+            boolean overdue,
+            String dueAmount) {
         static PickupDeskOrder of(PickupRow r) {
             return new PickupDeskOrder(
                     r.deliveryNo(),
@@ -122,7 +123,8 @@ class PickupDeskAdminController {
                     r.handedBy() == null ? null : String.valueOf(r.handedBy()),
                     r.handedNote(),
                     r.cancelRequestedAt(),
-                    r.overdue());
+                    r.overdue(),
+                    r.due() == null ? null : r.due().amount().toPlainString());
         }
     }
 
@@ -134,7 +136,7 @@ class PickupDeskAdminController {
         }
     }
 
-    record PickupReadyRequest(Integer packageCount) {}
+    record PickupReadyRequest(Integer packageCount, String dueAmount) {}
 
     record PickupUnavailableRequest(List<String> unsellableItemIds, String reason) {}
 
@@ -145,7 +147,7 @@ class PickupDeskAdminController {
         }
     }
 
-    record PickupHandOverRequest(String storeId, String note) {}
+    record PickupHandOverRequest(String storeId, String note, Boolean dueCollected) {}
 
     record PickupRecordRequest(String reason) {}
 
@@ -187,9 +189,24 @@ class PickupDeskAdminController {
     PickupDeskLabel ready(
             @PathVariable String deliveryNo, @RequestBody PickupReadyRequest req, HttpServletRequest http) {
         int count = req.packageCount() == null ? 1 : req.packageCount();
-        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count));
-        record(http, "fulfillment:pickup:ready", deliveryNo, Map.of("packageCount", count));
+        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count, due(req.dueAmount())));
+        record(
+                http,
+                "fulfillment:pickup:ready",
+                deliveryNo,
+                Map.of("packageCount", count, "due", req.dueAmount() == null ? "" : req.dueAmount()));
         return l;
+    }
+
+    private static com.yuanyuan.common.Money due(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return com.yuanyuan.common.Money.of(v.trim(), com.yuanyuan.common.site.SiteContext.currency());
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
     }
 
     @Operation(summary = "补打标签：旧标签随即失效")
@@ -230,8 +247,18 @@ class PickupDeskAdminController {
     void handOver(@PathVariable String deliveryNo, @RequestBody PickupHandOverRequest req, HttpServletRequest http) {
         long store = id(req.storeId(), "storeId");
         desk.handOver(new HandOver(
-                SELLER, deliveryNo, store, "STAFF_CODE", Auth.admin(http).accountId(), req.note()));
-        record(http, "fulfillment:pickup:hand-over", deliveryNo, Map.of("storeId", store));
+                SELLER,
+                deliveryNo,
+                store,
+                "STAFF_CODE",
+                Auth.admin(http).accountId(),
+                req.note(),
+                Boolean.TRUE.equals(req.dueCollected())));
+        record(
+                http,
+                "fulfillment:pickup:hand-over",
+                deliveryNo,
+                Map.of("storeId", store, "dueCollected", Boolean.TRUE.equals(req.dueCollected())));
     }
 
     @Operation(summary = "补记交货：货已被取走但没有扫码；过期后也可以，原因必填")
