@@ -44,6 +44,16 @@ public interface PickupDeskApi {
     /** 买家已申请取消或退款，店员确认包裹还在货架上：按申请拦下并退款。逾期未取的不退款。 */
     void confirmOnShelf(DeskCommand cmd);
 
+    /** 取货人的完整手机号，供店员打电话（逾期催领、无法备货）；只有备货中和待取货的单能查，其他状态抛 closed。调用方须记审计。 */
+    PickupContact contact(long sellerId, String deliveryNo);
+
+    record PickupContact(String name, String phone) {
+        @Override
+        public String toString() {
+            return "PickupContact[***]";
+        }
+    }
+
     /** @param operatorId 店员账号 */
     record DeskCommand(long sellerId, String deliveryNo, long operatorId) {}
 

@@ -96,6 +96,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "fulfillment:pickup:hand-over": t("自提：交货"),
   "fulfillment:pickup:record": t("自提：补记交货"),
   "fulfillment:pickup:extend": t("自提：延长保留"),
+  "fulfillment:pickup:contact": t("自提：查看取货人电话"),
   "fulfillment:pickup:confirm-expired": t("自提：到期确认退款"),
   "fulfillment:voucher:redeem": t("服务券：核销"),
   "fulfillment:voucher:reverse": t("服务券：撤销核销"),
