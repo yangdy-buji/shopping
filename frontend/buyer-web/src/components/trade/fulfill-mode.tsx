@@ -17,6 +17,8 @@ interface PickupStore {
   phone?: string;
   businessHours?: Record<string, string[]>;
   readyAt?: string;
+  /** 现在付款的话可以自己取消到什么时候；没有截单限制时没有 */
+  cancelUntil?: string;
   selfMaxAmount?: MoneyData;
   note?: string;
 }
@@ -24,6 +26,8 @@ interface PickupStore {
 interface FulfillModeData {
   mode: "DELIVERY" | "PICKUP";
   pickupAvailable: boolean;
+  /** 有商品只能到店自提（生鲜，cn-#147）：没有快递可选。 */
+  pickupOnly?: boolean;
   reason?: string;
   selfService?: boolean;
   contactName?: string;
@@ -44,7 +48,7 @@ export function FulfillModeSection({ component, apply }: { component: PageCompon
     <section aria-labelledby="fulfill-mode-heading" className="space-y-3 vs-card p-4 md:p-6">
       <h2 id="fulfill-mode-heading" className="text-lg font-bold">{t("title")}</h2>
       <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="fulfill-mode-heading">
-        {(["DELIVERY", "PICKUP"] as const).map((mode) => {
+        {(d.pickupOnly ? (["PICKUP"] as const) : (["DELIVERY", "PICKUP"] as const)).map((mode) => {
           const selected = d.mode === mode;
           const disabled = !action?.enabled || (mode === "PICKUP" && !selected && !d.pickupAvailable);
           return (
@@ -71,6 +75,7 @@ export function FulfillModeSection({ component, apply }: { component: PageCompon
           );
         })}
       </div>
+      {d.pickupOnly && <p className="text-sm text-ink-muted">{t("pickupOnly")}</p>}
       {pickup && d.store && <StoreInfo store={d.store} selfService={!!d.selfService} />}
       {pickup && contact && (
         <PickupContact
@@ -90,9 +95,11 @@ function StoreInfo({ store, selfService }: { store: PickupStore; selfService: bo
   const { businessZone: timeZone } = useSiteParams();
   const address = [store.state, store.city === store.state ? undefined : store.city, store.district, store.line1].filter(Boolean).join("");
   const dayName = dayNameOf(locale);
-  const ready =
-    store.readyAt &&
-    new Date(store.readyAt).toLocaleString(locale, { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
+  const at = (v: string | undefined) =>
+    v &&
+    new Date(v).toLocaleString(locale, { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
+  const ready = at(store.readyAt);
+  const cancelUntil = at(store.cancelUntil);
   return (
     <div className="space-y-1 text-sm" data-testid="pickup-store">
       <p className="text-[15px] font-semibold">{store.name}</p>
@@ -102,6 +109,7 @@ function StoreInfo({ store, selfService }: { store: PickupStore; selfService: bo
         <p key={h} className="text-ink-muted">{h}</p>
       ))}
       {ready && <p className="font-medium">{t("readyAt", { time: ready })}</p>}
+      {cancelUntil && <p className="text-ink-muted">{t("cancelUntil", { time: cancelUntil })}</p>}
       <p className="text-ink-muted">
         {selfService ? t("selfService") : store.selfMaxAmount ? t.rich("staffOnlyOver", { money: () => <MoneyText value={store.selfMaxAmount} /> }) : t("staffOnly")}
       </p>

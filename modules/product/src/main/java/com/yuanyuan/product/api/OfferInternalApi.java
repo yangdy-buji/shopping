@@ -52,6 +52,7 @@ public interface OfferInternalApi {
      * @param propagatedAttrs 传播到购物车与订单行的商品参数（一期不启用，恒为空）
      * @param capFlags 能力位图，置位表示被拒绝：0 不可搜索 / 1 不可加购 / 2 不可售 / 3 隐藏价格（ext_capability_bit）
      * @param firstOnShelfAt 首次上架时间（offer.first_on_shelf_at，再次上架不变；从未上架为空），搜索新品排序用
+     * @param pickupOnly 只能到店自提、不能走快递（类目是生鲜，cn-#147）
      */
     record OfferSnapshotView(
             long offerId,
@@ -92,7 +93,8 @@ public interface OfferInternalApi {
             ProductStatus productStatus,
             int offerVersion,
             int productVersion,
-            Instant firstOnShelfAt) {}
+            Instant firstOnShelfAt,
+            boolean pickupOnly) {}
 
     /**
      * 搜索文档来源（按产品；搜索按 familyId 折叠）。

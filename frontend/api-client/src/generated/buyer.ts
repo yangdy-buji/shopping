@@ -4617,6 +4617,7 @@ export interface components {
             handlingDays?: number;
             inStock?: boolean;
             offerId?: string;
+            pickupOnly?: boolean;
             price?: components["schemas"]["Price"];
             priceHidden?: boolean;
             purchasable?: boolean;
@@ -4880,8 +4881,12 @@ export interface components {
                 [key: string]: string[];
             };
             cancelNeedsStoreCheck?: boolean;
+            /** Format: date-time */
+            cancelUntil?: string;
             cancelWaitingForStore?: boolean;
             closedDates?: string[];
+            /** Format: date-time */
+            closedUncollectedAt?: string;
             dueAmount?: string;
             /** Format: date-time */
             expectedReadyAt?: string;

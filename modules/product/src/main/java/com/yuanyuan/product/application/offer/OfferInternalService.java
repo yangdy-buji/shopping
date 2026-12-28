@@ -340,7 +340,8 @@ public class OfferInternalService implements OfferInternalApi {
                 ProductStatus.valueOf(p.status),
                 o.version,
                 p.version,
-                ProductSupport.instant(o.firstOnShelfAt));
+                ProductSupport.instant(o.firstOnShelfAt),
+                c != null && com.yuanyuan.product.domain.listing.ListingCatalog.PERISHABLE.equals(c.restrictedType));
     }
 
     @Override

@@ -65,6 +65,10 @@ class DeliveryPreviewService {
         if (FulfillmentType.orPhysical(o.fulfillmentType()) != FulfillmentType.PHYSICAL) {
             return new DeliveryPreviewView(offerId, false, true, null, null, false, null, null, List.of(), null);
         }
+        if (o.pickupOnly()) {
+            return undeliverable(
+                    offerId, PriceWarnings.PICKUP_ONLY, MessageText.of("price.warning.PICKUP_ONLY.product"));
+        }
         String state = zones.stateOfZip(zip);
         if (state != null && MILITARY_STATES.contains(state)) {
             return undeliverable(

@@ -62,6 +62,7 @@ class AftersaleApplications {
     private final VirtualAftersale virtual;
     private final ServiceAftersale services;
     private final RedeliveryAddresses addresses;
+    private final PickupLimits pickupLimits;
 
     AftersaleApplications(
             AftersaleSupport s,
@@ -72,7 +73,9 @@ class AftersaleApplications {
             RiskApi risk,
             VirtualAftersale virtual,
             ServiceAftersale services,
-            RedeliveryAddresses addresses) {
+            RedeliveryAddresses addresses,
+            PickupLimits pickupLimits) {
+        this.pickupLimits = pickupLimits;
         this.addresses = addresses;
         this.services = services;
         this.virtual = virtual;
@@ -196,6 +199,9 @@ class AftersaleApplications {
             throw new BizException(
                     AftersaleError.AFTERSALE_NOT_ELIGIBLE,
                     MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "pickupNoReship"));
+        }
+        if (byBuyer) {
+            pickupLimits.require(ctx, in.type() == AftersaleType.REFUND_ONLY_UNSHIPPED);
         }
         List<LineSpec> lines = lines(ctx, in.items(), byBuyer);
         BuyerRisk r = risk(ctx.order().userId());

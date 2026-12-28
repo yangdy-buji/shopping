@@ -61,6 +61,9 @@ class ShippingPreviewService {
                 return undeliverable(
                         PriceWarnings.OFFER_UNAVAILABLE, MessageText.of("price.warning.OFFER_UNAVAILABLE"));
             }
+            if (o.pickupOnly()) {
+                return undeliverable(PriceWarnings.PICKUP_ONLY, MessageText.of("price.warning.PICKUP_ONLY.product"));
+            }
             if (FulfillmentType.orPhysical(o.fulfillmentType()) == FulfillmentType.PHYSICAL) {
                 bySeller.computeIfAbsent(o.sellerId(), k -> new ArrayList<>()).add(new Item(o, l.quantity()));
             }

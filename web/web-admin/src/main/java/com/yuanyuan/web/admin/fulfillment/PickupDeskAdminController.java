@@ -277,6 +277,15 @@ class PickupDeskAdminController {
         record(http, "fulfillment:pickup:record", deliveryNo, Map.of("reason", req.reason()));
     }
 
+    @Operation(summary = "逾期未取结案：过了最晚取货时间仍没来取，不退款，货不回可售库存；原因必填")
+    @RequirePermission(Permissions.FULFILLMENT_PICKUP)
+    @PostMapping("/{deliveryNo}/close-uncollected")
+    void closeUncollected(
+            @PathVariable String deliveryNo, @RequestBody PickupRecordRequest req, HttpServletRequest http) {
+        desk.closeUncollected(command(deliveryNo, http), req.reason());
+        record(http, "fulfillment:pickup:close-uncollected", deliveryNo, Map.of("reason", req.reason()));
+    }
+
     @Operation(summary = "延长保留期（营业日）")
     @RequirePermission(Permissions.FULFILLMENT_PICKUP)
     @PostMapping("/{deliveryNo}/extend")

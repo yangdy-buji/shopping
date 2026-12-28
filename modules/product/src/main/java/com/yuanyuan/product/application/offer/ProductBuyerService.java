@@ -249,7 +249,8 @@ class ProductBuyerService implements ProductBuyerApi {
                         s.services(),
                         s.extAttrOptions(),
                         display(s.sellerId(), s.fulfillmentType(), s.capFlags()).priceHidden(),
-                        display(s.sellerId(), s.fulfillmentType(), s.capFlags()).addToCartDenied()))
+                        display(s.sellerId(), s.fulfillmentType(), s.capFlags()).addToCartDenied(),
+                        s.pickupOnly()))
                 .toList();
         String brandName = p.brandId == null
                 ? null

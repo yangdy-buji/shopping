@@ -35,6 +35,12 @@ public interface PickupDeskApi {
     /** 补记交货：货已被拿走但没有扫码；过了最晚取货时间也可以记，reason 必填。有等确认的取消时，取消随之不成立、不退款。 */
     void recordHandedOver(DeskCommand cmd, String reason);
 
+    /**
+     * 逾期未取结案（用户 2026-12-28 同意，变更 cn-#149）：过了最晚取货时间买家仍没来，不退款，货由门店处理、不回可售库存；reason 必填。
+     * 没过期、有售后或申请取消在处理时不能用。包裹其实已被拿走的用 {@link #recordHandedOver}。
+     */
+    void closeUncollected(DeskCommand cmd, String reason);
+
     /** 延长保留 days 个营业日，累计不超过 fulfillment.pickup.extend-max-days；返回新的最晚取货时间。 */
     Instant extend(DeskCommand cmd, int days);
 
@@ -102,7 +108,7 @@ public interface PickupDeskApi {
      * @param contactName 取货人姓名
      * @param phoneMasked 掩码后的取货人手机号
      * @param block 现在不能交货的原因（NOT_READY / WRONG_STORE / EXPIRED / REFUNDING / CANCEL_REQUESTED / HOLD / CLOSED），可以交货为空
-     * @param handedMethod STAFF_CODE / SELF_SCAN / STAFF_RECORDED
+     * @param handedMethod STAFF_CODE / SELF_SCAN / STAFF_RECORDED / UNCOLLECTED（逾期未取结案，没有交给买家）
      * @param cancelRequestedAt 买家已申请取消或退款，等店员确认包裹还在；没有为空
      */
     record PickupRow(

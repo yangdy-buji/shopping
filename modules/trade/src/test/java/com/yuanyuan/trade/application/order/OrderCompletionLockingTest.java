@@ -31,7 +31,8 @@ class OrderCompletionLockingTest {
             config,
             mock(ApplicationEventPublisher.class),
             Clock.fixed(Instant.parse("2026-12-07T00:00:00Z"), ZoneOffset.UTC),
-            mock(FulfillmentApi.class));
+            mock(FulfillmentApi.class),
+            mock(com.yuanyuan.fulfillment.api.PickupApi.class));
 
     @Test
     void pauseLocksTheOrderBeforeWritingTheHold() {

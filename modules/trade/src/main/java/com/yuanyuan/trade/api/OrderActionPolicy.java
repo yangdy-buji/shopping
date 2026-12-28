@@ -24,6 +24,7 @@ public interface OrderActionPolicy {
      * @param stageActions 当前阶段配置的可执行动作（按查看方），计算以它为白名单再叠加订单事实
      * @param packageOutbound 任一发货单已出库（迭代 3 起有值）
      * @param autoCompleteAt 自动完成时间（迭代 3 起有值）
+     * @param pickupCancelLock 自提单买家现在不能自己取消的原因 CUTOFF / OVERDUE（来自履约，cn-#148）；可以取消或不是自提为 null
      * @param services 服务行的工单状态与可执行判定（迭代 6 切片 6A，来自履约）
      */
     record OrderActionContext(
@@ -42,7 +43,8 @@ public interface OrderActionPolicy {
             Instant aftersaleDeadline,
             boolean hasOpenAftersale,
             boolean hasReceipt,
-            List<ServiceActionHint> services) {}
+            List<ServiceActionHint> services,
+            String pickupCancelLock) {}
 
     /**
      * @param workOrderStatus 履约 WorkOrderStatus：PENDING_SCHEDULE / SCHEDULED / DISPATCHED / IN_PROGRESS / COMPLETED / FAILED / CANCELLED

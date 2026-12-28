@@ -198,7 +198,8 @@ class ProductCatalogSourceTest {
                 ProductStatus.ACTIVE,
                 0,
                 0,
-                FIRST);
+                FIRST,
+                false);
     }
 
     static OfferServiceView service(ServiceType kind) {

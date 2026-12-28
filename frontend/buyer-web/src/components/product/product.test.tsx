@@ -300,6 +300,11 @@ describe("BuyBox", () => {
     );
     expect(screen.getByText(/within 48 hours of delivery or pickup/)).toBeTruthy();
 
+    // 生鲜只能到店自提：写明，不估算快递时间（cn-#147）
+    rerender(<BuyBox page={pageFixture()} offer={offerFixture({ pickupOnly: true })} />);
+    expect(screen.getByText(/Store pickup only/)).toBeTruthy();
+    expect(screen.queryByTestId("delivery-estimate")).toBeNull();
+
     rerender(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={undefined} />);
     expect(screen.queryByText("Returns")).toBeNull();
   });

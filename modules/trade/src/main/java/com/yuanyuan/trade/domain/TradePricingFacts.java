@@ -41,6 +41,9 @@ public final class TradePricingFacts {
     /** 到店自提（cn-#144）：这一单能不能自提、买家选没选；没有可自提门店时为空。SplitStep 写。 */
     public Pickup pickup;
 
+    /** 只能到店自提的实物行（生鲜，cn-#147）；不为空时不能走快递，与自提开关、门店是否可用无关。 */
+    public List<String> pickupOnlyLines = List.of();
+
     /**
      * @param store 选中的（没选时为第一家）门店；选过的门店已不可用时为空
      * @param reason 不可自提的原因（{@link #SERVICE_ITEMS} 等），可自提为空

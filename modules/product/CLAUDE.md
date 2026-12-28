@@ -234,3 +234,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - `ProductBuyerApi.getFamilyDetail(…, viewerTags)`、`hiddenProducts`：限定受众的商品对没有会员标的人等同不存在；`DailySalesListener` 不计测试单并处理 `OrderMarkedTest`；`ReviewEligibilityListener` 不给测试商品评价资格
+
+## 自提逾期未取不邀请评价（变更 cn-#149）
+- `ReviewEligibilityListener` 跳过 `completeType = UNCOLLECTED`，测试 `ReviewEligibilityUncollectedTest`；商品的 `pickupOnly`（生鲜，cn-#147）随 offer 快照与商品页给出

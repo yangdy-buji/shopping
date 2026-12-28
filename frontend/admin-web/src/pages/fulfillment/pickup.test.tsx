@@ -122,6 +122,30 @@ describe("门店自提（cn-#144）", () => {
     expect(screen.getByRole("button", { name: /延\s?长/ })).toBeTruthy();
   });
 
+  it("逾期未取结案：须填原因；结案后没有退差价", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", overdue: true }), { method: "POST", path: `${base}/D1/close-uncollected`, status: 204 });
+    const view = renderPage(<PickupDeskPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "逾期未取结案" }));
+    const ok = screen.getByRole("button", { name: /确\s?定/ }) as HTMLButtonElement;
+    expect(ok.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("原因"), { target: { value: "电话三次未接" } });
+    fireEvent.click(ok);
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/close-uncollected"))?.body).toEqual({ reason: "电话三次未接" }));
+    view.unmount();
+
+    serve(stores, list({ ...order, status: "DELIVERED", pickupNo: "A-001", handedOverAt: "2026-12-31T06:00:00Z", handedMethod: "UNCOLLECTED" }));
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText("A-001")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "退差价" })).toBeNull();
+  });
+
+  it("没过期或买家已申请取消的单不能结案", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", overdue: true, cancelRequestedAt: "2026-12-29T06:00:00Z" }));
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText("买家申请取消")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "逾期未取结案" })).toBeNull();
+  });
+
   it("查看电话：点开才取完整号码；已交货的单没有入口", async () => {
     serve(stores, list({ ...order, status: "READY_FOR_PICKUP", overdue: true }), { method: "POST", path: `${base}/D1/contact/reveal`, body: { name: "李四", phone: "13800975011" } });
     const view = renderPage(<PickupDeskPage />);

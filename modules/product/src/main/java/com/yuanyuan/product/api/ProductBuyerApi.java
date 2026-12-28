@@ -94,6 +94,7 @@ public interface ProductBuyerApi {
      * @param fulfillmentDisplay 履约配置中可公开展示的部分（一期为空 Map）
      * @param priceHidden cap_flags 位 3（隐藏价格）：买家端不输出价格（含 JSON-LD）
      * @param addToCartDenied cap_flags 位 1（不可加购）
+     * @param pickupOnly 只能到店自提（生鲜类目，cn-#147）
      */
     record OfferBrief(
             long offerId,
@@ -110,7 +111,8 @@ public interface ProductBuyerApi {
             List<OfferServiceView> services,
             List<ExtAttrOption> extAttrOptions,
             boolean priceHidden,
-            boolean addToCartDenied) {}
+            boolean addToCartDenied,
+            boolean pickupOnly) {}
 
     /**
      * @param categoryIds 绑定的后台叶子类目

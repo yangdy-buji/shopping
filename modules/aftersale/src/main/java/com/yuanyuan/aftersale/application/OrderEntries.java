@@ -25,8 +25,10 @@ class OrderEntries {
     private final AftersaleSupport s;
     private final AftersaleStore store;
     private final OrderFactsService facts;
+    private final PickupLimits pickupLimits;
 
-    OrderEntries(AftersaleSupport s, AftersaleStore store, OrderFactsService facts) {
+    OrderEntries(AftersaleSupport s, AftersaleStore store, OrderFactsService facts, PickupLimits pickupLimits) {
+        this.pickupLimits = pickupLimits;
         this.s = s;
         this.store = store;
         this.facts = facts;
@@ -37,6 +39,13 @@ class OrderEntries {
         Set<Long> locked = ctx.items().keySet().stream()
                 .filter(id -> store.lines.itemLockOwner(id) != null)
                 .collect(Collectors.toSet());
+        if (pickupLimits.block(ctx, false) != null) {
+            // 逾期未取已结案：只留进行中售后的查看入口（客服发起的退款），不能新申请
+            return locked.stream()
+                    .sorted()
+                    .map(id -> enabled(OrderActionCodes.VIEW_RETURN + ":" + id))
+                    .toList();
+        }
         return entries(ctx, locked, it -> facts.policyOf(ctx, it), s.policy(), s.now(), SiteContext.chinaSite());
     }
 

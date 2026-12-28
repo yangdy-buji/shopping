@@ -68,6 +68,7 @@ public final class StatusTexts {
             case "Paid" -> "付款";
             case "Shipped" -> "发货";
             case "Picked up" -> "取货";
+            case "Not picked up" -> "逾期未取，已结案";
             case "Delivered" -> "签收";
             case "Completed" -> "完成";
             case "Cancellation requested" -> "申请取消";

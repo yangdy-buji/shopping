@@ -51,6 +51,7 @@ class NotReceivedClaims {
     private final OrderFactsService facts;
     private final ReasonCatalog reasons;
     private final FulfillmentApi fulfillment;
+    private final PickupLimits pickupLimits;
 
     NotReceivedClaims(
             AftersaleSupport s,
@@ -59,7 +60,9 @@ class NotReceivedClaims {
             AftersaleApplications apps,
             OrderFactsService facts,
             ReasonCatalog reasons,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            PickupLimits pickupLimits) {
+        this.pickupLimits = pickupLimits;
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -79,6 +82,7 @@ class NotReceivedClaims {
         if (ctx.order().userId() != cmd.buyerId()) {
             throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
         }
+        pickupLimits.require(ctx, false);
         List<ItemApply> items = itemsOrShipped(cmd, ctx);
         String lostNo = resolveLostChoice(cmd, items);
         if (lostNo != null) {

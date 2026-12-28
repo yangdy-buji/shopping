@@ -270,7 +270,7 @@ public interface CheckoutApi {
     }
 
     /** 到店自提须同意的条款版本：逾期未取不退款；提交时放进 acceptedTermsVersions，随子单保存。文字有实质变化时换版本号。 */
-    String PICKUP_TERMS = "PICKUP_NO_REFUND_V1";
+    String PICKUP_TERMS = "PICKUP_NO_REFUND_V2";
 
     /**
      * 到店自提（cn-#144）；这一单没有可自提的门店时 CheckoutResult.pickup 为空，页面不出现自提。
@@ -278,6 +278,7 @@ public interface CheckoutApi {
      * @param store 门店；选过的门店已不可用时为空
      * @param reason 不可自提的原因码：STORE_UNAVAILABLE / MULTIPLE_SELLERS / SERVICE_ITEMS / ITEM_EXCLUDED / STOCK_SHORT，可自提为空
      * @param shortLineKeys 造成不可自提的商品行（门店不够或不支持自提）
+     * @param pickupOnly 有商品只能到店自提（生鲜，cn-#147），不能选快递
      * @param selfService 这一单可以自助扫码取件（门店开启且实付不超过上限）
      */
     record PickupView(
@@ -287,7 +288,8 @@ public interface CheckoutApi {
             List<String> shortLineKeys,
             boolean selfService,
             String contactName,
-            String contactPhone) {
+            String contactPhone,
+            boolean pickupOnly) {
         @Override
         public String toString() {
             return "PickupView[selected=" + selected + ", reason=" + reason + "]";

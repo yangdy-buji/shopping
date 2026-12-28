@@ -3891,6 +3891,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/close-uncollected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 逾期未取结案：过了最晚取货时间仍没来取，不退款，货不回可售库存；原因必填 */
+        post: operations["closeUncollected"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/pickups/{deliveryNo}/confirm-expired": {
         parameters: {
             query?: never;
@@ -25887,6 +25904,30 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["PickupDeskStore"][];
                 };
+            };
+        };
+    };
+    closeUncollected: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

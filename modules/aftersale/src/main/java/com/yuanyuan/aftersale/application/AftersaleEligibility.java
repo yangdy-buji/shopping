@@ -46,6 +46,7 @@ class AftersaleEligibility {
     private final OrderFactsService facts;
     private final ReasonCatalog reasons;
     private final VirtualAftersale virtual;
+    private final PickupLimits pickupLimits;
 
     AftersaleEligibility(
             AftersaleSupport s,
@@ -54,7 +55,9 @@ class AftersaleEligibility {
             AftersaleApplications apps,
             OrderFactsService facts,
             ReasonCatalog reasons,
-            VirtualAftersale virtual) {
+            VirtualAftersale virtual,
+            PickupLimits pickupLimits) {
+        this.pickupLimits = pickupLimits;
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -88,6 +91,10 @@ class AftersaleEligibility {
             types.remove(AftersaleType.RESHIP); // 自提单不提供补发（cn-#144）
         }
         String notAllowed = notAllowedReason(q, it, line, types);
+        NotAllowed pickup = pickupLimits.block(ctx, !timing.shipped());
+        if (notAllowed == null && pickup != null) {
+            notAllowed = pickup.text(SiteContext.chinaSite());
+        }
         Instant returnDeadline = ReturnPolicyEngine.returnDeadline(policy, timing, cfg);
         if (types.contains(AftersaleType.RETURN_REFUND)
                 && (policy.nonReturnable() || (returnDeadline != null && now.isAfter(returnDeadline)))) {

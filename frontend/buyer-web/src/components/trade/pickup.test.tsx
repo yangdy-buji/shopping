@@ -111,6 +111,30 @@ describe("订单页", () => {
     await waitFor(() => expect(screen.queryByText("Offline.")).toBeNull());
   });
 
+  it("截单前写明取消时限；截单后不给取消并说明原因", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, cancelUntil: "2099-01-01T00:00:00Z" }) });
+    const view = render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText(/You can cancel until/)).toBeTruthy();
+    view.unmount();
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: order({ ...ready, cancelUntil: "2020-01-01T00:00:00Z" }, { actions: [{ code: "CANCEL_AFTER_PAY", enabled: false, reason: "The store has already ordered your items." }] }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText("The store has already ordered your items.")).toBeTruthy();
+    expect(screen.queryByText(/You can cancel until/)).toBeNull();
+    expect(screen.queryByTestId("order-more")).toBeNull();
+  });
+
+  it("逾期未取已结案：标题用订单状态，写明不退款，不写已取货", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, status: "DELIVERED", closedUncollectedAt: "2027-01-04T10:00:00Z" }, { status: "SHIPPED", statusText: "Not picked up" }) });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Not picked up" })).toBeTruthy();
+    expect(screen.getByText(/wasn't picked up in time\. It isn't refunded/)).toBeTruthy();
+    expect(screen.queryByText(/^Picked up/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
+  });
+
   it("申请取消后等门店确认：写明在等门店，不再给取货码；取消前的提问也写明", async () => {
     const cancel = { code: "CANCEL_AFTER_PAY", enabled: true, deadline: "2099-01-01T00:00:00Z" };
     serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, selfService: false, cancelNeedsStoreCheck: true }, { actions: [cancel] }) }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", body: {} });

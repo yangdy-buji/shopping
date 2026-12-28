@@ -175,6 +175,18 @@ public interface MerchantApi {
             return businessHours.plusOpenTime(paidAt, java.time.Duration.ofMinutes(prep), zone);
         }
 
+        /** 买家可以自己取消到什么时候：可取日前一天的截单时刻，过后门店已向供货商订货；没设截单时间返回 null（不限）。 */
+        public java.time.Instant cancelUntil(java.time.Instant readyAt, java.time.ZoneId zone) {
+            return readyAt == null || cutoffTime == null || readyTime == null
+                    ? null
+                    : readyAt.atZone(zone)
+                            .toLocalDate()
+                            .minusDays(1)
+                            .atTime(cutoffTime)
+                            .atZone(zone)
+                            .toInstant();
+        }
+
         public static PickupSettings off() {
             return new PickupSettings(null, null, null, false, false, null, null);
         }

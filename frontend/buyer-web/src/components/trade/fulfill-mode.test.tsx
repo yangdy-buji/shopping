@@ -48,6 +48,19 @@ describe("FulfillModeSection", () => {
     expect((screen.getByRole("radio", { name: /Not enough stock/ }) as HTMLInputElement).disabled).toBe(true);
   });
 
+  it("有只能自提的商品时没有快递可选，并说明原因", () => {
+    render(<FulfillModeSection component={component({ pickupOnly: true }, ["SET_FULFILL_MODE"])} apply={apply} />);
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    expect(screen.getByText(/store pickup only/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Store pickup/ }));
+    expect(apply).toHaveBeenCalledWith([{ type: "SET_FULFILL_MODE", mode: "PICKUP", storeId: "7" }]);
+  });
+
+  it("门店有截单时写明可以取消到什么时候", () => {
+    render(<FulfillModeSection component={component({ mode: "PICKUP", store: { ...store, cancelUntil: "2026-12-28T15:00:00Z" } }, ["SET_FULFILL_MODE"])} apply={apply} />);
+    expect(screen.getByText(/You can cancel until/)).toBeTruthy();
+  });
+
   it("选了自提：显示门店，取货人填好离开输入框才保存，手机号不对时提示", () => {
     render(<FulfillModeSection component={component({ mode: "PICKUP" }, ["SET_FULFILL_MODE", "SET_PICKUP_CONTACT"])} apply={apply} />);
     expect(screen.getByTestId("pickup-store").textContent).toContain("浙江省杭州市余杭区文一西路 1 号");

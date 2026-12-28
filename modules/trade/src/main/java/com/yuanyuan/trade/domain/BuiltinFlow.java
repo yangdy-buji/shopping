@@ -144,6 +144,11 @@ public final class BuiltinFlow {
         };
     }
 
+    /** 逾期未取、门店已结案（不退款，cn-#149）。 */
+    public static String pickupUncollectedText() {
+        return SiteContext.chinaSite() ? "逾期未取，已结案" : "Not picked up";
+    }
+
     /** 虚拟子单的买家文案：服务券已交付为 Ready to use、凭证为 Code issued，完成为 Completed（不显示 Shipped / Delivered）。 */
     public static String buyerStatusText(OrderStatus status, FulfillmentType fulfillmentType) {
         if (fulfillmentType == null || fulfillmentType == FulfillmentType.PHYSICAL) {

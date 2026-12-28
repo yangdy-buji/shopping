@@ -94,7 +94,8 @@ final class TradeTestCatalog {
                     ProductStatus.ACTIVE,
                     1,
                     1,
-                    Instant.parse("2026-10-01T00:00:00Z"));
+                    Instant.parse("2026-10-01T00:00:00Z"),
+                    false);
         }
 
         @Override
