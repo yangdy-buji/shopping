@@ -152,7 +152,10 @@ export function SiteFooter({
               </a>
             )}
             {info.psbNo && (
-              <a href={psbQueryUrl(info.psbNo)} target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("psbNo")} ${info.psbNo}`}>
+              <a href={psbQueryUrl(info.psbNo)} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 ${LINK}`} aria-label={`${t("psbNo")} ${info.psbNo}`}>
+                {/* 官方备案图标，取自 beian.mps.gov.cn 页脚；装饰性，链接文字承载含义 */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/psb-filing.png" alt="" width={16} height={17} loading="lazy" decoding="async" />
                 {info.psbNo}
               </a>
             )}

@@ -146,6 +146,7 @@ describe("页脚备案号（中国站）", () => {
     const psb = screen.getByRole("link", { name: "Public security filing number 浙公网安备33010602000000号" });
     expect(psb.getAttribute("href")).toBe("https://beian.mps.gov.cn/#/query/webSearch?code=33010602000000");
     expect(psb.getAttribute("rel")).toContain("noopener");
+    expect(psb.querySelector("img")?.getAttribute("src")).toBe("/brand/psb-filing.png");
     expect(psbQueryUrl("浙公网安备号")).toBe("https://beian.mps.gov.cn/");
     cleanup();
     renderFooter({ icpNo: "浙ICP备2026000000号-1" });
