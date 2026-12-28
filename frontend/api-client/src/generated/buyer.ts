@@ -5324,6 +5324,9 @@ export interface components {
         };
         ScannedPickupResponse: {
             block?: string;
+            businessHours?: {
+                [key: string]: string[];
+            };
             items?: components["schemas"]["ScannedItemResponse"][];
             orderNo?: string;
             /** Format: int32 */

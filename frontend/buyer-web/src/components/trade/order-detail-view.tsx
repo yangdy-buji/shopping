@@ -175,6 +175,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   // 到店自提（cn-#144）：标题按备货进度写，门店信息代替收货地址与物流
   const pickup = order.pickup;
   const pickupTitle = pickup ? pickupTitleKey(pickup.status, order.status, !!pickup.closedUncollectedAt) : null;
+  const canceling = order.progress === "CANCELLATION_IN_PROGRESS" || (order.progress === "REFUND_IN_PROGRESS" && order.status === "WAIT_SHIP");
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
   // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
   const everShipped = delivered || (order.timeline ?? []).some((t) => t.label === "Shipped") || !!order.pickup?.pickedUpAt;
@@ -248,7 +249,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
             : tr("canceledWithRefund")
           : !deadline
             ? tr("cancelRequested")
-            : after?.pickup?.cancelWaitingForStore
+            : after?.pickup?.cancelWaitingForStore || after?.pickup?.cancelNeedsStoreCheck
               ? tp("cancelWaiting")
               : after?.pickup || isInstantCancel(deadline)
                 ? tr("cancelingWithRefund")
@@ -305,7 +306,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
         </section>
       )}
       {pickup ? (
-        <PickupPanel orderNo={orderNo} orderStatus={order.status} pickup={pickup} onChanged={() => void load()} />
+        <PickupPanel orderNo={orderNo} orderStatus={order.status} canceling={canceling} pickup={pickup} onChanged={() => void load()} />
       ) : viewCode ? (
         <OrderVirtualSection orderNo={orderNo} />
       ) : (
@@ -467,7 +468,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
           }}
         />
       )}
-      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} cancelRequested={order.progress === "CANCELLATION_IN_PROGRESS" || (order.progress === "REFUND_IN_PROGRESS" && order.status === "WAIT_SHIP")} />}
+      {chinaSite && <InvoicePanel orderNo={order.orderNo ?? orderNo} orderStatus={order.status} cancelRequested={canceling} />}
     </div>
   );
 }

@@ -72,7 +72,7 @@ export function BuyBox({
         // 购买区保障信息（VS Mall 改版 #629：送达、退货、支付安全、发货方），每项的值都来自商品 / 促销数据
         <dl className="space-y-3.5 rounded-[var(--radius-card)] bg-surface-muted px-5 py-[18px] text-sm leading-normal" data-testid="assurances">
           {offer.pickupOnly && (
-            <Assurance icon={TRUST_ICONS.truck} term={tr("shipping")}>
+            <Assurance icon={TRUST_ICONS.truck} term={tr("pickupTerm")}>
               {tr("pickupOnly")}
             </Assurance>
           )}

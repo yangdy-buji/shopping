@@ -1181,6 +1181,7 @@
       "buyerPaysReturnShipping": " (buyer pays return shipping)",
       "freeReturnShipping": ", free return shipping",
       "pickupOnly": "Store pickup only. This item can''t be shipped.",
+      "pickupTerm": "Pickup",
       "freshReturn": "Fresh item, not returnable. For quality problems, request a refund with photos within {hours} hours of delivery or pickup",
       "notReturnable": "Not returnable",
       "warranty": "Warranty",
@@ -1826,7 +1827,8 @@
         "Completed": "Completed",
         "CancellationRequested": "Cancellation requested",
         "Canceled": "Canceled",
-        "PickedUp": "Picked up"
+        "PickedUp": "Picked up",
+        "NotPickedUp": "Not picked up"
       },
       "cancelPickupQuestion": "Cancel this order? You''ll get a full refund once the store confirms the package is still there."
     },
@@ -2015,6 +2017,7 @@
       "pickedUpAt": "Picked up {time}",
       "closedUncollected": "The store closed this order on {time} because it wasn't picked up in time. It isn't refunded. Contact the store if you have questions.",
       "cancelUntil": "You can cancel until {time}. After that the store starts preparing your order.",
+      "cancelUntilReady": "You can cancel until {time}.",
       "cancelWaiting": "Cancellation requested. You''ll get a full refund once the store confirms the package is still there.",
       "refunding": "Refund in progress. This order can no longer be picked up.",
       "address": "Store address",
@@ -2041,6 +2044,8 @@
       "doneNote": "Recorded {time}.",
       "viewOrder": "View order",
       "findStaff": "Please ask the staff for your package",
+      "wrongLabelHint": "Check the pickup number on the label, then scan the label on your own package.",
+      "myOrders": "Your orders",
       "block": {
         "SELF_OFF": "Self-service pickup isn''t available at this store.",
         "STORE_CLOSED": "The store is closed now.",

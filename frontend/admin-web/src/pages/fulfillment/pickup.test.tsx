@@ -137,6 +137,8 @@ describe("门店自提（cn-#144）", () => {
     renderPage(<PickupDeskPage />);
     expect(await screen.findByText("A-001")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "退差价" })).toBeNull();
+    expect(screen.getAllByText("逾期未取结案").length).toBeGreaterThan(0);
+    expect(screen.queryByText("已签收")).toBeNull();
   });
 
   it("没过期或买家已申请取消的单不能结案", async () => {

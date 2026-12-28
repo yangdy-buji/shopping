@@ -1,11 +1,11 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { ErrorState, PageSkeleton } from "@/components/ui/states";
+import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { useRetry } from "@/lib/use-retry";
 import { tradeApi, type ScannedPickup } from "@/lib/trade";
 import { codeText } from "@/i18n/types";
@@ -28,6 +28,10 @@ export function PickupScan({ token }: { token: string }) {
     tradeApi.scanPickup(token).then(setP, setError);
   }, [token, attempt]);
 
+  // 扫错包裹或标签失效：重试没有用，请买家核对取货号
+  if (error instanceof ApiError && (error.code === "FUL_PICKUP_NOT_YOURS" || error.code === "FUL_PICKUP_LABEL_INVALID")) {
+    return <EmptyState title={error.message} description={t("wrongLabelHint")} action={{ label: t("myOrders"), href: "/orders" }} />;
+  }
   if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!p) return <PageSkeleton />;
 
@@ -47,6 +51,7 @@ export function PickupScan({ token }: { token: string }) {
 
   const order = `/orders/${encodeURIComponent(p.orderNo ?? "")}`;
   const staffed = hoursText(p.staffedHours, dayNameOf(locale), t("to"));
+  const hours = p.block === "STORE_CLOSED" ? hoursText(p.businessHours, dayNameOf(locale), t("to")) : [];
   return (
     <div className="mx-auto max-w-md space-y-5">
       <h1 className="text-2xl font-semibold">{p.pickedUpAt ? t("done") : t("scanTitle")}</h1>
@@ -71,6 +76,7 @@ export function PickupScan({ token }: { token: string }) {
         <div className="space-y-2 text-sm" data-testid="pickup-block">
           <p role="alert" className="font-medium">{codeText(t, "block", p.block)}</p>
           {(p.block === "SELF_OFF" || p.block === "OVER_LIMIT" || p.block === "PRICE_DUE" || p.block === "EXPIRED") && <p>{t("findStaff")}</p>}
+          {hours.length > 0 && <p className="text-ink-muted">{t("hours")} {hours.join(", ")}</p>}
           {staffed.length > 0 && <p className="text-ink-muted">{t("staffed")} {staffed.join(", ")}</p>}
           {p.storePhone && <p>{t("phone")} <a className="text-brand-600 underline" href={`tel:${p.storePhone}`}>{p.storePhone}</a></p>}
           <Link className="inline-block text-brand-600 underline" href={order}>{t("viewOrder")}</Link>

@@ -160,6 +160,9 @@ export function WechatQrPanel({
   // 轮询到上限：不再查询，二维码收起，改为提示与入口
   const [expired, setExpired] = useState(false);
 
+  // 在结算页原地换出来，滚动位置还停在付款方式处，二维码会在屏幕外：回到顶部
+  useEffect(() => window.scrollTo(0, 0), []);
+
   useEffect(() => {
     let cancelled = false;
     QRCode.toString(codeUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then(

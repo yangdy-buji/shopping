@@ -82,5 +82,6 @@ public interface BuyerPickupApi {
             String block,
             String storeName,
             String storePhone,
-            Map<String, List<String>> staffedHours) {}
+            Map<String, List<String>> staffedHours,
+            Map<String, List<String>> businessHours) {}
 }

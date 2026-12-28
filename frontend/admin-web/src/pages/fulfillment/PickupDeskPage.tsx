@@ -33,6 +33,9 @@ const late = (v?: string) => (
     {time(v)} {v && Date.parse(v) < Date.now() && <Tag color="red">{t("已超时")}</Tag>}
   </>
 );
+/** 自提单的完成状态按交货方式写：逾期结案的不算交货。 */
+const statusText = (o: PickupOrder) =>
+  o.handedMethod === "UNCOLLECTED" ? t("逾期未取结案") : o.status === "DELIVERED" ? t("已交货") : (STATUS_LABELS[o.status ?? ""] ?? o.status);
 const itemsText = (o: PickupOrder) => (o.items ?? []).map((i) => `${i.title} × ${i.quantity}`).join("；");
 
 /**
@@ -230,7 +233,7 @@ export function PickupDeskPage() {
                 </Space>
               ),
             },
-            { title: t("状态"), dataIndex: "status", render: (v: string) => STATUS_LABELS[v] ?? v },
+            { title: t("状态"), dataIndex: "status", render: (_, o) => statusText(o) },
             tab === "PREPARING"
               ? { title: t("预计备好"), dataIndex: "expectedReadyAt", render: late }
               : { title: t("最晚取货"), dataIndex: "holdUntil", render: time },
@@ -239,12 +242,15 @@ export function PickupDeskPage() {
                   { title: t("交货时间"), dataIndex: "handedOverAt", render: time },
                   {
                     title: t("交货方式"),
+                    // 自助取件的备注是设备标识，对店员没用，不显示（库里仍有记录）
                     render: (_: unknown, o: PickupOrder) =>
-                      [PICKUP_METHOD_LABELS[o.handedMethod ?? ""] ?? o.handedMethod, o.handedNote].filter(Boolean).join("："),
+                      [PICKUP_METHOD_LABELS[o.handedMethod ?? ""] ?? o.handedMethod, o.handedMethod === "SELF_SCAN" ? null : o.handedNote]
+                        .filter(Boolean)
+                        .join("："),
                   },
                 ]
               : []),
-            { title: t("操作"), render: (_, o) => actions(o) },
+            { title: t("操作"), key: "actions", fixed: "right", width: tab === "DONE" ? 100 : 300, render: (_, o) => actions(o) },
           ]}
         />
       </Card>
