@@ -303,6 +303,8 @@ describe("阿里云人机验证（cn-#98）", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     click("Get a code");
     await screen.findByRole("button", { name: "Start security check" });
+    // 按钮先于组件初始化出现（加载中不可点），等初始化完成再继续
+    await waitFor(() => expect(options).toBeDefined());
     expect(disabled("Get a code")).toBe(true);
     expect(options).toMatchObject({ SceneId: "scene1", mode: "popup" });
     expect(document.querySelector(options!.button as string)?.textContent).toBe("Start security check");
@@ -323,6 +325,8 @@ describe("阿里云人机验证（cn-#98）", () => {
     type(/^Password/, "x7k9m2p4");
     click("Sign in");
     await screen.findByRole("button", { name: "Start security check" });
+    // 按钮先于组件初始化出现（加载中不可点），等初始化完成再继续
+    await waitFor(() => expect(options).toBeDefined());
     act(() => (options!.success as (p: string) => void)("verify-param"));
     routes = [{ method: "POST", path: `${AUTH}/password/login`, status: 422, body: { code: "AUTH_PHONE_LOGIN_FAILED", message: "Incorrect." } }];
     click("Sign in");
