@@ -1,5 +1,6 @@
 -- 归属：merchant。门店自提（变更 cn-#144，设计 24 页 §5.8）：中国地址、电话、营业时间、关联发货点与自提设置。
 -- 只加可空列与带缺省的列、放宽 state（中国站存省级名称），旧版本照常读写。
+-- migration-compat: allow 只放宽 state 长度（CHAR(2) → VARCHAR(32)），旧代码写两位州代码照常可用
 ALTER TABLE store
   MODIFY COLUMN state         VARCHAR(32)  NOT NULL COMMENT '美国两位州代码；中国为省级名称',
   ADD COLUMN district             VARCHAR(64)  NULL COMMENT '区县（中国站）',
