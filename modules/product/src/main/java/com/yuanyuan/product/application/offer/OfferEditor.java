@@ -18,6 +18,7 @@ import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.SubmissionStatus;
 import com.yuanyuan.product.api.SubmissionType;
 import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.domain.listing.ListingCatalog;
 import com.yuanyuan.product.domain.offer.OfferShelfPolicy;
 import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
@@ -221,6 +222,16 @@ class OfferEditor {
         }
         ProductSupport.require(
                 rp != null, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.returnPolicyRequired"));
+        ProductSupport.require(
+                rp == null || rp.qualityHoursValid(),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.qualityHours"));
+        // 在售商品不再走上架检查，生鲜改回普通退货政策要在保存时拦（cn-#145）；没上架的由上架检查提示
+        if (OfferStatus.ON_SHELF.name().equals(o.status) && product != null && !rp.usableForPerishable()) {
+            CategoryRow c = categories.selectById(product.categoryId);
+            ProductSupport.require(
+                    c == null || !ListingCatalog.PERISHABLE.equals(c.restrictedType),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.perishablePolicy"));
+        }
         if (cmd.handlingDays() != null) {
             ProductSupport.require(
                     cmd.handlingDays() >= 0 && cmd.handlingDays() <= 30,
@@ -289,6 +300,7 @@ class OfferEditor {
                     ra.buyerPaysReturnShipping(),
                     rb.buyerPaysReturnShipping());
             diff(out, "returnPolicy.policyVersion", ra.policyVersion(), rb.policyVersion());
+            diff(out, "returnPolicy.qualityHours", ra.qualityHours(), rb.qualityHours());
         }
         return out;
     }

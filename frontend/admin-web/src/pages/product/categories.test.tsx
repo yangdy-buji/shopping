@@ -116,6 +116,35 @@ describe("类目与属性", () => {
     expect((calls.find((c) => c.method === "POST")!.body as { complianceFlags: string[] }).complianceFlags).toEqual([]);
   });
 
+  it("中国站生鲜类目：默认退货政策带质量问题时限；美国站仍是不售（cn-#145）", async () => {
+    const fresh = [{ ...categories[0], children: [{ ...categories[0].children![0], restrictedType: "PERISHABLE" }, categories[0].children![1]] }];
+    const routes = [
+      { method: "PUT", path: "/api/admin/v1/catalog/categories/11", status: 204 },
+      { path: "/api/admin/v1/catalog/categories/11/template", body: template },
+      { path: "/api/admin/v1/catalog/categories", body: fresh },
+      { path: "/api/admin/v1/catalog/attributes", body: attributes },
+    ];
+    serve({ path: "/api/admin/v1/session", body: { staffId: "1", siteCountry: "CN" } }, ...routes);
+    const view = renderPage(<CategoriesPage />);
+    fireEvent.click(await screen.findByText("Window AC（生鲜）"));
+    fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
+    const dialog = await lastDialog();
+    expect((within(dialog).getByLabelText("质量问题申请时限（小时）") as HTMLInputElement).value).toBe("48");
+    expect(within(dialog).queryByLabelText("默认退货天数")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("质量问题申请时限（小时）"), { target: { value: "24" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
+      restrictedType: "PERISHABLE",
+      defaultReturnPolicy: { returnable: false, returnDays: 0, policyVersion: "default", qualityHours: 24 },
+    });
+    view.unmount();
+
+    serve({ path: "/api/admin/v1/session", body: { staffId: "1", siteCountry: "US" } }, ...routes);
+    renderPage(<CategoriesPage />);
+    expect(await screen.findByText("Window AC（一期不售：PERISHABLE）")).toBeTruthy();
+  });
+
   it("属性、品牌与前台类目", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/catalog/attributes", status: 201, body: { id: "300" } },

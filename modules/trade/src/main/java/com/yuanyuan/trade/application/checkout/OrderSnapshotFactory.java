@@ -97,9 +97,12 @@ final class OrderSnapshotFactory {
                         ? new OrderSnapshots.AfterSalePolicy(0, false, false, null)
                         : new OrderSnapshots.AfterSalePolicy(
                                 os.returnPolicy().returnDays(),
-                                false,
+                                // 生鲜只能仅退款，时限随订单固定（cn-#145）
+                                os.returnPolicy().qualityHours() != null,
                                 !os.returnPolicy().buyerPaysReturnShipping(),
-                                os.returnPolicy().policyVersion()));
+                                os.returnPolicy().policyVersion(),
+                                null,
+                                os.returnPolicy().qualityHours()));
     }
 
     /** 承诺发货日的业务日末（站点业务日时区当天 23:59:59.999，存 UTC）；FulfillCommand.promisedShipBy 与 FTC 迟发判定用。 */

@@ -47,6 +47,7 @@ public final class OfferShelfPolicy {
      * @param freightTemplateAvailable 实物：offer 指定的模板启用且配送方一致，或该卖家该配送方有启用的默认模板（iteration-4 #337）；
      *     非实物或未取到（履约查询失败）为空，不阻断
      * @param taxRateConfigured 价内含税站点（中国站 cn-#37）：产品的税码（产品覆盖类目）在税率表里有税率；不是价内含税站点或未绑定产品时为空，不阻断
+     * @param perishable 产品类目是生鲜（cn-#145）：退货政策必须是生鲜口径（不可无理由退货、有质量问题时限、有政策版本）
      */
     public record Facts(
             OfferStatus status,
@@ -64,7 +65,46 @@ public final class OfferShelfPolicy {
             BigDecimal productWeightLb,
             long capFlags,
             Boolean freightTemplateAvailable,
-            Boolean taxRateConfigured) {
+            Boolean taxRateConfigured,
+            boolean perishable) {
+
+        /** 不含生鲜事实的旧构造器（按不是生鲜判定）。 */
+        public Facts(
+                OfferStatus status,
+                ProductStatus productStatus,
+                ContentReviewStatus contentReviewStatus,
+                boolean hasEffectivePrice,
+                Boolean inStock,
+                FulfillmentType fulfillmentType,
+                SaleMode saleMode,
+                ItemCondition condition,
+                ReturnPolicy returnPolicy,
+                List<DeliveryBy> deliveryModes,
+                Map<String, Object> fulfillmentConfig,
+                Integer handlingDays,
+                BigDecimal productWeightLb,
+                long capFlags,
+                Boolean freightTemplateAvailable,
+                Boolean taxRateConfigured) {
+            this(
+                    status,
+                    productStatus,
+                    contentReviewStatus,
+                    hasEffectivePrice,
+                    inStock,
+                    fulfillmentType,
+                    saleMode,
+                    condition,
+                    returnPolicy,
+                    deliveryModes,
+                    fulfillmentConfig,
+                    handlingDays,
+                    productWeightLb,
+                    capFlags,
+                    freightTemplateAvailable,
+                    taxRateConfigured,
+                    false);
+        }
 
         /** 不含税率事实的旧构造器（税率不参与判定）。 */
         public Facts(
@@ -236,6 +276,9 @@ public final class OfferShelfPolicy {
             out.add(missing("returnPolicy"));
         } else if (rp.returnable() && rp.returnDays() <= 0) {
             out.add(missing("returnPolicy.returnDays"));
+        } else if (f.perishable() && !rp.usableForPerishable()) {
+            // 没有时限会落回普通商品的退货规则，买家看到的承诺就错了
+            out.add(missing("returnPolicy.qualityHours"));
         }
         if (physical) {
             if (f.deliveryModes() != null && f.deliveryModes().stream().anyMatch(Objects::isNull)) {

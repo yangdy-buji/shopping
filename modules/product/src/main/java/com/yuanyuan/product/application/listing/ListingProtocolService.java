@@ -124,7 +124,7 @@ class ListingProtocolService implements ListingProtocolApi {
         List<CategoryHit> out = new ArrayList<>();
         for (int i = 0; i < found.size(); i++) {
             ListingCatalog.Category c = found.get(i);
-            if (c.restrictedType() != null && ListingCatalog.PHASE1_RESTRICTED.contains(c.restrictedType())) {
+            if (ListingCatalog.notAllowed(c.restrictedType())) {
                 continue; // 一期不售品类不出现在搜索结果中
             }
             out.add(new CategoryHit(c.id(), c.path(), score(c, q, i)));

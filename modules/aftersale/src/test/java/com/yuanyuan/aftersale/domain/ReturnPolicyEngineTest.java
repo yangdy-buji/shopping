@@ -71,11 +71,11 @@ class ReturnPolicyEngineTest {
         assertThat(ReturnPolicyEngine.returnDeadline(PolicySnapshot.DEFAULT, DELIVERED, CFG))
                 .isEqualTo(d); // 默认 30 天
         assertThat(ReturnPolicyEngine.returnDeadline(P30, UNSHIPPED, CFG)).isNull();
-        assertThat(ReturnPolicyEngine.qualityDeadline(UNSHIPPED, CFG)).isNull();
+        assertThat(ReturnPolicyEngine.qualityDeadline(P30, UNSHIPPED, CFG)).isNull();
         // 无签收时从自动完成起算
         LineTiming completed = new LineTiming(PAID, PAID, null, SIGNED);
         assertThat(ReturnPolicyEngine.returnDeadline(P30, completed, CFG)).isEqualTo(d);
-        assertThat(ReturnPolicyEngine.qualityDeadline(DELIVERED, CFG)).isAfter(d);
+        assertThat(ReturnPolicyEngine.qualityDeadline(P30, DELIVERED, CFG)).isAfter(d);
     }
 
     @Test
@@ -300,6 +300,34 @@ class ReturnPolicyEngineTest {
         assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(
                         req(AftersaleType.RESHIP, DEFECTIVE, DELIVERED, "50", SIGNED.plus(Duration.ofDays(91))), CFG))
                 .hasFieldOrPropertyWithValue("code", "AFTERSALE_WINDOW_EXPIRED");
+    }
+
+    /** 生鲜（cn-#145）：签收后 48 小时整截止（不延到业务日末），只有仅退款；无理由、退货、补发都不行。 */
+    @Test
+    void freshItemsAreRefundOnlyWithinTheHours() {
+        PolicySnapshot fresh = new PolicySnapshot(0, false, false, "v1", 48);
+        Instant end = SIGNED.plus(Duration.ofHours(48));
+        assertThat(fresh.refundOnly()).isTrue();
+        assertThat(ReturnPolicyEngine.qualityDeadline(fresh, DELIVERED, CFG)).isEqualTo(end);
+        assertThat(ReturnPolicyEngine.allowedTypes(fresh, DELIVERED, CFG, end))
+                .containsExactly(AftersaleType.REFUND_ONLY_SHIPPED);
+        assertThat(ReturnPolicyEngine.allowedTypes(fresh, DELIVERED, CFG, end.plusMillis(1)))
+                .isEmpty();
+        assertThat(ReturnPolicyEngine.allowedTypes(fresh, UNSHIPPED, CFG, SIGNED))
+                .containsExactly(AftersaleType.REFUND_ONLY_UNSHIPPED);
+
+        java.util.function.BiFunction<AftersaleType, Instant, Request> ask = (type, now) -> new Request(
+                type, DEFECTIVE, 1, fresh, DELIVERED, BuyerRisk.LOW, Money.usd("5"), Quantity.of(1), true, null, now);
+        Decision d = ReturnPolicyEngine.evaluate(ask.apply(AftersaleType.REFUND_ONLY_SHIPPED, end), CFG);
+        assertThat(d.policyIn()).isTrue();
+        assertThat(d.deadline()).isEqualTo(end);
+        assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(
+                        ask.apply(AftersaleType.REFUND_ONLY_SHIPPED, end.plusMillis(1)), CFG))
+                .hasFieldOrPropertyWithValue("code", "AFTERSALE_WINDOW_EXPIRED");
+        for (AftersaleType type : Set.of(AftersaleType.RETURN_REFUND, AftersaleType.RESHIP)) {
+            assertThatThrownBy(() -> ReturnPolicyEngine.evaluate(ask.apply(type, SIGNED), CFG))
+                    .hasFieldOrPropertyWithValue("messageKey", "AFTERSALE_NOT_ELIGIBLE.refundOnly");
+        }
     }
 
     @Test

@@ -150,7 +150,7 @@
 
 ### 3.5 售后
 
-1. `GET /aftersales/eligibility?orderNo=&itemId=`：一次返回可申请的类型、原因列表（`reasons[]`，`requireEvidence`）、可退上限、退货方式。
+1. `GET /aftersales/eligibility?orderNo=&itemId=`：一次返回可申请的类型、原因列表（`reasons[]`，`requireEvidence`）、可退上限、退货方式。`qualityHours` 不为空的是生鲜：只有仅退款，`deadline` 按小时截止，页面要写到时分，并说明凭照片申请、不用寄回。商品页 `returnPolicy.qualityHours` 与结算行 `data.qualityHours` 不为空时，下单前写明“不支持七天无理由，签收或自提后 N 小时内有质量问题可凭照片申请退款”。
 2. 要凭证时先 `POST /aftersales/evidence-uploads` 签发上传地址（见 §3.9）。
 3. `POST /aftersales` 加 `Idempotency-Key`，请求体 `{ orderNo, type, reasonCode, description, items: [{ itemId, quantity, amount }], returnMethod, evidenceFileKeys, pickupAddressId }`。第 1 步返回 `pickupAddressRequired = true`（自提订单）且 `returnMethod` 是 `PREPAID_LABEL`（上门取件）时，`pickupAddressId` 必填，取自买家地址簿；其他情况不传。自提订单不能选补发。
 4. `GET /aftersales?status=&orderNo=&page=&size=`：`status` 可多选（重复参数或逗号分隔，如 `status=REFUNDING,REFUNDED`），列表项带 `statusText`、`actions`、`firstItemImage`；`GET /aftersales/{aftersaleNo}`（时间线、退货方式、退款金额、`actions`，商品行 `items[].image`）。

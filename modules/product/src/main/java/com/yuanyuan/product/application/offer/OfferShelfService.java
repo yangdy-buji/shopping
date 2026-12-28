@@ -21,8 +21,10 @@ import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
 import com.yuanyuan.product.application.ProductSupport;
+import com.yuanyuan.product.domain.listing.ListingCatalog;
 import com.yuanyuan.product.domain.offer.OfferRules;
 import com.yuanyuan.product.domain.offer.OfferShelfPolicy;
+import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
@@ -36,6 +38,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -71,6 +74,8 @@ public class OfferShelfService {
     private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
     /** 价内含税站点的税率判定（cn-#37）；单测不注入时不判定。 */
     private InclusiveTaxShelfCheck taxCheck;
+    /** 生鲜类目判定（cn-#145）；单测不注入时按不是生鲜。 */
+    private CategoryMapper categories;
 
     OfferShelfService(
             OfferMapper offers,
@@ -96,6 +101,25 @@ public class OfferShelfService {
         this.taxCheck = taxCheck;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCategories(CategoryMapper categories) {
+        this.categories = categories;
+    }
+
+    private Set<Long> perishableCategories(Collection<ProductRow> products) {
+        List<Long> ids = products.stream()
+                .map(p -> p.categoryId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        return categories == null || ids.isEmpty()
+                ? Set.of()
+                : categories.selectByIds(ids).stream()
+                        .filter(c -> ListingCatalog.PERISHABLE.equals(c.restrictedType))
+                        .map(c -> c.id)
+                        .collect(Collectors.toSet());
+    }
+
     // ---------- 判定 ----------
 
     /** 批量取判定所需的事实：产品、有效价格（PriceQueryApi）、实物库存可售（StockQueryApi）。 */
@@ -106,6 +130,7 @@ public class OfferShelfService {
         List<Long> bound =
                 rows.stream().filter(o -> o.productId != null).map(o -> o.id).toList();
         Map<Long, ProductRow> productById = productsOf(rows);
+        Set<Long> perishable = perishableCategories(productById.values());
         Map<Long, Boolean> priced = bound.isEmpty() ? Map.of() : prices.hasEffectivePrice(bound, support.instant());
         List<Long> physical = rows.stream()
                 .filter(o -> o.productId != null && o.fulfillmentType == FulfillmentType.PHYSICAL)
@@ -136,7 +161,8 @@ public class OfferShelfService {
                                     Boolean.TRUE.equals(priced.get(o.id)),
                                     inStock.get(o.id),
                                     freight,
-                                    tax == null ? null : tax.configured(p))));
+                                    tax == null ? null : tax.configured(p),
+                                    p != null && perishable.contains(p.categoryId))));
         }
         return out;
     }
@@ -174,7 +200,13 @@ public class OfferShelfService {
     }
 
     private OfferShelfPolicy.Facts facts(
-            OfferRow o, ProductRow p, boolean priced, Boolean inStock, Boolean freight, Boolean taxRate) {
+            OfferRow o,
+            ProductRow p,
+            boolean priced,
+            Boolean inStock,
+            Boolean freight,
+            Boolean taxRate,
+            boolean perishable) {
         boolean physical = o.fulfillmentType == FulfillmentType.PHYSICAL;
         return new OfferShelfPolicy.Facts(
                 OfferStatus.valueOf(o.status),
@@ -192,7 +224,8 @@ public class OfferShelfService {
                 p == null ? null : p.weightLb,
                 o.capFlags == null ? 0 : o.capFlags,
                 freight,
-                taxRate);
+                taxRate,
+                perishable);
     }
 
     private Map<Long, ProductRow> productsOf(Collection<OfferRow> rows) {

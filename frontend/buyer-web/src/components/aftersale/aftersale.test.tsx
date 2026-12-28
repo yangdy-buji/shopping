@@ -377,6 +377,17 @@ describe("ReturnRequestView", () => {
     expect(sent.body).toMatchObject({ type: "REFUND_ONLY_SHIPPED", giftChoices: [{ giftItemId: "77", handling: "KEEP_DEDUCT" }] });
   });
 
+  it("生鲜的截止写到时分，说明凭照片退款、不用寄回（cn-#145）", async () => {
+    serve({
+      path: "/api/buyer/v1/aftersales/eligibility",
+      body: eligibility({ allowedTypes: ["REFUND_ONLY_SHIPPED"], deadline: "2026-12-30T22:30:00Z", deadlineKind: "QUALITY", qualityHours: 48, giftsToReturn: [] }),
+    });
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    const text = (await screen.findByText(/request a refund with photos by/)).textContent;
+    expect(text).toMatch(/Dec 30, 2026.*2:30/);
+    expect(screen.queryByText(/no-reason return window/)).toBeNull();
+  });
+
   it("需要凭证的原因先上传照片；补发与失败提示", async () => {
     serve(
       { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility({ giftsToReturn: [] }) },

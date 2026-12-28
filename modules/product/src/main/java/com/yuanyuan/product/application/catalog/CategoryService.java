@@ -23,6 +23,7 @@ import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.ShipRestriction;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.domain.catalog.CatalogRules;
+import com.yuanyuan.product.domain.listing.ListingCatalog;
 import com.yuanyuan.product.infrastructure.catalog.AttributeMapper;
 import com.yuanyuan.product.infrastructure.catalog.AttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.AttributeValueMapper;
@@ -97,6 +98,9 @@ public class CategoryService {
         ProductSupport.require(
                 !ProductSupport.blank(cmd.name()),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.categoryNameRequired"));
+        ProductSupport.require(
+                cmd.defaultReturnPolicy() == null || cmd.defaultReturnPolicy().qualityHoursValid(),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.qualityHours"));
         LocalDateTime now = support.now();
         CategoryRow parent = null;
         if (cmd.parentId() != 0) {
@@ -275,7 +279,7 @@ public class CategoryService {
         if (!"ENABLED".equals(c.status)) {
             throw new BizException(ProductError.PRODUCT_CATEGORY_DISABLED);
         }
-        if (c.restrictedType != null) {
+        if (ListingCatalog.notAllowed(c.restrictedType)) {
             throw new BizException(ProductError.PRODUCT_CATEGORY_NOT_ALLOWED);
         }
         return c;

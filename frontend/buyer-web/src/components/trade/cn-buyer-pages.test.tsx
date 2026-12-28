@@ -78,6 +78,15 @@ const base = [
 ];
 
 describe("结算页退货政策", () => {
+  it("生鲜写明质量问题的申请时限（cn-#145）", async () => {
+    const page = checkoutPage();
+    const line = page.components!["line:L1"]!;
+    page.components!["line:L1"] = { ...line, data: { ...line.data, returnable: false, qualityHours: 48 } };
+    serve(...base, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    render(<CheckoutView sid="sid-1" />);
+    expect((await screen.findByTestId("line-not-returnable")).textContent).toContain("within 48 hours of delivery or pickup");
+  });
+
   it("商品不支持无理由退货时行上明示，支持的不显示", async () => {
     const page = checkoutPage();
     const line = page.components!["line:L1"]!;

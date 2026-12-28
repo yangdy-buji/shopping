@@ -268,7 +268,8 @@ class OrderFactsService {
                 n.path("returnDays").asInt(0),
                 n.path("refundOnly").asBoolean(false),
                 n.path("freeReturn").asBoolean(false),
-                n.hasNonNull("policyVersion") ? n.get("policyVersion").asString() : null);
+                n.hasNonNull("policyVersion") ? n.get("policyVersion").asString() : null,
+                n.hasNonNull("qualityHours") ? n.get("qualityHours").asInt() : null);
     }
 
     private static BigDecimal nz(BigDecimal v) {

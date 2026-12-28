@@ -387,6 +387,10 @@ public class CheckoutPageAssembler {
                 // 中国站结算页据此标“不支持七天无理由”（C4-2c，cn-#45）
                 ld.put("returnable", l.returnable());
             }
+            if (l.qualityHours() != null) {
+                // 生鲜：下单前写明多少小时内可按质量问题申请仅退款（cn-#145）
+                ld.put("qualityHours", l.qualityHours());
+            }
             return component(
                     lineId(l.lineKey()),
                     "line",

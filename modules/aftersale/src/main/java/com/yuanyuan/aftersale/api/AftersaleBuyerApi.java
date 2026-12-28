@@ -78,6 +78,7 @@ public interface AftersaleBuyerApi {
      * @param deadlineKind deadline 是哪种截止（cn-#64）：{@code RETURN} 无理由退货截止，{@code QUALITY} 无理由期已过或商品不可无理由退货、
      *     只能按质量问题申请的截止；没有 deadline 时为 null。申请页按它显示不同说明，不让买家把质量问题期限当成无理由期限
      * @param pickupAddressRequired 选快递上门取件（PREPAID_LABEL）时必须另选取件地址（自提订单的收货地址是门店，cn-#144）
+     * @param qualityHours 生鲜：签收或自提后多少小时内可按质量问题申请仅退款（cn-#145），deadline 精确到时分；不是生鲜为 null
      */
     record EligibilityView(
             List<AftersaleType> allowedTypes,
@@ -94,7 +95,8 @@ public interface AftersaleBuyerApi {
             VirtualRefundView virtual,
             List<Money> refundByQuantity,
             String deadlineKind,
-            boolean pickupAddressRequired) {
+            boolean pickupAddressRequired,
+            Integer qualityHours) {
 
         public static final String DEADLINE_RETURN = "RETURN";
         public static final String DEADLINE_QUALITY = "QUALITY";
@@ -129,7 +131,8 @@ public interface AftersaleBuyerApi {
                     virtual,
                     refundByQuantity,
                     deadline == null ? null : DEADLINE_RETURN,
-                    false);
+                    false,
+                    null);
         }
 
         /** 追加 refundByQuantity 前的构造器（按件预估为空）。 */

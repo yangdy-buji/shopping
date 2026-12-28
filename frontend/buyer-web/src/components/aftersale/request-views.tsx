@@ -169,8 +169,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       {el.deadline && (
         // 截止按站点业务日显示（中国站北京时间当天 23:59 截止）；无理由期已过时说明只能按质量问题申请（cn-#64）
         <p className="text-sm text-ink-muted">
-          {tr.rich(el.deadlineKind === "QUALITY" ? "qualityEligibleUntilDate" : "eligibleUntilDate", {
-            date: formatDate(el.deadline, locale, { timeZone: SITE_BUSINESS_ZONE, month: "short", day: "numeric", year: "numeric" }),
+          {/* 生鲜按小时截止，写到时分（cn-#145） */}
+          {tr.rich(el.qualityHours ? "freshEligibleUntil" : el.deadlineKind === "QUALITY" ? "qualityEligibleUntilDate" : "eligibleUntilDate", {
+            date: formatDate(el.deadline, locale, { timeZone: SITE_BUSINESS_ZONE, month: "short", day: "numeric", year: "numeric", ...(el.qualityHours ? { hour: "2-digit", minute: "2-digit" } : {}) }),
             time: (chunks) => <time dateTime={el.deadline}>{chunks}</time>,
           })}
         </p>

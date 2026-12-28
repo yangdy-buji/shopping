@@ -3406,6 +3406,8 @@ export interface components {
             notAllowedReason?: string;
             pickupAddressRequired?: boolean;
             policyIn?: boolean;
+            /** Format: int32 */
+            qualityHours?: number;
             reasons?: components["schemas"]["AfsReason"][];
             refundByQuantity?: components["schemas"]["AfsMoney"][];
             returnMethods?: string[];
@@ -5239,6 +5241,8 @@ export interface components {
         };
         Returns: {
             buyerPaysReturnShipping?: boolean;
+            /** Format: int32 */
+            qualityHours?: number;
             /** Format: int32 */
             returnDays?: number;
             returnable?: boolean;

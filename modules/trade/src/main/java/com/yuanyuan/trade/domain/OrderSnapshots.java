@@ -109,7 +109,18 @@ public final class OrderSnapshots {
             boolean refundOnly,
             boolean freeReturn,
             String policyVersion,
-            String completedServiceRefund) {
+            String completedServiceRefund,
+            Integer qualityHours) {
+
+        /** 不含生鲜质量问题时限的旧构造器（cn-#145）。 */
+        public AfterSalePolicy(
+                int returnDays,
+                boolean refundOnly,
+                boolean freeReturn,
+                String policyVersion,
+                String completedServiceRefund) {
+            this(returnDays, refundOnly, freeReturn, policyVersion, completedServiceRefund, null);
+        }
 
         public AfterSalePolicy(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {
             this(returnDays, refundOnly, freeReturn, policyVersion, null);
