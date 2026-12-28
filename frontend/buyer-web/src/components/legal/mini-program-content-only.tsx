@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { PageSkeleton } from "@/components/ui/states";
 import { inMiniProgramWebView } from "@/lib/device";
 
 /**
@@ -14,10 +15,14 @@ export const CONTENT_ONLY_CSS = "body>:not(#main){display:none!important}";
  */
 export async function MiniProgramContentOnly({ children }: { children: ReactNode }) {
   const embedded = inMiniProgramWebView((await headers()).get("user-agent"));
+  if (!embedded) {
+    return children;
+  }
+  // 正文单独挂起：样式先随页面外壳到达，不等正文接口，否则接口慢时会先闪出页头
   return (
     <>
-      {embedded && <style data-testid="content-only">{CONTENT_ONLY_CSS}</style>}
-      {children}
+      <style data-testid="content-only">{CONTENT_ONLY_CSS}</style>
+      <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
     </>
   );
 }
