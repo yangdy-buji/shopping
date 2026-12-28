@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { PickupDeskPage } from "./PickupDeskPage";
+import { printLabels } from "./pickupApi";
 
 const base = "/api/admin/v1/fulfillment/pickups";
 const order = {
@@ -89,5 +90,67 @@ describe("门店自提（cn-#144）", () => {
     expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: "包裹还在，退款" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
+  });
+
+  it("待取货的单可以延长、补记交货、补打标签；操作失败时给出提示且不关窗", async () => {
+    const ready = { ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001" };
+    serve(
+      stores,
+      list(ready),
+      { method: "POST", path: `${base}/D1/extend`, body: { holdUntil: "2027-01-08T13:00:00Z" } },
+      { method: "POST", path: `${base}/D1/record`, status: 409, body: { code: "FUL_PICKUP_NOT_ALLOWED", message: "正在退款" } },
+      { method: "POST", path: `${base}/D1/label`, body: label },
+    );
+    renderPage(<PickupDeskPage />, "/?tab=READY");
+    fireEvent.click(await screen.findByRole("button", { name: /延\s?长/ }));
+    fireEvent.change(screen.getByLabelText("延长几个营业日"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s?定/ }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/extend"))?.body).toEqual({ days: 3 }));
+    await waitFor(() => expect(screen.queryByLabelText("延长几个营业日")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "补记交货" }));
+    fireEvent.change(screen.getByLabelText("原因"), { target: { value: "买家已取走" } });
+    fireEvent.click(screen.getByRole("button", { name: /确\s?定/ }));
+    expect(await screen.findByText(/正在退款/)).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/record"))?.body).toEqual({ reason: "买家已取走" });
+    expect(screen.getByLabelText("原因")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "补打标签" }));
+    expect(await screen.findByText("共 2 件，每件贴一张")).toBeTruthy();
+  });
+
+  it("已交货页签显示交货方式；按订单号搜索；退款中的单没有操作", async () => {
+    const done = { ...order, status: "DELIVERED", handedOverAt: "2027-01-02T03:00:00Z", handedMethod: "STAFF_RECORDED", handedNote: "货已取走" };
+    serve(stores, list(done));
+    renderPage(<PickupDeskPage />, "/?tab=DONE");
+    expect(await screen.findByText("店员补记：货已取走")).toBeTruthy();
+    const search = screen.getByLabelText("订单号或取货号");
+    fireEvent.change(search, { target: { value: " S1 " } });
+    fireEvent.keyDown(search, { key: "Enter", keyCode: 13 });
+    await waitFor(() => expect(calls.some((c) => c.path.includes("keyword=S1"))).toBe(true));
+
+    serve(stores, list({ ...order, refundReason: "UNAVAILABLE" }));
+    fireEvent.click(screen.getByRole("tab", { name: "全部" }));
+    expect(await screen.findByText("退款中或已退款")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "已备好" })).toBeNull();
+  });
+
+  it("备货超时标出来；没有门店时提示先去设置", async () => {
+    serve(stores, list({ ...order, expectedReadyAt: "2020-01-01T00:00:00Z" }));
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText("已超时")).toBeTruthy();
+    cleanup();
+    serve({ path: `${base}/stores`, body: [] });
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText(/还没有门店开通自提/)).toBeTruthy();
+  });
+
+  it("标签每件打印一张，不含买家信息", () => {
+    printLabels(label, "余杭店", "<svg></svg>");
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    const pages = Array.from(frame.contentDocument!.querySelectorAll("section")).map((x) => x.textContent);
+    expect(pages).toEqual(["余杭店A-0011 / 2", "余杭店A-0012 / 2"]);
+    expect(frame.contentDocument!.querySelectorAll("svg")).toHaveLength(2);
+    frame.remove();
   });
 });
