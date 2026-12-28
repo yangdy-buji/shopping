@@ -66,7 +66,7 @@ class PickupDeskAdminController {
 
     record PickupDeskItem(String itemId, String title, String quantity) {}
 
-    /** block 为空表示现在可以交货；toConfirm 为已到期或申请取消、等店员确认包裹还在；cancelRequestedAt 有值即为申请取消。 */
+    /** block 为空表示现在可以交货；toConfirm 为待处理：逾期未取要催领，或申请取消等店员确认包裹还在；overdue 为已过最晚取货时间（仍可交货）；cancelRequestedAt 有值即为申请取消。 */
     record PickupDeskOrder(
             String deliveryNo,
             String orderNo,
@@ -90,7 +90,8 @@ class PickupDeskAdminController {
             String handedMethod,
             String handedBy,
             String handedNote,
-            Instant cancelRequestedAt) {
+            Instant cancelRequestedAt,
+            boolean overdue) {
         static PickupDeskOrder of(PickupRow r) {
             return new PickupDeskOrder(
                     r.deliveryNo(),
@@ -120,7 +121,8 @@ class PickupDeskAdminController {
                     r.handedMethod(),
                     r.handedBy() == null ? null : String.valueOf(r.handedBy()),
                     r.handedNote(),
-                    r.cancelRequestedAt());
+                    r.cancelRequestedAt(),
+                    r.overdue());
         }
     }
 
@@ -252,7 +254,7 @@ class PickupDeskAdminController {
         return new PickupExtended(until);
     }
 
-    @Operation(summary = "确认包裹还在货架上，退款：已到期，或买家申请了取消")
+    @Operation(summary = "买家申请了取消：确认包裹还在货架上，退款")
     @RequirePermission(Permissions.FULFILLMENT_PICKUP)
     @PostMapping("/{deliveryNo}/confirm-expired")
     void confirmExpired(@PathVariable String deliveryNo, HttpServletRequest http) {

@@ -163,7 +163,7 @@ class StoreAdminController {
         }
     }
 
-    /** 门店自提设置（cn-#144）；warehouseId 为关联的发货点，prepMinutes 为空取站点缺省。 */
+    /** 门店自提设置（cn-#144）；warehouseId 为关联的发货点，prepMinutes 为空取站点缺省；cutoffTime、readyTime（HH:mm）一起填表示当天截单、次日几点后可取。 */
     record StorePickup(
             boolean enabled,
             boolean selfServiceEnabled,
@@ -171,7 +171,13 @@ class StoreAdminController {
             StoreHours businessHours,
             StoreHours staffedHours,
             Integer prepMinutes,
-            String note) {
+            String note,
+
+            @jakarta.validation.constraints.Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d")
+            String cutoffTime,
+
+            @jakarta.validation.constraints.Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d")
+            String readyTime) {
         static StorePickup of(PickupSettings p) {
             return new StorePickup(
                     p.enabled(),
@@ -180,7 +186,9 @@ class StoreAdminController {
                     StoreHours.of(p.businessHours()),
                     StoreHours.of(p.staffedHours()),
                     p.prepMinutes(),
-                    p.note());
+                    p.note(),
+                    p.cutoffTime() == null ? null : p.cutoffTime().toString(),
+                    p.readyTime() == null ? null : p.readyTime().toString());
         }
     }
 
@@ -293,7 +301,20 @@ class StoreAdminController {
                 p.enabled(),
                 p.selfServiceEnabled(),
                 p.prepMinutes(),
-                p.note());
+                p.note(),
+                time(p.cutoffTime()),
+                time(p.readyTime()));
+    }
+
+    private static java.time.LocalTime time(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalTime.parse(v);
+        } catch (DateTimeException e) {
+            throw invalid("merchant.storeCutoff");
+        }
     }
 
     private static BizException invalid(String variant) {

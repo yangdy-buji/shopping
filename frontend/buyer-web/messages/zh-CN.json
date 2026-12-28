@@ -1999,7 +1999,7 @@
       "packages": "共 {count} 个包裹",
       "expectedReady": "预计 {time} 备好，备好后会通知你。",
       "preparingNote": "门店正在备货，备好后会通知你。",
-      "holdUntil": "请在 {time} 前取货，过期未取将自动取消并全额退款。",
+      "holdUntil": "请在 {time} 前取货。逾期未取不退款。",
       "pickedUpAt": "{time} 已取货",
       "cancelWaiting": "已申请取消。门店确认包裹还在后，全额原路退款。",
       "refunding": "正在退款，不能再取货。",

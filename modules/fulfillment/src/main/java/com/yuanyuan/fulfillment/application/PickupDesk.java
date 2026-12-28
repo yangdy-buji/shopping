@@ -15,6 +15,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.PickupExpiring;
+import com.yuanyuan.events.fulfillment.PickupOverdue;
 import com.yuanyuan.events.fulfillment.PickupReady;
 import com.yuanyuan.events.fulfillment.PickupRefundRequired;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
@@ -90,7 +91,6 @@ class PickupDesk implements PickupDeskApi {
     private final PickupOrderMapper pickups;
     private final ShipmentProgress progress;
     private final MerchantApi merchants;
-    private final PickupShelfChecks shelf;
     private final DeliveryIntercepts intercepts;
     private final TransactionTemplate tx;
 
@@ -100,7 +100,6 @@ class PickupDesk implements PickupDeskApi {
             PickupOrderMapper pickups,
             ShipmentProgress progress,
             MerchantApi merchants,
-            PickupShelfChecks shelf,
             DeliveryIntercepts intercepts,
             PlatformTransactionManager txm) {
         this.s = s;
@@ -108,7 +107,6 @@ class PickupDesk implements PickupDeskApi {
         this.pickups = pickups;
         this.progress = progress;
         this.merchants = merchants;
-        this.shelf = shelf;
         this.intercepts = intercepts;
         this.tx = new TransactionTemplate(txm);
     }
@@ -134,13 +132,10 @@ class PickupDesk implements PickupDeskApi {
         String last4 = last4(cmd.shipTo().phone());
         po.phoneLast4Hash = last4 == null ? null : keys.hmac(PHONE_HMAC, last4);
         if (store != null) {
-            Integer prep = store.pickup().prepMinutes();
             po.expectedReadyAt = FulfillmentStore.ldt(store.pickup()
-                    .businessHours()
-                    .plusOpenTime(
+                    .readyAt(
                             paidAt,
-                            Duration.ofMinutes(
-                                    prep != null ? prep : s.config.getInt(PickupStores.DEFAULT_PREP_MINUTES, 120)),
+                            s.config.getInt(PickupStores.DEFAULT_PREP_MINUTES, 120),
                             ZoneId.of(store.timezone())));
         }
         po.packageCount = 1;
@@ -281,9 +276,7 @@ class PickupDesk implements PickupDeskApi {
         if (l.po.storeId != cmd.storeId()) {
             throw notAllowed("wrongStore", l.po.storeName);
         }
-        if (expired(l.po, store(l.po.storeId), s.now())) {
-            throw notAllowed("expired");
-        }
+        // 过了最晚取货时间仍可由店员交货：到期不退款，店员催领（用户 2026-12-28 决定）
         deliver(l, cmd.method(), cmd.operatorId(), trim(cmd.note()));
     }
 
@@ -314,9 +307,6 @@ class PickupDesk implements PickupDeskApi {
     private void requireCollectable(Locked l) {
         requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
         requireNoHold(l);
-        if (expired(l.po, store(l.po.storeId), s.now())) {
-            throw notAllowed("expiredBuyer");
-        }
     }
 
     /**
@@ -339,6 +329,9 @@ class PickupDesk implements PickupDeskApi {
             return;
         }
         requireCollectable(l);
+        if (expired(l.po, store(l.po.storeId), s.now())) {
+            throw notAllowed("expiredBuyer"); // 逾期的由店员核对品质后交货
+        }
         String block = selfBlock.apply(l.po, store(l.po.storeId));
         if (block != null) {
             throw notAllowed("self." + block);
@@ -394,17 +387,12 @@ class PickupDesk implements PickupDeskApi {
         Locked l = lock(cmd);
         requireStatus(l, DeliveryStatus.READY_FOR_PICKUP, "notReady");
         String cancelNo = l.po.cancelAftersaleNo;
-        if (cancelNo != null) {
-            clearCancel(l.po);
-            save(l.po);
-            intercepts.resolveShelfCheck(cancelNo, true);
-            return;
+        if (cancelNo == null) {
+            throw notAllowed("noCancel"); // 逾期未取不退款
         }
-        requireNoHold(l);
-        if (!expired(l.po, store(l.po.storeId), s.now())) {
-            throw notAllowed("notExpired");
-        }
-        requestRefund(l, EXPIRED, null, List.of());
+        clearCancel(l.po);
+        save(l.po);
+        intercepts.resolveShelfCheck(cancelNo, true);
     }
 
     /** 售后或争议结束而货还没交：重新给一个完整的保留期；之前要求过的退款没有做成，一并撤销标记。 */
@@ -485,13 +473,19 @@ class PickupDesk implements PickupDeskApi {
         if (l == null || l.po.expirePendingAt != null || postponed(l.po)) {
             return;
         }
-        if (shelf.needed(l.po)) {
-            // 可能已被拿走而没扫码：店员确认包裹还在，才退款
-            l.po.expirePendingAt = s.nowLdt();
-            save(l.po);
-            return;
-        }
-        requestRefund(l, EXPIRED, null, List.of());
+        // 不退款：进后台“待处理”由店员电话催领，并通知买家；仍可由店员交货或延长
+        l.po.expirePendingAt = s.nowLdt();
+        save(l.po);
+        s.publish(new PickupOverdue(
+                DomainEvent.newEventId(),
+                deliveryNo,
+                s.now(),
+                l.po.orderNo,
+                l.po.buyerId,
+                deliveryNo,
+                l.po.storeName,
+                FulfillmentStore.instant(l.po.holdUntil),
+                s.bizCodeOfDelivery(l.d)));
     }
 
     private Locked counting(String deliveryNo) {
@@ -641,12 +635,15 @@ class PickupDesk implements PickupDeskApi {
                 po.holdFrom == null ? null : deadline(po, store),
                 (po.expirePendingAt != null || po.cancelRequestedAt != null) && OPEN.contains(d.status),
                 po.refundReason,
-                block,
+                EXPIRED.equals(block) ? null : block,
                 FulfillmentStore.instant(po.handedOverAt),
                 po.handedMethod,
                 po.handedBy,
                 po.handedNote,
-                FulfillmentStore.instant(po.cancelRequestedAt));
+                FulfillmentStore.instant(po.cancelRequestedAt),
+                DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status)
+                        && po.refundRequestedAt == null
+                        && expired(po, store, s.now()));
     }
 
     String block(PickupOrderRow po, DeliveryOrderRow d, StoreView store, long storeId) {
@@ -668,7 +665,7 @@ class PickupDesk implements PickupDeskApi {
         if (po.storeId != storeId) {
             return "WRONG_STORE";
         }
-        return expired(po, store, s.now()) ? "EXPIRED" : null;
+        return expired(po, store, s.now()) ? EXPIRED : null;
     }
 
     // ================================================================ 工具

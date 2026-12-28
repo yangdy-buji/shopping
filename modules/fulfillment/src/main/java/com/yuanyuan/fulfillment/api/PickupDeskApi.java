@@ -36,7 +36,7 @@ public interface PickupDeskApi {
     /** 补打标签：换新令牌，旧标签失效；取货号不变。 */
     PickupLabel reissueLabel(DeskCommand cmd);
 
-    /** 店员确认包裹还在货架上：买家已申请取消或退款的，按申请拦下并退款；已到期的，整单退款。 */
+    /** 买家已申请取消或退款，店员确认包裹还在货架上：按申请拦下并退款。逾期未取的不退款。 */
     void confirmOnShelf(DeskCommand cmd);
 
     /** @param operatorId 店员账号 */
@@ -49,7 +49,7 @@ public interface PickupDeskApi {
     record HandOver(long sellerId, String deliveryNo, long storeId, String method, long operatorId, String note) {}
 
     /**
-     * @param tab PREPARING / READY / TO_CONFIRM（到期或申请取消，待店员确认包裹还在）/ DONE / ALL
+     * @param tab PREPARING / READY / TO_CONFIRM（待处理：逾期未取要催领，或申请取消待店员确认包裹还在）/ DONE / ALL
      * @param keyword 订单号或取货号，可空
      */
     record PickupQuery(long sellerId, Long storeId, String tab, String keyword, PageQuery page) {}
@@ -100,7 +100,8 @@ public interface PickupDeskApi {
             String handedMethod,
             Long handedBy,
             String handedNote,
-            Instant cancelRequestedAt) {
+            Instant cancelRequestedAt,
+            boolean overdue) {
         @Override
         public String toString() {
             return "PickupRow[deliveryNo=" + deliveryNo + ", status=" + status + "]";

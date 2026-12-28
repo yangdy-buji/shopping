@@ -175,7 +175,7 @@ final class TodoCatalog {
             new Entry(
                     "PICKUP_TO_CONFIRM",
                     "WAREHOUSE",
-                    "到期待确认自提单",
+                    "待处理自提单（逾期催领、取消确认）",
                     List.of(Permissions.FULFILLMENT_PICKUP),
                     "/fulfillment/pickups?tab=TO_CONFIRM"),
             new Entry(

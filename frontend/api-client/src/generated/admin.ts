@@ -3883,7 +3883,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确认包裹还在货架上，退款：已到期，或买家申请了取消 */
+        /** 买家申请了取消：确认包裹还在货架上，退款 */
         post: operations["confirmExpired"];
         delete?: never;
         options?: never;
@@ -15830,6 +15830,7 @@ export interface components {
             holdUntil?: string;
             items?: components["schemas"]["PickupDeskItem"][];
             orderNo?: string;
+            overdue?: boolean;
             /** Format: int32 */
             packageCount?: number;
             payAmount?: string;
@@ -18331,10 +18332,12 @@ export interface components {
         };
         StorePickup: {
             businessHours?: components["schemas"]["StoreHours"];
+            cutoffTime?: string;
             enabled?: boolean;
             note?: string;
             /** Format: int32 */
             prepMinutes?: number;
+            readyTime?: string;
             selfServiceEnabled?: boolean;
             staffedHours?: components["schemas"]["StoreHours"];
             warehouseId?: string;

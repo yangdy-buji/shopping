@@ -32,4 +32,6 @@ public class StoreRow {
     public Boolean selfPickupEnabled;
     public Integer pickupPrepMinutes;
     public String pickupNote;
+    public java.time.LocalTime pickupCutoffTime;
+    public java.time.LocalTime pickupReadyTime;
 }

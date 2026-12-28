@@ -21,7 +21,7 @@ type Dialog = { kind: "ready" | "unavailable" | "record" | "extend"; order: Pick
 const TABS = [
   { key: "PREPARING", label: t("待备货") },
   { key: "READY", label: t("待取货") },
-  { key: "TO_CONFIRM", label: t("待确认包裹还在") },
+  { key: "TO_CONFIRM", label: t("待处理") },
   { key: "DONE", label: t("已交货") },
   { key: "ALL", label: t("全部") },
 ];
@@ -80,9 +80,7 @@ export function PickupDeskPage() {
   const confirmExpired = (o: PickupOrder) =>
     modal.confirm({
       title: t("确认 {{no}} 的包裹还在货架上？", { no: o.pickupNo }),
-      content: o.cancelRequestedAt
-        ? t("买家已申请取消。确认后退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”，这次取消就不退款。")
-        : t("确认后整单退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”。"),
+      content: t("买家已申请取消。确认后退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”，这次取消就不退款。"),
       okText: t("包裹还在，退款"),
       onOk: () => run(() => pickupApi.confirmExpired(o.deliveryNo), t("已发起退款")),
     });
@@ -105,7 +103,8 @@ export function PickupDeskPage() {
     return (
       <Space wrap>
         {o.cancelRequestedAt && <Tag color="orange">{t("买家申请取消")}</Tag>}
-        {o.toConfirm && (
+        {o.overdue && !o.cancelRequestedAt && <Tag color="red">{t("逾期未取，请电话催领")}</Tag>}
+        {o.cancelRequestedAt && (
           <Button size="small" type="primary" onClick={() => confirmExpired(o)}>
             {t("包裹还在，退款")}
           </Button>

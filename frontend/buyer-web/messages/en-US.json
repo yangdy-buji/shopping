@@ -1999,7 +1999,7 @@
       "packages": "{count, plural, one {# package} other {# packages}}",
       "expectedReady": "Expected ready by {time}. We''ll let you know.",
       "preparingNote": "The store is preparing your order. We''ll let you know when it''s ready.",
-      "holdUntil": "Pick up by {time}. After that the order is canceled and fully refunded.",
+      "holdUntil": "Pick up by {time}. Orders not picked up are not refunded.",
       "pickedUpAt": "Picked up {time}",
       "cancelWaiting": "Cancellation requested. You''ll get a full refund once the store confirms the package is still there.",
       "refunding": "Refund in progress. This order can no longer be picked up.",

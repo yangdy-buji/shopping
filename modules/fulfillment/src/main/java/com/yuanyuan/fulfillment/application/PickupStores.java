@@ -9,7 +9,6 @@ import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.api.MerchantApi.PickupSettings;
 import com.yuanyuan.merchant.api.MerchantApi.StoreView;
 import com.yuanyuan.merchant.api.OpeningHours;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -51,8 +50,7 @@ class PickupStores implements PickupApi {
             if (!p.enabled() || p.warehouseId() == null) {
                 continue;
             }
-            int prep = p.prepMinutes() != null ? p.prepMinutes() : config.getInt(DEFAULT_PREP_MINUTES, 120);
-            Instant ready = p.businessHours().plusOpenTime(paidAt, Duration.ofMinutes(prep), ZoneId.of(s.timezone()));
+            Instant ready = p.readyAt(paidAt, config.getInt(DEFAULT_PREP_MINUTES, 120), ZoneId.of(s.timezone()));
             // 一直停业：没有能备好的时间，不提供
             if (ready == null) {
                 continue;

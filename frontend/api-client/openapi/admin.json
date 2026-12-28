@@ -9808,7 +9808,7 @@
             "description": "OK"
           }
         },
-        "summary": "确认包裹还在货架上，退款：已到期，或买家申请了取消",
+        "summary": "买家申请了取消：确认包裹还在货架上，退款",
         "tags": [
           "admin-pickup-desk"
         ]
@@ -42495,6 +42495,9 @@
           "orderNo": {
             "type": "string"
           },
+          "overdue": {
+            "type": "boolean"
+          },
           "packageCount": {
             "type": "integer",
             "format": "int32"
@@ -49737,6 +49740,10 @@
           "businessHours": {
             "$ref": "#/components/schemas/StoreHours"
           },
+          "cutoffTime": {
+            "type": "string",
+            "pattern": "([01]\\d|2[0-3]):[0-5]\\d"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -49746,6 +49753,10 @@
           "prepMinutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "readyTime": {
+            "type": "string",
+            "pattern": "([01]\\d|2[0-3]):[0-5]\\d"
           },
           "selfServiceEnabled": {
             "type": "boolean"

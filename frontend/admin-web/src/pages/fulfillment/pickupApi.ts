@@ -50,7 +50,7 @@ export const PICKUP_METHOD_LABELS: Record<string, string> = {
   STAFF_RECORDED: t("店员补记"),
 };
 
-/** 打印包裹标签：每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
+/** 打印包裹标签：100×150 毫米，与顺丰面单同一种纸、同一台打印机；每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
 export function printLabels(label: PickupLabel, storeName: string, qrSvg: string) {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0";
@@ -60,8 +60,9 @@ export function printLabels(label: PickupLabel, storeName: string, qrSvg: string
   if (!doc || !win) return;
   const style = doc.createElement("style");
   style.textContent =
-    "@page{margin:3mm}body{margin:0;font-family:sans-serif;text-align:center}section{break-after:page}" +
-    "h1{font-size:32px;margin:4px 0}p{margin:2px 0;font-size:13px}svg{width:36mm;height:36mm}";
+    "@page{size:100mm 150mm;margin:0}body{margin:0;font-family:sans-serif;text-align:center}" +
+    "section{box-sizing:border-box;width:100mm;height:149mm;padding:10mm 5mm;overflow:hidden;break-after:page}" +
+    "section:last-child{break-after:auto}h1{font-size:22mm;line-height:1.1;margin:4mm 0}p{margin:2mm 0;font-size:6mm}svg{width:65mm;height:65mm}";
   doc.head.appendChild(style);
   const total = label.packageCount ?? 1;
   for (let i = 1; i <= total; i++) {

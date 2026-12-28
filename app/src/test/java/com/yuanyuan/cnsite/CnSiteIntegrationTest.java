@@ -3815,7 +3815,7 @@ class CnSiteIntegrationTest {
                                 .collect(java.util.stream.Collectors.joining(",", "[", "]")))
                 .param("s", store)
                 .update();
-        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 7 DAY,"
+        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 1 DAY,"
                         + " hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
                 .param("d", closing)
                 .update();
@@ -3834,7 +3834,7 @@ class CnSiteIntegrationTest {
         String orphan = paid.get();
         assertThat(pickupRow(orphan).get("expected_ready_at")).isNull();
         assertThat(desk.markReady(cmd.apply(orphan), 1).holdUntil())
-                .isAfter(Instant.now().plus(java.time.Duration.ofDays(6)));
+                .isAfter(Instant.now().plus(java.time.Duration.ofHours(23)));
         for (String no : List.of(closing, orphan)) {
             desk.handOver(
                     new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, no, store, "STAFF_CODE", 7L, null));
@@ -4091,13 +4091,13 @@ class CnSiteIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero());
-        // 前面的流程里有过到期提醒、到期退款与无法备货：各有一封站内信（设计 24 页 §5.7）
+        // 前面的流程里有过到期提醒、逾期未取与无法备货：各有一封站内信（设计 24 页 §5.7）
         eventually(() -> assertThat(jdbc.sql("SELECT title FROM inbox_message WHERE recipient_id = :u")
                         .param("u", user)
                         .query(String.class)
                         .list())
                 .anyMatch(t -> t.endsWith("快到最晚取货时间"))
-                .anyMatch(t -> t.endsWith("已过取货期"))
+                .anyMatch(t -> t.endsWith("已过取货时间"))
                 .anyMatch(t -> t.endsWith("无法备货")));
         // 只有“可以取货了”与付款确认，没有“已发货”“已签收”
         assertThat(inboxTitles.apply(order))
@@ -4287,7 +4287,7 @@ class CnSiteIntegrationTest {
         refused.accept(() -> desk.handOver(hand.apply(no, store)), "FUL_PICKUP_NOT_ALLOWED");
         var label = desk.markReady(cmd.apply(no), 2);
         assertThat(label.pickupNo()).isEqualTo("A-001");
-        assertThat(label.holdUntil()).isAfter(Instant.now().plus(java.time.Duration.ofDays(5)));
+        assertThat(label.holdUntil()).isBetween(Instant.now(), Instant.now().plus(java.time.Duration.ofDays(4)));
         Map<String, Object> ready = pickupRow(no);
         assertThat(ready).containsEntry("status", "READY_FOR_PICKUP").containsEntry("package_count", 2);
         noCarrierLabel(no);
@@ -4342,7 +4342,7 @@ class CnSiteIntegrationTest {
                         .subtract((java.math.BigDecimal) before.get("defective")))
                 .isEqualByComparingTo("1");
 
-        // ---- 到期：门店开着自助取件，先等店员确认包裹还在；延长后撤回，再到期并确认后退款
+        // ---- 到期：不退款，进待处理并通知买家；可以延长；逾期后店员仍能交货
         String late = paid.get();
         desk.markReady(cmd.apply(late), 1);
         refused.accept(() -> desk.confirmOnShelf(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
@@ -4352,23 +4352,34 @@ class CnSiteIntegrationTest {
                 .param("d", late)
                 .update();
         overdue.run();
-        refused.accept(() -> desk.handOver(hand.apply(late, store)), "FUL_PICKUP_NOT_ALLOWED");
         scan.run();
         assertThat(pickupRow(late).get("expire_pending_at")).isNotNull();
         assertThat(pickupRow(late).get("refund_requested_at")).isNull();
         refused.accept(() -> desk.extend(cmd.apply(late), 3), "FUL_PICKUP_NOT_ALLOWED"); // 延长后仍早于现在
-        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 7 DAY WHERE delivery_no = :d")
+        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 2 DAY WHERE delivery_no = :d")
                 .param("d", late)
                 .update();
         assertThat(desk.extend(cmd.apply(late), 3)).isAfter(Instant.now());
         assertThat(pickupRow(late).get("expire_pending_at")).isNull();
         overdue.run();
-        Object available = stockRow(offer, warehouse).get("available");
-        desk.confirmOnShelf(cmd.apply(late));
-        pickupRefunded(late, "PICKUP_EXPIRED");
-        assertThat(((java.math.BigDecimal) stockRow(offer, warehouse).get("available"))
-                        .subtract((java.math.BigDecimal) available))
-                .isEqualByComparingTo("1");
+        scan.run();
+        refused.accept(() -> desk.confirmOnShelf(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
+        assertThat(desk.list(new com.yuanyuan.fulfillment.api.PickupDeskApi.PickupQuery(
+                                1L, store, "TO_CONFIRM", null, null))
+                        .items())
+                .filteredOn(x -> x.deliveryNo().equals(late))
+                .singleElement()
+                .satisfies(x -> assertThat(x.overdue()).isTrue())
+                .satisfies(x -> assertThat(x.block()).isNull());
+        eventually(() -> assertThat(jdbc.sql("SELECT body FROM inbox_message WHERE recipient_id = :u AND title LIKE :t")
+                        .param("u", user)
+                        .param("t", "%" + pickupRow(late).get("order_no") + " 已过取货时间%")
+                        .query(String.class)
+                        .list())
+                .isNotEmpty()
+                .allSatisfy(x -> assertThat(x).contains("不退款")));
+        desk.handOver(hand.apply(late, store));
+        assertThat(pickupRow(late)).containsEntry("status", "DELIVERED").containsEntry("refund_requested_at", null);
 
         // ---- 自助门店备好后买家取消：先等店员确认包裹还在，确认后退款；查实已取走则补记交货，不退款
         for (boolean taken : new boolean[] {false, true}) {
@@ -4401,7 +4412,7 @@ class CnSiteIntegrationTest {
                     .containsEntry("cancel_requested_at", null);
         }
 
-        // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期直接退款
+        // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期同样不退款
         jdbc.sql("UPDATE store SET self_pickup_enabled = 0 WHERE id = :s")
                 .param("s", store)
                 .update();
@@ -4426,13 +4437,17 @@ class CnSiteIntegrationTest {
         tx.executeWithoutResult(t -> fulfillment.releaseDelivery(
                 "AS-PK1", String.valueOf(pickupRow(plain).get("order_no"))));
         assertThat((java.time.LocalDateTime) pickupRow(plain).get("hold_until"))
-                .isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(5));
+                .isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusHours(1));
         assertThat(pickupRow(plain).get("reminded_at")).isNull();
         noCarrierLabel(plain); // 售后结束后也不会被排去打面单
         set.accept(
                 "p.hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY, p.hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR");
         scan.run();
-        pickupRefunded(plain, "PICKUP_EXPIRED");
+        assertThat(pickupRow(plain).get("expire_pending_at")).isNotNull();
+        assertThat(pickupRow(plain))
+                .containsEntry("status", "READY_FOR_PICKUP")
+                .containsEntry("refund_requested_at", null);
+        desk.handOver(hand.apply(plain, store));
 
         // ---- 交货与退款同时发生：只有一个成功
         for (int i = 0; i < 3; i++) {

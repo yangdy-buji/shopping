@@ -77,30 +77,31 @@ describe("门店自提（cn-#144）", () => {
     expect(screen.queryByRole("button", { name: "确认交货" })).toBeNull();
   });
 
-  it("到期单须确认包裹还在才退款", async () => {
-    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true }), {
+  it("逾期未取的单提示电话催领，不提供退款确认，仍可延长", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, overdue: true }));
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText("逾期未取，请电话催领")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "包裹还在，退款" })).toBeNull();
+    expect(screen.getByRole("button", { name: /延\s?长/ })).toBeTruthy();
+  });
+
+  it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }), {
       method: "POST",
       path: `${base}/D1/confirm-expired`,
       status: 204,
     });
-    renderPage(<PickupDeskPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "包裹还在，退款" }));
-    const dialog = await lastDialog();
-    expect(dialog.textContent).toContain("确认 A-001 的包裹还在货架上？");
-    expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "包裹还在，退款" }));
-    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
-  });
-
-  it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
-    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }));
     renderPage(<PickupDeskPage />, "/?tab=TO_CONFIRM");
     expect(await screen.findByText("买家申请取消")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /延\s?长/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "无法备货" })).toBeNull();
     expect(screen.getByRole("button", { name: "补记交货" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "包裹还在，退款" }));
-    expect((await lastDialog()).textContent).toContain("这次取消就不退款");
+    const dialog = await lastDialog();
+    expect(dialog.textContent).toContain("这次取消就不退款");
+    expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "包裹还在，退款" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
   });
 
   it("待取货的单可以延长、补记交货、补打标签；操作失败时给出提示且不关窗", async () => {
