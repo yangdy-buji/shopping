@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_11"];
+        get: operations["list_12"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3302,7 +3302,7 @@ export interface paths {
             cookie?: never;
         };
         /** 全部评价（status、star、replied、familyId、productId 筛选） */
-        get: operations["list_10"];
+        get: operations["list_11"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3817,6 +3817,176 @@ export interface paths {
         put?: never;
         /** 作废面单（出库前、未挂交接批次；发货单回到打单队列） */
         post: operations["voidLabel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自提单列表：tab = PREPARING / READY / TO_CONFIRM / DONE / ALL；keyword 为订单号或取货号 */
+        get: operations["list_10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查取货码：动态码，或 8 位取货码 + 取货人手机后 4 位（每名员工每分钟限次，与核销台共用） */
+        post: operations["lookup_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自提门店（开通过自提的，含已停用，供筛选与交货时选择） */
+        get: operations["stores_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/confirm-expired": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 到期单：确认包裹还在货架上，退款 */
+        post: operations["confirmExpired"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 延长保留期（营业日） */
+        post: operations["extend_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/hand-over": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 交货（重复点击只记一次） */
+        post: operations["handOver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补打标签：旧标签随即失效 */
+        post: operations["reissue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 已备好：生成取货号与包裹标签，通知买家来取 */
+        post: operations["ready"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补记交货：货已被取走但没有扫码；过期后也可以，原因必填 */
+        post: operations["recordHandedOver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/unavailable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 无法备货：整单退款；unsellableItemIds 为缺少或损坏、不回可售库存的行 */
+        post: operations["unavailable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15290,6 +15460,15 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        PageResultPickupDeskOrder: {
+            items?: components["schemas"]["PickupDeskOrder"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         PageResultPriceApprovalItem: {
             items?: components["schemas"]["PriceApprovalItem"][];
             /** Format: int32 */
@@ -15618,6 +15797,82 @@ export interface components {
             failedRefunds?: number;
             /** Format: int64 */
             offlinePending?: number;
+        };
+        PickupDeskItem: {
+            itemId?: string;
+            quantity?: string;
+            title?: string;
+        };
+        PickupDeskLabel: {
+            deliveryNo?: string;
+            /** Format: date-time */
+            holdUntil?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            pickupNo?: string;
+            scanUrl?: string;
+        };
+        PickupDeskOrder: {
+            block?: string;
+            contactName?: string;
+            currency?: string;
+            deliveryNo?: string;
+            /** Format: date-time */
+            expectedReadyAt?: string;
+            handedBy?: string;
+            handedMethod?: string;
+            handedNote?: string;
+            /** Format: date-time */
+            handedOverAt?: string;
+            /** Format: date-time */
+            holdUntil?: string;
+            items?: components["schemas"]["PickupDeskItem"][];
+            orderNo?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            payAmount?: string;
+            phoneMasked?: string;
+            pickupNo?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            refundReason?: string;
+            status?: string;
+            storeId?: string;
+            storeName?: string;
+            toConfirm?: boolean;
+        };
+        PickupDeskStore: {
+            id?: string;
+            name?: string;
+        };
+        PickupExtendRequest: {
+            /** Format: int32 */
+            days?: number;
+        };
+        PickupExtended: {
+            /** Format: date-time */
+            holdUntil?: string;
+        };
+        PickupHandOverRequest: {
+            note?: string;
+            storeId?: string;
+        };
+        PickupLookupRequest: {
+            code?: string;
+            phoneLast4?: string;
+            storeId?: string;
+            token?: string;
+        };
+        PickupReadyRequest: {
+            /** Format: int32 */
+            packageCount?: number;
+        };
+        PickupRecordRequest: {
+            reason?: string;
+        };
+        PickupUnavailableRequest: {
+            reason?: string;
+            unsellableItemIds?: string[];
         };
         PipelineRunView: {
             /** Format: int32 */
@@ -19443,7 +19698,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_11: {
+    list_12: {
         parameters: {
             query?: {
                 queue?: string;
@@ -24720,7 +24975,7 @@ export interface operations {
             };
         };
     };
-    list_10: {
+    list_11: {
         parameters: {
             query?: {
                 status?: string;
@@ -25476,6 +25731,243 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_10: {
+        parameters: {
+            query?: {
+                storeId?: string;
+                tab?: string;
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPickupDeskOrder"];
+                };
+            };
+        };
+    };
+    lookup_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupDeskOrder"];
+                };
+            };
+        };
+    };
+    stores_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupDeskStore"][];
+                };
+            };
+        };
+    };
+    confirmExpired: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    extend_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupExtendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupExtended"];
+                };
+            };
+        };
+    };
+    handOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupHandOverRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reissue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupDeskLabel"];
+                };
+            };
+        };
+    };
+    ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupReadyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PickupDeskLabel"];
+                };
+            };
+        };
+    };
+    recordHandedOver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unavailable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupUnavailableRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

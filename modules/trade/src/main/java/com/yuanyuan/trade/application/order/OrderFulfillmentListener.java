@@ -129,7 +129,13 @@ class OrderFulfillmentListener {
                 : OrderCompletionService.shippedDeadline(
                         o.promisedDeliveryTo, shippedAt, completion.promiseBuffer(), completion.noPromise());
         LocalDateTime now = now();
-        if (progress.markShipped(o.orderNo, utc(shippedAt), utc(deadline), now) == 1) {
+        if (progress.markShipped(
+                        o.orderNo,
+                        utc(shippedAt),
+                        utc(deadline),
+                        completion.afterDelivered().toSeconds(),
+                        now)
+                == 1) {
             orders.log(
                     o.orderNo,
                     OrderStatus.WAIT_SHIP.name(),

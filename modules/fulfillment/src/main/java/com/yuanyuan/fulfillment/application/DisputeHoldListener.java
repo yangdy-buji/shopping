@@ -33,7 +33,10 @@ class DisputeHoldListener {
     private final FulfillmentStore s;
     private final ConsumedEventGuard guard;
 
-    DisputeHoldListener(FulfillmentStore s, ConsumedEventGuard guard) {
+    private final PickupDesk pickups;
+
+    DisputeHoldListener(FulfillmentStore s, ConsumedEventGuard guard, PickupDesk pickups) {
+        this.pickups = pickups;
         this.s = s;
         this.guard = guard;
     }
@@ -104,6 +107,7 @@ class DisputeHoldListener {
                 u.set("auto_label_at", s.nowLdt());
             }
             s.deliveries.update(null, u);
+            pickups.restartHold(d.deliveryNo);
         }
     }
 

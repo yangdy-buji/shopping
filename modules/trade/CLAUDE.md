@@ -325,3 +325,4 @@
 - 选了自提：所有选仓预演与 `sourceAndLock` 都带 `facts.pickupWarehouse()`，不换仓；分组键带 `|SM=PICKUP`，`shippingMethod` = PICKUP，不查运费模板、不进运费券。新增选仓调用时要一并带上
 - 收货快照 = 取货人 + 门店地址，`normalizedHash` 为空（门店地址不能算作同一买家）；`CheckoutResult.shipTo` 此时是门店地址，web-buyer 不当收货地址展示
 - 测试：中国站整链 `CnSiteIntegrationTest#pickupCheckoutLocksTheStoreWarehouseAndNeedsAContact`
+- 自提单取消前先查履约发货单，已交货直接拒绝（`OrderCancelService`）；签收事件可能先于出库事件到达，`OrderProgressMapper.markShipped` 按签收时间封顶自动完成时间

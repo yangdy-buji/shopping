@@ -13,5 +13,9 @@ public enum SystemTrigger {
     BUYER_CANCEL_REQUEST,
     EARLY_FRAUD_WARNING,
     /** 服务券到期，按“过期自动退”策略退未用次数（迭代 5 切片 5A）。 */
-    VOUCHER_EXPIRED
+    VOUCHER_EXPIRED,
+    /** 自提单到期未取（变更 cn-#144）。 */
+    PICKUP_EXPIRED,
+    /** 自提单门店无法备货（变更 cn-#144）。 */
+    PICKUP_UNAVAILABLE
 }

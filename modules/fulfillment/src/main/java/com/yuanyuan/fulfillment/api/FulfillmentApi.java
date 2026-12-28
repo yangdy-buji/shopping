@@ -317,6 +317,7 @@ public interface FulfillmentApi {
      * @param orderExtAttrs 父单 + 子单参数快照（配送备注、礼物装箱单 plat.packing_slip），进拣货单与面单备注
      * @param bizCode 子单业务身份（交易 trade_order.biz_code，平台 SPI 计划 A5，变更 platform-spi #30），原样写入履约单、发货单与工单的履约单；
      *     只存储与传递，不参与任何判定；缺失归一为空串
+     * @param pickup 到店自提的门店；快递为空
      */
     record FulfillCommand(
             String orderNo,
@@ -335,7 +336,8 @@ public interface FulfillmentApi {
             Instant promisedShipBy,
             Instant promisedDeliveryLatest,
             Map<String, String> orderExtAttrs,
-            String bizCode) {
+            String bizCode,
+            PickupInfo pickup) {
 
         public FulfillCommand {
             bizCode = bizCode == null ? "" : bizCode;
@@ -348,6 +350,9 @@ public interface FulfillmentApi {
                     + ", lines=" + (lines == null ? 0 : lines.size()) + ", shipTo=" + shipTo + "]";
         }
     }
+
+    /** 到店自提的门店（变更 cn-#144）；shipTo 为取货人与门店地址。 */
+    record PickupInfo(long storeId, String storeName) {}
 
     /** 服务行的下单快照（履约不回查商品）。 */
     record ServiceLineDto(String serviceType, java.util.Set<String> requiredLicenses, String slotHoldNo) {}

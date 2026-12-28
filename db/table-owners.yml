@@ -183,6 +183,7 @@ fulfillment:
   - fulfillment_item
   - delivery_order
   - delivery_item
+  - pickup_order
   - package
   - package_item
   - tracking_event

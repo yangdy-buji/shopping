@@ -24,16 +24,22 @@ public interface OrderProgressMapper {
             "UPDATE trade_order SET outbound_at = #{at}, updated_at = #{now} WHERE order_no = #{no} AND outbound_at IS NULL")
     int markOutbound(@Param("no") String orderNo, @Param("at") LocalDateTime at, @Param("now") LocalDateTime now);
 
-    /** WAIT_SHIP → SHIPPED；autoCompleteAt 为空表示不设置（商家配送等首条揽收）。 */
+    /**
+     * WAIT_SHIP → SHIPPED；autoCompleteAt 为空表示不设置（商家配送等首条揽收）。签收事件先到的（自提交货时出库与签收同时发生，cn-#144），
+     * 截止时间按签收时间加 afterDeliveredSeconds 封顶，与 {@link #markDelivered} 后到时一致。
+     */
     @Update("""
             UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', stage_entered_at = #{now}, shipped_at = #{at},
-            outbound_at = COALESCE(outbound_at, #{at}), auto_complete_at = #{autoCompleteAt}, version = version + 1,
-            updated_at = #{now} WHERE order_no = #{no} AND status = 'WAIT_SHIP'
+            outbound_at = COALESCE(outbound_at, #{at}), auto_complete_at = CASE WHEN delivered_at IS NULL
+            THEN #{autoCompleteAt} ELSE LEAST(DATE_ADD(delivered_at, INTERVAL #{afterDeliveredSeconds} SECOND),
+            COALESCE(#{autoCompleteAt}, DATE_ADD(delivered_at, INTERVAL #{afterDeliveredSeconds} SECOND))) END,
+            version = version + 1, updated_at = #{now} WHERE order_no = #{no} AND status = 'WAIT_SHIP'
             """)
     int markShipped(
             @Param("no") String orderNo,
             @Param("at") LocalDateTime shippedAt,
             @Param("autoCompleteAt") LocalDateTime autoCompleteAt,
+            @Param("afterDeliveredSeconds") long afterDeliveredSeconds,
             @Param("now") LocalDateTime now);
 
     /** 商家配送首条揽收：只在尚未设置截止时间时设置。 */

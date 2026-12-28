@@ -17,7 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 微信支付 APIv3 的进程内桩（中国站 C3-1c，cn-#31）：Native / JSAPI 建单、按商户单号查单、关单；应答按测试时生成的平台私钥签名
+ * 微信支付 APIv3 的进程内桩（中国站 C3-1c，cn-#31）：Native / JSAPI 建单、按商户单号查单、关单、退款；应答按测试时生成的平台私钥签名
  * （接入包按微信支付公钥验签）。不发回调，测试用 {@link #pay} 把订单改成已支付来模拟“回调丢失”。只为整链测试，不校验商户签名。
  */
 final class WechatPayStub {
@@ -25,6 +25,9 @@ final class WechatPayStub {
     static final String SERIAL = "PUB_KEY_ID_CN";
     private static final Pattern OUT_TRADE_NO = Pattern.compile("\"out_trade_no\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern TOTAL = Pattern.compile("\"total\"\\s*:\\s*(\\d+)");
+
+    private static final Pattern OUT_REFUND_NO = Pattern.compile("\"out_refund_no\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern REFUND = Pattern.compile("\"refund\"\\s*:\\s*(\\d+)");
 
     record Call(String method, String path, String body) {}
 
@@ -42,6 +45,7 @@ final class WechatPayStub {
             throw new IllegalStateException(e);
         }
         server.createContext("/v3/pay/transactions/", this::handle);
+        server.createContext("/v3/refund/domestic/refunds", this::refund);
         server.createContext("/cgi-bin/stable_token", this::mp);
         server.createContext("/wxa/sec/order/upload_shipping_info", this::mp);
         server.start();
@@ -134,6 +138,20 @@ final class WechatPayStub {
         } else {
             reply(ex, 404, "{\"code\":\"NOT_FOUND\",\"message\":\"no route\"}");
         }
+    }
+
+    /** 退款：受理即成功。 */
+    private void refund(HttpExchange ex) throws IOException {
+        String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        calls.add(new Call(ex.getRequestMethod(), ex.getRequestURI().getPath(), body));
+        String no = group(OUT_REFUND_NO, body);
+        String amount = group(REFUND, body);
+        reply(
+                ex,
+                200,
+                "{\"refund_id\":\"5030" + no + "\",\"out_refund_no\":\"" + no + "\",\"status\":\"SUCCESS\","
+                        + "\"success_time\":\"2026-12-28T12:00:00+08:00\",\"amount\":{\"refund\":" + amount
+                        + ",\"payer_refund\":" + amount + ",\"currency\":\"CNY\"}}");
     }
 
     private static String group(Pattern p, String s) {

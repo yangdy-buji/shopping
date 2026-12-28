@@ -38,6 +38,8 @@ class DeliveryControl {
     private final ReceiverUpdates receivers;
     private final DeliveryReships reships;
 
+    private final PickupDesk pickups;
+
     DeliveryControl(
             FulfillmentStore s,
             ShipmentProgress progress,
@@ -45,7 +47,9 @@ class DeliveryControl {
             DeliverySettler settler,
             DeliveryIntercepts interceptor,
             ReceiverUpdates receivers,
-            DeliveryReships reships) {
+            DeliveryReships reships,
+            PickupDesk pickups) {
+        this.pickups = pickups;
         this.s = s;
         this.progress = progress;
         this.guard = guard;
@@ -120,6 +124,7 @@ class DeliveryControl {
                 u.set("auto_label_at", relabelAt(d));
             }
             s.deliveries.update(null, u);
+            pickups.restartHold(d.deliveryNo);
         }
     }
 

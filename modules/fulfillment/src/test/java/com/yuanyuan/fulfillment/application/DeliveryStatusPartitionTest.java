@@ -30,7 +30,12 @@ class DeliveryStatusPartitionTest {
         assertThat(FulfillmentStore.INTERCEPTABLE).isEqualTo(DeliveryStatus.awaitingOutboundNames());
         // FTC 延迟与超期只看 UNSHIPPED（送装一体的日期由买家选定），它是未出库的子集
         assertThat(DeliveryStatus.awaitingOutboundNames()).containsAll(FulfillmentStore.UNSHIPPED);
-        assertThat(FulfillmentStore.UNSHIPPED).doesNotContain(DeliveryStatus.PENDING_PROVIDER_PICKUP.name());
+        assertThat(FulfillmentStore.UNSHIPPED)
+                .doesNotContain(
+                        DeliveryStatus.PENDING_PROVIDER_PICKUP.name(),
+                        // 门店自提不计发货超期（cn-#144）
+                        DeliveryStatus.PENDING_PICKUP_PREP.name(),
+                        DeliveryStatus.READY_FOR_PICKUP.name());
     }
 
     @Test
@@ -40,6 +45,8 @@ class DeliveryStatusPartitionTest {
                             DeliveryStatus.PENDING_LABEL,
                             DeliveryStatus.PENDING_SELLER_SHIP,
                             DeliveryStatus.PENDING_PROVIDER_PICKUP,
+                            DeliveryStatus.PENDING_PICKUP_PREP,
+                            DeliveryStatus.READY_FOR_PICKUP,
                             DeliveryStatus.LABELED,
                             DeliveryStatus.PARTIALLY_SHIPPED
                         })

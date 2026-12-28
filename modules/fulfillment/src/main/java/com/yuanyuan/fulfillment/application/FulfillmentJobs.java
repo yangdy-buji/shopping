@@ -28,6 +28,8 @@ public class FulfillmentJobs {
     static final String SUPPLIER_HANDOFF = "fulfillment.supplier-handoff";
     static final String DROPSHIP_DELIVERY_CHECK = "fulfillment.dropship-delivery-check";
 
+    static final String PICKUP_EXPIRY = "fulfillment.pickup-expiry";
+
     static final String ACTUAL_SHIPPING_COST = "fulfillment.actual-shipping-cost";
 
     private final LabelService labels;
@@ -42,6 +44,7 @@ public class FulfillmentJobs {
     private final SupplierHandoffService handoffs;
     private final DropshipIssueService dropshipIssues;
     private final ShippingCosts shippingCosts;
+    private final PickupDesk pickups;
 
     FulfillmentJobs(
             LabelService labels,
@@ -55,7 +58,8 @@ public class FulfillmentJobs {
             JobHeartbeat heartbeat,
             SupplierHandoffService handoffs,
             DropshipIssueService dropshipIssues,
-            ShippingCosts shippingCosts) {
+            ShippingCosts shippingCosts,
+            PickupDesk pickups) {
         this.labels = labels;
         this.delays = delays;
         this.tracking = tracking;
@@ -68,6 +72,15 @@ public class FulfillmentJobs {
         this.handoffs = handoffs;
         this.dropshipIssues = dropshipIssues;
         this.shippingCosts = shippingCosts;
+        this.pickups = pickups;
+    }
+
+    /** 门店自提到期提醒与到期退款（pickup_order.hold_until，idx_hold；变更 cn-#144）。 */
+    @Scheduled(cron = "35 */5 * * * *")
+    @SchedulerLock(name = PICKUP_EXPIRY, lockAtMostFor = "PT4M")
+    public void pickupExpiry() {
+        pickups.scan(200);
+        heartbeat.success(PICKUP_EXPIRY);
     }
 
     /** 冷静期后自动打单（delivery_order.auto_label_at，idx_auto_label）。 */

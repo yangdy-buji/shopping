@@ -3,22 +3,10 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.DomainEvent;
-import com.yuanyuan.common.site.SiteContext;
-import com.yuanyuan.events.fulfillment.PackageDelivered;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
-import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
-import com.yuanyuan.fulfillment.api.PackageStatus;
-import com.yuanyuan.fulfillment.api.TrackStatus;
-import com.yuanyuan.fulfillment.domain.ClaimStatus;
-import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
-import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
-import com.yuanyuan.fulfillment.infrastructure.PackageItemRow;
-import com.yuanyuan.fulfillment.infrastructure.PackageRow;
 import com.yuanyuan.fulfillment.infrastructure.ServiceWorkOrderRow;
-import java.math.BigDecimal;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,42 +52,9 @@ class WorkOrderDelivery {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
         Instant now = s.now();
-        PackageRow p = new PackageRow();
-        p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
-        p.direction = Direction.OUTBOUND.name();
-        p.bizNo = d.deliveryNo;
-        p.orderNo = d.orderNo;
-        p.bizCode = s.bizCodeOfDelivery(d);
-        p.seq = 1;
-        p.sellerId = d.sellerId;
-        p.warehouseId = d.warehouseId;
-        p.trackingEditCount = 0;
-        p.costAdjustment = BigDecimal.ZERO;
-        p.signatureRequired = false;
-        p.chargeBuyer = false;
-        p.claimStatus = ClaimStatus.NONE.name();
-        p.currency = SiteContext.currencyCode();
-        p.status = PackageStatus.LABELED.name();
-        p.voidStatus = PackageVoidStatus.NONE.name();
-        p.voidAttempts = 0;
-        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
-        p.signatureObtained = false;
-        p.deliveryPhoto = false;
-        p.staleAlerted = true;
-        p.destZip = d.receiverZip;
-        p.idempotencyKey = d.deliveryNo + "#provider";
-        p.version = 0;
-        p.createdAt = FulfillmentStore.ldt(now);
-        p.updatedAt = p.createdAt;
-        s.packages.insert(p);
-        for (DeliveryItemRow i : s.items(d.deliveryNo)) {
-            PackageItemRow pi = new PackageItemRow();
-            pi.id = s.ids.nextId();
-            pi.packageNo = p.packageNo;
-            pi.itemId = i.itemId;
-            pi.quantity = i.quantity;
-            s.packageItems.insert(pi);
+        String packageNo = progress.insertUntrackedPackage(d, "provider", now);
+        if (packageNo == null) {
+            throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
         s.deliveries.update(
                 null,
@@ -107,7 +62,7 @@ class WorkOrderDelivery {
                         .set("service_provider_id", providerId)
                         .set("updated_at", s.nowLdt())
                         .eq("delivery_no", deliveryNo));
-        progress.shipPackage(p.packageNo, now);
+        progress.shipPackage(packageNo, now);
     }
 
     /**
@@ -129,7 +84,7 @@ class WorkOrderDelivery {
         }
         DeliveryOrderRow d = s.deliveryForUpdate(r.deliveryNo);
         if (DeliveryStatus.SHIPPED.name().equals(d.status)) {
-            markProviderDelivered(d, at);
+            progress.deliverUntracked(d, at);
         } else if (DeliveryStatus.PENDING_PROVIDER_PICKUP.name().equals(d.status)) {
             s.deliveries.update(
                     null,
@@ -143,40 +98,5 @@ class WorkOrderDelivery {
                             .eq("status", DeliveryStatus.PENDING_PROVIDER_PICKUP.name()));
             log.info("provider delivery converted to carrier: delivery={}", d.deliveryNo);
         }
-    }
-
-    private void markProviderDelivered(DeliveryOrderRow d, Instant at) {
-        for (PackageRow p : s.packagesOf(d.deliveryNo)) {
-            if (!PackageStatus.OUTBOUND.name().equals(p.status)
-                    || TrackStatus.DELIVERED.name().equals(p.trackStatus)) {
-                continue;
-            }
-            int n = s.packages.update(
-                    null,
-                    new UpdateWrapper<PackageRow>()
-                            .set("track_status", TrackStatus.DELIVERED.name())
-                            .set("delivered_at", FulfillmentStore.ldt(at))
-                            .set("updated_at", s.nowLdt())
-                            .setSql("version = version + 1")
-                            .eq("package_no", p.packageNo)
-                            // 并发的轨迹回写已签收时不再重复发 PackageDelivered（变更 iteration-5 #852）
-                            .eq("status", PackageStatus.OUTBOUND.name())
-                            .and(w -> w.isNull("track_status").or().ne("track_status", TrackStatus.DELIVERED.name())));
-            if (n == 0) {
-                continue;
-            }
-            s.publish(new PackageDelivered(
-                    DomainEvent.newEventId(),
-                    p.packageNo,
-                    at,
-                    d.orderNo,
-                    d.buyerId,
-                    d.deliveryNo,
-                    p.packageNo,
-                    s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
-                    at,
-                    d.bizCode));
-        }
-        progress.deliveryDeliveredCheck(d.deliveryNo, at);
     }
 }

@@ -103,6 +103,8 @@ public final class Permissions {
     // ---- 迭代 5 切片 5A 追加（变更 iteration-5 #9、#13） ----
     /** 服务券核销台：查券、核销、撤销误核销、核销记录。 */
     public static final String FULFILLMENT_VOUCHER_REDEEM = "fulfillment:voucher:redeem";
+    /** 门店自提：备货、交货、延长与到期确认（cn-#144）。 */
+    public static final String FULFILLMENT_PICKUP = "fulfillment:pickup";
     /** 数字凭证池：导入、作废、发放异常处理（敏感：凭证即商品价值）。 */
     public static final String FULFILLMENT_CREDENTIAL = "fulfillment:credential";
     /** 服务方、资质、服务区域与产能（迭代 6 切片 6A）。 */
@@ -299,6 +301,7 @@ public final class Permissions {
             new Definition(PAYMENT_REFUND_MANAGE, "退款重试与线下退款", true),
             new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true),
             new Definition(FULFILLMENT_VOUCHER_REDEEM, "服务券核销", false),
+            new Definition(FULFILLMENT_PICKUP, "门店自提", false),
             new Definition(FULFILLMENT_CREDENTIAL, "数字凭证池", true),
             new Definition(FULFILLMENT_SERVICE_PROVIDER, "服务商管理", false),
             new Definition(FULFILLMENT_SERVICE_DISPATCH, "服务工单派单", false),
