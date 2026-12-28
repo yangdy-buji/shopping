@@ -9,6 +9,7 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.merchant.infrastructure.OpeningHoursJson;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
 import com.yuanyuan.merchant.infrastructure.SellerRow;
 import com.yuanyuan.merchant.infrastructure.ShopMapper;
@@ -23,11 +24,15 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class MerchantService implements MerchantApi {
+
+    /** 备货时长上限：按营业时间累计 10 天。 */
+    static final int MAX_PREP_MINUTES = 10 * 24 * 60;
 
     static final Set<String> STORE_STATUS = Set.of("ACTIVE", "DISABLED");
 
@@ -110,7 +115,11 @@ class MerchantService implements MerchantApi {
     @Override
     @Transactional
     public StoreView saveStore(SaveStoreCommand cmd) {
-        validate(cmd);
+        return saveStore(cmd, SiteContext.chinaSite());
+    }
+
+    StoreView saveStore(SaveStoreCommand cmd, boolean chinaSite) {
+        validate(cmd, chinaSite);
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (cmd.id() == null) {
             StoreRow r = new StoreRow();
@@ -120,7 +129,12 @@ class MerchantService implements MerchantApi {
             r.version = 0;
             r.createdAt = now;
             r.updatedAt = now;
-            stores.insert(r);
+            fillPickup(r, cmd.pickup() == null ? PickupSettings.off() : cmd.pickup());
+            try {
+                stores.insert(r);
+            } catch (DuplicateKeyException e) {
+                throw invalid("merchant.storeWarehouseTaken");
+            }
             return view(r);
         }
         StoreRow cur = stores.selectById(cmd.id());
@@ -133,8 +147,25 @@ class MerchantService implements MerchantApi {
         fill(r, cmd);
         r.updatedAt = now;
         r.version = expected + 1;
-        int n = stores.update(
-                r, new UpdateWrapper<StoreRow>().eq("id", cmd.id()).eq("version", expected));
+        // 更新默认跳过 null 列：可清空的列显式写
+        UpdateWrapper<StoreRow> where = new UpdateWrapper<StoreRow>()
+                .eq("id", cmd.id())
+                .eq("version", expected)
+                .set("district", r.district)
+                .set("region_code", r.regionCode)
+                .set("phone", r.phone);
+        if (cmd.pickup() != null) {
+            fillPickup(r, cmd.pickup());
+            where.set("warehouse_id", r.warehouseId)
+                    .set("pickup_prep_minutes", r.pickupPrepMinutes)
+                    .set("pickup_note", r.pickupNote);
+        }
+        int n;
+        try {
+            n = stores.update(r, where);
+        } catch (DuplicateKeyException e) {
+            throw invalid("merchant.storeWarehouseTaken");
+        }
         if (n == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
@@ -145,24 +176,49 @@ class MerchantService implements MerchantApi {
         r.name = cmd.name().trim();
         r.address = cmd.address().trim();
         r.city = cmd.city().trim();
-        r.state = cmd.state().trim().toUpperCase(Locale.ROOT);
-        r.zip = cmd.zip().trim();
+        r.regionCode = trimToNull(cmd.regionCode());
+        r.district = trimToNull(cmd.district());
+        r.phone = trimToNull(cmd.phone());
+        r.state = r.regionCode == null
+                ? cmd.state().trim().toUpperCase(Locale.ROOT)
+                : cmd.state().trim();
+        r.zip = cmd.zip() == null ? "" : cmd.zip().trim();
         r.timezone = cmd.timezone() == null || cmd.timezone().isBlank()
                 ? SiteContext.businessZone().getId()
                 : cmd.timezone();
         r.status = cmd.status() == null ? "ACTIVE" : cmd.status().toUpperCase(Locale.ROOT);
     }
 
-    static void validate(SaveStoreCommand cmd) {
-        if (blank(cmd.name())
+    private static void fillPickup(StoreRow r, PickupSettings p) {
+        r.businessHours = OpeningHoursJson.write(p.businessHours());
+        r.staffedHours = OpeningHoursJson.write(p.staffedHours());
+        r.warehouseId = p.warehouseId();
+        r.pickupEnabled = p.enabled();
+        r.selfPickupEnabled = p.selfServiceEnabled();
+        r.pickupPrepMinutes = p.prepMinutes();
+        r.pickupNote = trimToNull(p.note());
+    }
+
+    /**
+     * @param chinaSite 中国站：省市区与 6 位区划代码必填、邮编选填；其他站点：两位州代码与邮编必填
+     */
+    static void validate(SaveStoreCommand cmd, boolean chinaSite) {
+        if (chinaSite) {
+            if (blank(cmd.name())
+                    || blank(cmd.address())
+                    || blank(cmd.city())
+                    || blank(cmd.state())
+                    || cmd.regionCode() == null
+                    || !cmd.regionCode().trim().matches("\\d{6}")) {
+                throw invalid("merchant.storeFieldsCn");
+            }
+        } else if (blank(cmd.name())
                 || blank(cmd.address())
                 || blank(cmd.city())
                 || blank(cmd.zip())
                 || cmd.state() == null
                 || !cmd.state().trim().matches("[A-Za-z]{2}")) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "merchant.storeFields"));
+            throw invalid("merchant.storeFields");
         }
         if (cmd.name().trim().length() > 128 || cmd.address().trim().length() > 255) {
             throw new BizException(
@@ -183,6 +239,42 @@ class MerchantService implements MerchantApi {
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "merchant.storeTimezone"));
             }
         }
+        if (cmd.phone() != null && cmd.phone().trim().length() > 32) {
+            throw invalid("merchant.storePhone");
+        }
+        validatePickup(cmd);
+    }
+
+    /** 开通自提须有电话、营业时间与发货点；自助取件须先开通自提；店员在店时间须在营业时间内。 */
+    private static void validatePickup(SaveStoreCommand cmd) {
+        PickupSettings p = cmd.pickup();
+        if (p == null) {
+            return;
+        }
+        if (p.enabled() && (blank(cmd.phone()) || p.businessHours().isEmpty() || p.warehouseId() == null)) {
+            throw invalid("merchant.storePickupIncomplete");
+        }
+        if (p.selfServiceEnabled() && !p.enabled()) {
+            throw invalid("merchant.storeSelfPickup");
+        }
+        if (!p.businessHours().contains(p.staffedHours())) {
+            throw invalid("merchant.storeStaffedHours");
+        }
+        if (p.prepMinutes() != null && (p.prepMinutes() < 1 || p.prepMinutes() > MAX_PREP_MINUTES)) {
+            throw invalid("merchant.storePrepMinutes");
+        }
+        if (p.note() != null && p.note().trim().length() > 255) {
+            throw invalid("merchant.storePickupNote");
+        }
+    }
+
+    private static BizException invalid(String variant) {
+        return new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT, MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, variant));
+    }
+
+    private static String trimToNull(String s) {
+        return blank(s) ? null : s.trim();
     }
 
     private static boolean blank(String s) {
@@ -191,6 +283,26 @@ class MerchantService implements MerchantApi {
 
     private static StoreView view(StoreRow r) {
         return new StoreView(
-                r.id, r.sellerId, r.name, r.address, r.city, r.state, r.zip, r.timezone, r.status, r.version);
+                r.id,
+                r.sellerId,
+                r.name,
+                r.address,
+                r.city,
+                r.state,
+                r.zip,
+                r.timezone,
+                r.status,
+                r.version,
+                r.district,
+                r.regionCode,
+                r.phone,
+                new PickupSettings(
+                        OpeningHoursJson.read(r.businessHours),
+                        OpeningHoursJson.read(r.staffedHours),
+                        r.warehouseId,
+                        Boolean.TRUE.equals(r.pickupEnabled),
+                        Boolean.TRUE.equals(r.selfPickupEnabled),
+                        r.pickupPrepMinutes,
+                        r.pickupNote));
     }
 }

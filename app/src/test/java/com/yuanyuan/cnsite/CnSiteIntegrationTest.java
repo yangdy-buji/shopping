@@ -3496,6 +3496,44 @@ class CnSiteIntegrationTest {
                         new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("54", 6));
     }
 
+    /** 门店自提设置（cn-#144）：中国地址、营业时间与发货点入库读回；可清空的字段能清空；不带自提设置的保存不改它；一个发货点只属于一家门店。 */
+    @Test
+    void chinaStoreKeepsPickupSettings(@Autowired com.yuanyuan.merchant.api.MerchantApi merchants) {
+        var hours = new com.yuanyuan.merchant.api.OpeningHours(
+                Map.of(
+                        java.time.DayOfWeek.MONDAY,
+                        List.of(new com.yuanyuan.merchant.api.OpeningHours.Range(
+                                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)))),
+                java.util.Set.of(java.time.LocalDate.parse("2027-02-06")));
+        long warehouse = 990144L;
+        var on = new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
+                hours, null, warehouse, true, true, 90, "进门左手边货架");
+        var saved = merchants.saveStore(storeCommand(null, null, "0571-88888888", on));
+        assertThat(saved.displayAddress()).isEqualTo("浙江省杭州市余杭区文一西路 1 号");
+        assertThat(merchants.getStores(List.of(saved.id())).getFirst().pickup()).isEqualTo(on);
+
+        var renamed = merchants.saveStore(storeCommand(saved.id(), saved.version(), "0571-1", null));
+        assertThat(renamed.pickup()).isEqualTo(on);
+        assertThat(renamed.phone()).isEqualTo("0571-1");
+
+        assertThatThrownBy(() -> merchants.saveStore(storeCommand(null, null, "0571-2", on)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey())
+                                .isEqualTo("COMMON_INVALID_ARGUMENT.merchant.storeWarehouseTaken"));
+
+        var off = com.yuanyuan.merchant.api.MerchantApi.PickupSettings.off();
+        var cleared = merchants.saveStore(storeCommand(saved.id(), renamed.version(), null, off));
+        assertThat(cleared.pickup()).isEqualTo(off);
+        assertThat(cleared.phone()).isNull();
+    }
+
+    private static com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand storeCommand(
+            Long id, Integer version, String phone, com.yuanyuan.merchant.api.MerchantApi.PickupSettings pickup) {
+        return new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(
+                id, 1L, "余杭店", "文一西路 1 号", "杭州市", "浙江省", null, null, "ACTIVE", version, "余杭区", "330110", phone, pickup);
+    }
+
     private static com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand warehouseCommand(
             String code, com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto address) {
         return new com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand(

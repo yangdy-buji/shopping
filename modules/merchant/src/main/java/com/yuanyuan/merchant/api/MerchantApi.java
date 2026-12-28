@@ -29,10 +29,16 @@ public interface MerchantApi {
     /** 门店是否可核销：属于该卖家且 ACTIVE（设计 canRedeemAt；一期核销员不绑定门店，按权限）。 */
     boolean canRedeemAt(long sellerId, long storeId);
 
-    /** 新建（id 为空）或按 expectedVersion 修改门店；返回保存后的门店。 */
+    /** 新建（id 为空）或按 expectedVersion 修改门店；返回保存后的门店。pickup 为 null 时不改已有的自提设置。 */
     StoreView saveStore(SaveStoreCommand cmd);
 
-    /** @param status ACTIVE / DISABLED */
+    /**
+     * @param state 美国两位州代码；中国为省级名称（与仓库地址同一约定，cn-#47）
+     * @param status ACTIVE / DISABLED
+     * @param regionCode 中国门店的 6 位行政区划代码；美国为空
+     * @param phone 门店电话（公开信息）
+     * @param pickup 不为 null
+     */
     record StoreView(
             long id,
             long sellerId,
@@ -43,10 +49,36 @@ public interface MerchantApi {
             String zip,
             String timezone,
             String status,
-            int version) {
+            int version,
+            String district,
+            String regionCode,
+            String phone,
+            PickupSettings pickup) {
 
-        /** 一行展示地址。 */
+        /** 美国门店的形状（门店自提之前）：没有区县、电话与自提设置。 */
+        public StoreView(
+                long id,
+                long sellerId,
+                String name,
+                String address,
+                String city,
+                String state,
+                String zip,
+                String timezone,
+                String status,
+                int version) {
+            this(id, sellerId, name, address, city, state, zip, timezone, status, version, null, null, null, null);
+        }
+
+        public StoreView {
+            pickup = pickup == null ? PickupSettings.off() : pickup;
+        }
+
+        /** 一行展示地址：中国地址（有区划代码）按省市区街道连写，直辖市的省市同名只写一次。 */
         public String displayAddress() {
+            if (regionCode != null) {
+                return state + (city.equals(state) ? "" : city) + (district == null ? "" : district) + address;
+            }
             return address + ", " + city + ", " + state + " " + zip;
         }
     }
@@ -61,5 +93,66 @@ public interface MerchantApi {
             String zip,
             String timezone,
             String status,
-            Integer expectedVersion) {}
+            Integer expectedVersion,
+            String district,
+            String regionCode,
+            String phone,
+            PickupSettings pickup) {
+
+        public SaveStoreCommand(
+                Long id,
+                long sellerId,
+                String name,
+                String address,
+                String city,
+                String state,
+                String zip,
+                String timezone,
+                String status,
+                Integer expectedVersion) {
+            this(
+                    id,
+                    sellerId,
+                    name,
+                    address,
+                    city,
+                    state,
+                    zip,
+                    timezone,
+                    status,
+                    expectedVersion,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
+
+    /**
+     * 门店自提设置（cn-#144，设计 24 页 §5）。
+     *
+     * @param businessHours 营业时间，不为 null（没设为空）
+     * @param staffedHours 店员在店时间，须在营业时间内
+     * @param warehouseId 关联的发货点（库存仓库编号，只存编号）；自提与快递共用它的库存
+     * @param selfServiceEnabled 允许买家自助扫码取件
+     * @param prepMinutes 备货时长（分钟，只累计营业时间）；null 取站点缺省 fulfillment.pickup.default-prep-minutes
+     * @param note 取货说明（给买家看）
+     */
+    record PickupSettings(
+            OpeningHours businessHours,
+            OpeningHours staffedHours,
+            Long warehouseId,
+            boolean enabled,
+            boolean selfServiceEnabled,
+            Integer prepMinutes,
+            String note) {
+        public PickupSettings {
+            businessHours = businessHours == null ? OpeningHours.none() : businessHours;
+            staffedHours = staffedHours == null ? OpeningHours.none() : staffedHours;
+        }
+
+        public static PickupSettings off() {
+            return new PickupSettings(null, null, null, false, false, null, null);
+        }
+    }
 }

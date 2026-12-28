@@ -22,4 +22,14 @@ public class StoreRow {
     public Integer version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
+    public String district;
+    public String regionCode;
+    public String phone;
+    public String businessHours;
+    public String staffedHours;
+    public Long warehouseId;
+    public Boolean pickupEnabled;
+    public Boolean selfPickupEnabled;
+    public Integer pickupPrepMinutes;
+    public String pickupNote;
 }

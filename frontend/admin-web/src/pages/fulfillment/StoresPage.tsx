@@ -1,36 +1,88 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd";
+import { Alert, App, Button, Card, Divider, Form, Input, InputNumber, Modal, Select, Switch, Table, Tag } from "antd";
+import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { storeApi, type StoreItem, type StoreSaveRequest } from "./virtualApi";
 import { t } from "../../i18n";
-import { useBusinessZone } from "../../site";
+import { ChinaRegionSelect } from "../../ChinaRegionSelect";
+import { useBusinessZone, useChinaSite } from "../../site";
+import { ClosedDatesField, toClosedDates, toHoursRows, toStoreHours, WeeklyHoursField, type HoursRow } from "./StoreHoursFields";
 
-/** 门店管理（服务券适用门店；迭代 5 切片 5A）：新建、修改（version 乐观锁）、启用 / 停用。 */
+/** 表单值：地址等基本字段，加上摊平的自提设置（中国站，cn-#144）。 */
+interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "version"> {
+  pickupEnabled?: boolean;
+  selfServiceEnabled?: boolean;
+  warehouseId?: string;
+  prepMinutes?: number | null;
+  note?: string;
+  businessRows?: HoursRow[];
+  staffedRows?: HoursRow[];
+  closedDates?: Dayjs[];
+}
+
+const toForm = (s: StoreItem): StoreForm => ({
+  ...s,
+  pickupEnabled: s.pickup?.enabled,
+  selfServiceEnabled: s.pickup?.selfServiceEnabled,
+  warehouseId: s.pickup?.warehouseId,
+  prepMinutes: s.pickup?.prepMinutes,
+  note: s.pickup?.note,
+  businessRows: toHoursRows(s.pickup?.businessHours),
+  staffedRows: toHoursRows(s.pickup?.staffedHours),
+  closedDates: toClosedDates(s.pickup?.businessHours),
+});
+
+const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
+  const base = { name: v.name, address: v.address, zip: v.zip, timezone: v.timezone, status: v.status };
+  if (!china) return { ...base, city: v.city, state: v.state };
+  return {
+    ...base,
+    regionCode: v.regionCode,
+    phone: v.phone,
+    pickup: {
+      enabled: !!v.pickupEnabled,
+      selfServiceEnabled: !!v.pickupEnabled && !!v.selfServiceEnabled,
+      warehouseId: v.warehouseId,
+      businessHours: toStoreHours(v.businessRows, v.closedDates),
+      staffedHours: toStoreHours(v.staffedRows),
+      prepMinutes: v.prepMinutes ?? undefined,
+      note: v.note,
+    },
+  };
+};
+
+/** 门店管理（服务券适用门店，迭代 5 切片 5A；中国站另设到店自提，cn-#144）：新建、修改（version 乐观锁）、启用 / 停用。 */
 export function StoresPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const stores = useQuery({ queryKey: ["stores"], queryFn: storeApi.list });
   const [editing, setEditing] = useState<StoreItem | "new" | null>(null);
-  const [form] = Form.useForm<StoreSaveRequest>();
+  const [form] = Form.useForm<StoreForm>();
   const zone = useBusinessZone();
+  const china = useChinaSite();
+  const warehouses = useQuery({ queryKey: ["store-warehouses"], queryFn: storeApi.pickupWarehouses, enabled: china && editing !== null });
+  const pickupEnabled = Form.useWatch("pickupEnabled", form);
 
   const open = (s: StoreItem | "new") => {
+    form.resetFields();
     setEditing(s);
     form.setFieldsValue(
       s === "new"
         ? { name: "", address: "", city: "", state: "", zip: "", timezone: zone, status: "ACTIVE" }
-        : s,
+        : toForm(s),
     );
   };
 
   const save = async () => {
-    const v = await form.validateFields();
+    await form.validateFields();
+    // 关掉自提时相关字段不显示，但已填的值保留，再开通不用重填
+    const v = form.getFieldsValue(true) as StoreForm;
     try {
       if (editing === "new") {
-        await storeApi.create(v);
+        await storeApi.create(toRequest(v, china));
       } else if (editing) {
-        await storeApi.update(editing.id ?? "", { ...v, version: editing.version });
+        await storeApi.update(editing.id ?? "", { ...toRequest(v, china), version: editing.version });
       }
       message.success(t("已保存"));
       setEditing(null);
@@ -57,7 +109,16 @@ export function StoresPage() {
         columns={[
           { title: "ID", dataIndex: "id" },
           { title: t("名称"), dataIndex: "name" },
-          { title: t("地址"), render: (_, s) => `${s.address}, ${s.city}, ${s.state} ${s.zip}` },
+          { title: t("地址"), render: (_, s) => (china ? `${s.state ?? ""}${s.city === s.state ? "" : (s.city ?? "")}${s.district ?? ""}${s.address ?? ""}` : `${s.address}, ${s.city}, ${s.state} ${s.zip}`) },
+          ...(china
+            ? [
+                {
+                  title: t("到店自提"),
+                  render: (_: unknown, s: StoreItem) =>
+                    !s.pickup?.enabled ? <Tag>{t("未开通")}</Tag> : <Tag color="green">{s.pickup.selfServiceEnabled ? t("店员 + 自助") : t("店员核销")}</Tag>,
+                },
+              ]
+            : []),
           { title: t("时区"), dataIndex: "timezone" },
           {
             title: t("状态"),
@@ -74,7 +135,7 @@ export function StoresPage() {
           },
         ]}
       />
-      <Modal open={editing !== null} title={editing === "new" ? t("新建门店") : t("编辑门店")} onOk={save} onCancel={() => setEditing(null)}>
+      <Modal width={china ? 720 : undefined} open={editing !== null} title={editing === "new" ? t("新建门店") : t("编辑门店")} onOk={save} onCancel={() => setEditing(null)}>
         <Form form={form} layout="vertical">
           <Form.Item name="name" label={t("名称")} rules={[{ required: true, max: 128 }]}>
             <Input aria-label={t("名称")} />
@@ -82,6 +143,17 @@ export function StoresPage() {
           <Form.Item name="address" label={t("街道地址")} rules={[{ required: true, max: 255 }]}>
             <Input aria-label={t("街道地址")} />
           </Form.Item>
+          {china ? (
+            <>
+              <Form.Item name="regionCode" label={t("省市区")} rules={[{ required: true, message: t("请选择到区县") }]}>
+                <ChinaRegionSelect key={editing === "new" || editing === null ? "new" : editing.id} />
+              </Form.Item>
+              <Form.Item name="phone" label={t("门店电话")} rules={[{ required: !!pickupEnabled, message: t("请输入电话") }, { max: 32 }]}>
+                <Input aria-label={t("门店电话")} />
+              </Form.Item>
+            </>
+          ) : (
+            <>
           <Form.Item name="city" label={t("城市")} rules={[{ required: true }]}>
             <Input aria-label={t("城市")} />
           </Form.Item>
@@ -91,6 +163,8 @@ export function StoresPage() {
           <Form.Item name="zip" label={t("邮编")} rules={[{ required: true }]}>
             <Input aria-label={t("邮编")} />
           </Form.Item>
+            </>
+          )}
           <Form.Item name="timezone" label={t("时区")}>
             <Input aria-label={t("时区")} />
           </Form.Item>
@@ -103,6 +177,45 @@ export function StoresPage() {
               ]}
             />
           </Form.Item>
+          {china && (
+            <>
+              <Divider titlePlacement="start">{t("到店自提")}</Divider>
+              <Form.Item name="pickupEnabled" label={t("开通到店自提")} valuePropName="checked">
+                <Switch aria-label={t("开通到店自提")} />
+              </Form.Item>
+              <WeeklyHoursField name="businessRows" label={t("营业时间")} />
+              <ClosedDatesField name="closedDates" />
+              {pickupEnabled && (
+                <>
+                  <Form.Item
+                    name="warehouseId"
+                    label={t("关联发货点")}
+                    extra={t("自提商品从这个发货点出库，和快递共用库存")}
+                    rules={[{ required: true, message: t("请选择发货点") }]}
+                  >
+                    <Select
+                      aria-label={t("关联发货点")}
+                      loading={warehouses.isLoading}
+                      showSearch
+                      optionFilterProp="label"
+                      options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId, label: `${w.name}（${w.code}）` }))}
+                    />
+                  </Form.Item>
+                  <Form.Item name="prepMinutes" label={t("备货时长（分钟）")} extra={t("只算营业时间；不填按平台默认")}>
+                    <InputNumber aria-label={t("备货时长（分钟）")} min={1} max={14400} precision={0} />
+                  </Form.Item>
+                  <Form.Item name="selfServiceEnabled" label={t("允许买家自助扫码取件")} valuePropName="checked">
+                    <Switch aria-label={t("允许买家自助扫码取件")} />
+                  </Form.Item>
+                  <WeeklyHoursField name="staffedRows" label={t("店员在店时间")} />
+                  <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t("代取和超过金额上限的订单要由店员交货，买家会看到店员在店时间。")} />
+                  <Form.Item name="note" label={t("取货说明")} rules={[{ max: 255 }]}>
+                    <Input.TextArea aria-label={t("取货说明")} rows={2} />
+                  </Form.Item>
+                </>
+              )}
+            </>
+          )}
         </Form>
       </Modal>
     </Card>

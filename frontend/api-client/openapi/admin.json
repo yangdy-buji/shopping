@@ -13559,6 +13559,30 @@
         ]
       }
     },
+    "/api/admin/v1/merchant/stores/pickup-warehouses": {
+      "get": {
+        "operationId": "pickupWarehouses",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreWarehouseOption"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "可关联到门店的发货点（启用的仓库）",
+        "tags": [
+          "admin-store"
+        ]
+      }
+    },
     "/api/admin/v1/merchant/stores/{id}": {
       "put": {
         "operationId": "update_1",
@@ -49038,6 +49062,37 @@
           }
         }
       },
+      "StoreHourRange": {
+        "type": "object",
+        "properties": {
+          "close": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          }
+        }
+      },
+      "StoreHours": {
+        "type": "object",
+        "properties": {
+          "closedDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "weekly": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StoreHourRange"
+              }
+            }
+          }
+        }
+      },
       "StoreItem": {
         "type": "object",
         "properties": {
@@ -49047,10 +49102,22 @@
           "city": {
             "type": "string"
           },
+          "district": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/StorePickup"
+          },
+          "regionCode": {
             "type": "string"
           },
           "state": {
@@ -49071,6 +49138,33 @@
           }
         }
       },
+      "StorePickup": {
+        "type": "object",
+        "properties": {
+          "businessHours": {
+            "$ref": "#/components/schemas/StoreHours"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "prepMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "selfServiceEnabled": {
+            "type": "boolean"
+          },
+          "staffedHours": {
+            "$ref": "#/components/schemas/StoreHours"
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
       "StoreSaveRequest": {
         "type": "object",
         "properties": {
@@ -49081,6 +49175,15 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/StorePickup"
+          },
+          "regionCode": {
             "type": "string"
           },
           "state": {
@@ -49097,6 +49200,23 @@
             "format": "int32"
           },
           "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "StoreWarehouseOption": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "warehouseId": {
             "type": "string"
           }
         }
