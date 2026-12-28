@@ -3679,6 +3679,8 @@ class CnSiteIntegrationTest {
                     new com.yuanyuan.trade.api.CheckoutAction.SetPickupContact("李四", "138 0097 5011"));
             assertThat(ready.pickup().contactName()).isEqualTo("李四");
             assertThat(ready.warnings()).noneMatch(com.yuanyuan.pricing.core.PriceWarning::blocking);
+            var terms = new java.util.concurrent.atomic.AtomicReference<>(
+                    List.of(com.yuanyuan.trade.api.CheckoutApi.PICKUP_TERMS));
             java.util.function.Function<
                             com.yuanyuan.trade.api.CheckoutApi.CheckoutResult,
                             com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView>
@@ -3688,7 +3690,7 @@ class CnSiteIntegrationTest {
                     r.version(),
                     r.submitToken(),
                     r.price().payAmount(),
-                    List.of(),
+                    terms.get(),
                     null,
                     false,
                     null,
@@ -3721,7 +3723,21 @@ class CnSiteIntegrationTest {
                             .single())
                     .isZero();
             merchants.saveStore(storeCommand(store.id(), stopped.version(), "0571-3", null));
+            // 没有同意“逾期未取不退款”：提交被拒；同意后可以下单，并随订单保存
+            terms.set(List.of());
+            assertThatThrownBy(() -> submit.apply(checkout.getSession(user, ready.sid())))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("TRADE_PICKUP_TERMS_REQUIRED"));
+            terms.set(List.of(com.yuanyuan.trade.api.CheckoutApi.PICKUP_TERMS));
             var placed = submit.apply(checkout.getSession(user, ready.sid()));
+            assertThat(jdbc.sql(
+                                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(ext_attrs, '$.\"plat.pickup_terms\"')) FROM trade_order"
+                                            + " WHERE parent_order_no = :p")
+                            .param("p", placed.parentOrderNo())
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("PICKUP_NO_REFUND_V1");
             Map<String, Object> row = jdbc.sql("SELECT ship_mode, shipping_method, warehouse_id, pickup_store_id,"
                             + " pickup_store_name, freight_amount, receiver_snapshot FROM trade_order"
                             + " WHERE parent_order_no = :p")

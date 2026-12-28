@@ -258,6 +258,7 @@ public class CheckoutPageAssembler {
             d.put("selfService", p.selfService());
             d.put("contactName", p.contactName());
             d.put("contactPhone", p.contactPhone());
+            d.put("requiredTerms", p.selected() ? List.of(CheckoutApi.PICKUP_TERMS) : List.of());
             d.put("store", store(p.store()));
             List<PageView.ComponentAction> acts =
                     new ArrayList<>(actions(r.allowedActions(), "fulfillMode", null, "SET_FULFILL_MODE"));

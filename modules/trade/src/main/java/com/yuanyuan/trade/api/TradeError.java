@@ -43,6 +43,9 @@ public enum TradeError implements ErrorCode {
     /** 同一 submitToken 正在处理（并发重复提交）。 */
     TRADE_SUBMIT_IN_PROGRESS(ErrorCategory.CONFLICT, "Your order is being placed. Please wait."),
     /** 实物分组没有收货地址。 */
+    /** 到店自提没有同意“逾期未取不退款”（cn-#144）。 */
+    TRADE_PICKUP_TERMS_REQUIRED(
+            ErrorCategory.INVALID_ARGUMENT, "Please confirm the store pickup terms before you pay."),
     TRADE_ADDRESS_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "Please add a shipping address."),
     TRADE_LIMIT_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The purchase limit rule is invalid."),
     /** 会话过期；details.source 为 FROM_CART / BUY_NOW / REORDER，前端按来源跳转。 */

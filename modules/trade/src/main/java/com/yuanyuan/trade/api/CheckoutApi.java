@@ -269,6 +269,9 @@ public interface CheckoutApi {
         }
     }
 
+    /** 到店自提须同意的条款版本：逾期未取不退款；提交时放进 acceptedTermsVersions，随子单保存。文字有实质变化时换版本号。 */
+    String PICKUP_TERMS = "PICKUP_NO_REFUND_V1";
+
     /**
      * 到店自提（cn-#144）；这一单没有可自提的门店时 CheckoutResult.pickup 为空，页面不出现自提。
      *

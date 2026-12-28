@@ -101,6 +101,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   const [error, setError] = useState<unknown>(null);
   const [attempt, retry] = useRetry(() => setError(null));
   const [notice, setNotice] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [askAgree, setAskAgree] = useState(false);
   const [priceChanged, setPriceChanged] = useState(false);
   const [paying, setPaying] = useState(false);
   // 风控 CHALLENGE 且启用人机验证时：完成挑战后带令牌重新提交（设计变更 iteration-4 #300）
@@ -198,7 +200,18 @@ export function CheckoutView({ sid }: { sid: string }) {
   };
 
   const summary = data<Summary>(page.components?.["summary"]);
-  const pickup = data<{ mode?: string }>(page.components?.["fulfillMode"]).mode === "PICKUP";
+  const fulfill = data<{ mode?: string; requiredTerms?: string[] }>(page.components?.["fulfillMode"]);
+  const pickup = fulfill.mode === "PICKUP";
+  // 自提要先勾选“逾期未取不退款”（cn-#144）；没勾选点付款时提示，不把按钮变灰
+  const terms = fulfill.requiredTerms ?? [];
+  const termsMissing = terms.length > 0 && !agreed;
+  /** 可以付款返回 true；还没勾选时提示并返回 false。 */
+  const agreedToPay = () => {
+    if (!termsMissing) return true;
+    setAskAgree(true);
+    document.getElementById("pickup-terms")?.focus();
+    return false;
+  };
   const noAddress = !pickup && !!page.components?.["address"] && !data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo;
   const undeliverable = country === "CN" && isUndeliverable(page);
   const bar = data<{ submittable?: boolean; submitToken?: string; orderCount?: number; blockReason?: string; payAmount?: MoneyData }>(
@@ -219,6 +232,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         expectedPayAmount: summary.payAmount,
         paymentMethod: paypalMethodBody(orderId),
         captchaToken: challenge.token,
+        acceptedTermsVersions: terms.length > 0 ? terms : undefined,
       });
       challenge.reset();
       router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
@@ -244,6 +258,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         submitToken: bar.submitToken ?? "",
         expectedPayAmount: summary.payAmount,
         captchaToken: challenge.token,
+        acceptedTermsVersions: terms.length > 0 ? terms : undefined,
       });
       challenge.reset();
       router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
@@ -273,6 +288,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         expectedPayAmount: summary.payAmount,
         paymentMethod: body,
         captchaToken: challenge.token,
+        acceptedTermsVersions: terms.length > 0 ? terms : undefined,
       });
       challenge.reset();
       const redirect = redirectOf(r);
@@ -337,6 +353,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         expectedPayAmount: summary.payAmount,
         paymentMethod: paymentMethodBody(choice, token.token),
         captchaToken: challenge.token,
+        acceptedTermsVersions: terms.length > 0 ? terms : undefined,
       });
       challenge.reset();
       // 银行验证失败或取消也进结果页（订单已创建，不能留在结算页重提），带标记让结果页立即提示（review 2026-12-19 U-02）
@@ -436,17 +453,34 @@ export function CheckoutView({ sid }: { sid: string }) {
         {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
         {/* 未配置 Stripe 可发布密钥（stripe-mock 阶段）时不能付款：按钮禁用，支付区显示“支付未配置” */}
         {challenge.widget}
+        {terms.length > 0 && (
+          <div className="space-y-1">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                id="pickup-terms"
+                type="checkbox"
+                className="mt-1"
+                checked={agreed}
+                aria-invalid={askAgree && !agreed}
+                aria-describedby={askAgree && !agreed ? "pickup-terms-ask" : undefined}
+                onChange={(e) => setAgreed(e.target.checked)}
+              />
+              <span>{t("pickupTerms")}</span>
+            </label>
+            {askAgree && !agreed && <p id="pickup-terms-ask" role="alert" className="text-sm text-danger-600">{t("pickupTermsAsk")}</p>}
+          </div>
+        )}
         {noPaymentNeeded ? (
           <Button
             className="h-13 w-full text-base"
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
-            onClick={placeOrder}
+            onClick={() => agreedToPay() && void placeOrder()}
           >{t("placeOrder")}</Button>
         ) : method === "PAYPAL" && paypal ? (
           <PayPalButton
             config={paypal}
-            disabled={!bar.submittable || paying || (challenge.required && !challenge.token)}
+            disabled={!bar.submittable || termsMissing || paying || (challenge.required && !challenge.token)}
             createOrder={() => paypalApi.checkoutOrder(sid, bar.submitToken ?? "")}
             onApproved={payWithPayPal}
             onError={setNotice}
@@ -456,7 +490,7 @@ export function CheckoutView({ sid }: { sid: string }) {
             className="h-13 w-full text-base"
             disabled={!bar.submittable || (challenge.required && !challenge.token)}
             loading={paying}
-            onClick={() => payInChannel(method === "ALIPAY" ? alipayMethodBody() : wechatMethodBody())}
+            onClick={() => agreedToPay() && void payInChannel(method === "ALIPAY" ? alipayMethodBody() : wechatMethodBody())}
           >{payLabel}</Button>
         ) : noCard ? (
           // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明
@@ -466,7 +500,7 @@ export function CheckoutView({ sid }: { sid: string }) {
             className="h-13 w-full text-base"
             disabled={!bar.submittable || !publishableKey() || (challenge.required && !challenge.token)}
             loading={paying}
-            onClick={pay}
+            onClick={() => agreedToPay() && void pay()}
           >{payLabel}</Button>
         )}
         {/* 下单时的条款告知（设计变更 iteration-4 #147）：条款含仲裁约定，结算页与登录页都就近告知 */}

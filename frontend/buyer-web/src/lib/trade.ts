@@ -117,7 +117,7 @@ export const tradeApi = {
       /** 零元单（应付为 0，变更 iteration-5 #781）不传：服务端内部记“无需支付” */
       paymentMethod?: { methodType: string; confirmationRef?: string; savedMethodId?: string; savePaymentMethod?: boolean };
       /** 风控要求人机验证时的 Turnstile 令牌（设计变更 iteration-4 #300） */
-      captchaToken?: string;
+      captchaToken?: string; acceptedTermsVersions?: string[]
     },
   ) =>
     request<SubmitResponse>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}/submit`, {
