@@ -115,7 +115,14 @@ public interface StockApi {
 
     record ServiceCoverageDto(String zip, String serviceType) {}
 
-    record SourceAndLockCommand(String parentOrderNo, long sellerId, ShipToDto shipTo, List<LockLine> lines) {}
+    /** @param fixedWarehouseId 只在这个仓分配（到店自提，cn-#144），不够即缺货、不换仓；为空按规则链选仓 */
+    record SourceAndLockCommand(
+            String parentOrderNo, long sellerId, ShipToDto shipTo, List<LockLine> lines, Long fixedWarehouseId) {
+
+        public SourceAndLockCommand(String parentOrderNo, long sellerId, ShipToDto shipTo, List<LockLine> lines) {
+            this(parentOrderNo, sellerId, shipTo, lines, null);
+        }
+    }
 
     /**
      * @param type 仓库类型 warehouse.type：SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER（供应商虚拟仓，供应链 S1）；
@@ -171,8 +178,16 @@ public interface StockApi {
         }
     }
 
-    /** @param shipToRegionCode 中国站收货地址 6 位行政区划代码（与实际选仓同口径，cn-#35），美国站为空 */
-    record PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines, String shipToRegionCode) {
+    /**
+     * @param shipToRegionCode 中国站收货地址 6 位行政区划代码（与实际选仓同口径，cn-#35），美国站为空
+     * @param fixedWarehouseId 只在这个仓分配（到店自提，cn-#144），与 {@link SourceAndLockCommand} 同口径；为空按规则链选仓
+     */
+    record PreviewSourcingQuery(
+            long sellerId, String shipToZip, List<PreviewLine> lines, String shipToRegionCode, Long fixedWarehouseId) {
+
+        public PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines, String shipToRegionCode) {
+            this(sellerId, shipToZip, lines, shipToRegionCode, null);
+        }
 
         public PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines) {
             this(sellerId, shipToZip, lines, null);

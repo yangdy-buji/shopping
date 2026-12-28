@@ -105,7 +105,8 @@ class PreviewCache {
         String province = q.shipToRegionCode() != null && q.shipToRegionCode().matches("\\d{6}")
                 ? "|p" + q.shipToRegionCode().substring(0, 2)
                 : "";
-        return q.sellerId() + "|" + zip3 + "|" + lines + province;
+        String fixed = q.fixedWarehouseId() == null ? "" : "|w" + q.fixedWarehouseId();
+        return q.sellerId() + "|" + zip3 + "|" + lines + province + fixed;
     }
 
     PreviewSourcingResult get(String key) {
