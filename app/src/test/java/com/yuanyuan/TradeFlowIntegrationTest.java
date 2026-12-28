@@ -589,6 +589,8 @@ class TradeFlowIntegrationTest {
         HttpResponse<String> expired = buyer.get("/api/buyer/v1/checkout/sessions/" + sessionSid);
         assertThat(body(expired).get("code").asString()).isEqualTo("CHECKOUT_SESSION_EXPIRED");
         assertThat(body(expired).get("details").get("source").asString()).isEqualTo("FROM_CART");
+        // 已下单：带上父单号，前端转到支付结果页（cn-#140）
+        assertThat(body(expired).get("details").get("parentOrderNo").asString()).isEqualTo(paidParent);
     }
 
     @Test

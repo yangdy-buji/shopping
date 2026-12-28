@@ -1735,6 +1735,7 @@
       "cancelRequested": "已收到你的取消申请。订单未发货的，将全额退款。",
       "cancelFailed": "订单取消失败。",
       "startShopping": "去逛逛",
+      "paymentReceived": "付款成功，感谢购买！",
       "orderCanceled": "订单已取消。",
       "rebuyAdded": "已将 {count, plural, other {# 件商品}} 加入购物车。",
       "rebuySkipped": "以下商品无法购买：{titles}。",
@@ -1814,7 +1815,8 @@
       "viewOrder": "查看订单",
       "shipmentOf": "包裹 {index} / {total}",
       "actionFailed": "银行验证未通过或已取消，可以重新支付。",
-      "checkAgain": "再查一次"
+      "checkAgain": "再查一次",
+      "notPaidYet": "还没付款？去付款"
     },
     "paypalButton": {
       "payWithPayPal": "PayPal 付款",

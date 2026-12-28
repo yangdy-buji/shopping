@@ -437,13 +437,18 @@ class CheckoutService implements CheckoutApi {
                 TradeError.CHECKOUT_VERSION_CONFLICT, TradeError.CHECKOUT_VERSION_CONFLICT.defaultMessage(), details);
     }
 
-    /** 读会话并校验属主；过期抛 CHECKOUT_SESSION_EXPIRED（details.source）。 */
+    /** 读会话并校验属主；过期抛 CHECKOUT_SESSION_EXPIRED（details.source；已下单时另带 details.parentOrderNo）。 */
     CheckoutSession owned(long userId, String sid) {
         CheckoutSession s = sid == null ? null : store.load(sid);
         if (s == null) {
             String source = sid == null ? null : redis.opsForValue().get("trade:checkout:source:" + sid);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("source", source == null ? CheckoutSource.FROM_CART.name() : source);
+            // 已提交成功的结算：带上父单号，前端转到支付结果页（手机跳支付 App 后浏览器可能重新加载结算页，cn-#140）
+            String placed = sid == null ? null : store.placedParent(sid, userId);
+            if (placed != null) {
+                details.put("parentOrderNo", placed);
+            }
             throw new BizException(
                     TradeError.CHECKOUT_SESSION_EXPIRED, TradeError.CHECKOUT_SESSION_EXPIRED.defaultMessage(), details);
         }
