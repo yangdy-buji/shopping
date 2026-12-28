@@ -42,3 +42,8 @@ export function clientTypeHeader(
 ): Record<string, string> {
   return { "X-Client-Type": isMobileBrowser(n) ? "h5" : "web" };
 }
+
+/** 小程序的 web-view：微信 7.0.0 起 User-Agent 带 miniProgram（官方 web-view 文档的判断办法）。普通微信浏览器不带。 */
+export function inMiniProgramWebView(userAgent: string | null | undefined): boolean {
+  return /miniProgram/i.test(userAgent ?? "");
+}
