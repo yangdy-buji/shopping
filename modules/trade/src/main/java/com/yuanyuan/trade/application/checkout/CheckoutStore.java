@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * 结算会话的 Redis 存储（交易“Redis 键”）：会话 trade:checkout:session:{sid}（30 分钟，每次读写续期，Lua 比较 version 后写回）、
  * 最近一次计算结果 trade:checkout:result:{sid}（同有效期）、计价快照 trade:submit_token:{token}（10 分钟）、
+ * 已下单标记 trade:checkout:placed:{sid}（1 天，值为 用户:父单号，刷新已提交的结算页时据此转到支付结果页，cn-#139）、
  * 提交处理中标记 trade:submit_token:{token}:processing（防并发重复提交，带 TTL，失败时删除恢复可用）。
  */
 @Component
@@ -21,6 +22,7 @@ public class CheckoutStore {
     static final Duration SESSION_TTL = Duration.ofMinutes(30);
     static final Duration TOKEN_TTL = Duration.ofMinutes(10);
     static final Duration PROCESSING_TTL = Duration.ofMinutes(2);
+    static final Duration PLACED_TTL = Duration.ofDays(1);
 
     /** KEYS[1] 会话键；ARGV[1] 期望 version（-1 表示新建）；ARGV[2] 新值；ARGV[3] TTL 秒。 */
     private static final DefaultRedisScript<Long> CAS = new DefaultRedisScript<>("""
@@ -108,8 +110,20 @@ public class CheckoutStore {
         redis.delete(tokenKey(token) + ":processing");
     }
 
-    /** 提交成功：删除会话、结果缓存与快照。 */
-    public void delete(String sid, String token) {
+    static String placedKey(String sid) {
+        return "trade:checkout:placed:" + sid;
+    }
+
+    /** 本人这次结算已生成的父单号；没有下单、已过 1 天或不是本人时返回 null。 */
+    public String placedParent(String sid, long userId) {
+        String v = redis.opsForValue().get(placedKey(sid));
+        String prefix = userId + ":";
+        return v != null && v.startsWith(prefix) ? v.substring(prefix.length()) : null;
+    }
+
+    /** 提交成功：记下父单号，再删除会话、结果缓存与快照。 */
+    public void complete(String sid, String token, long userId, String parentOrderNo) {
+        redis.opsForValue().set(placedKey(sid), userId + ":" + parentOrderNo, PLACED_TTL);
         redis.delete(List.of(sessionKey(sid), resultKey(sid), tokenKey(token)));
     }
 }

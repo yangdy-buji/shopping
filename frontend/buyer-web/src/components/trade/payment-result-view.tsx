@@ -1,13 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useSiteCountry } from "@/components/site/site-params";
 import { Button } from "@/components/ui/button";
 import { TrackEvent } from "@/components/consent/track-event";
 import { SourceSurvey } from "@/components/survey/source-survey";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { useRetry } from "@/lib/use-retry";
 import { orderParams } from "@/lib/analytics";
-import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
+import { isZeroAmount, paidOrderHref, tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateTime } from "@/lib/format";
@@ -18,12 +20,16 @@ const MAX_POLLS = 15;
 /**
  * 支付结果页（买家端 #9）：成功、处理中、失败三种状态；3DS 回跳（Stripe 带 payment_intent 参数回到本页）与提交后都按父单轮询，
  * 处理中每 2 秒查一次、最多 30 秒，之后提示稍后在订单列表查看，并给“再查一次”按钮（重置计数、重新轮询一轮）。一次付款拆成多个子单时仍按一张订单展示各发货组。
+ * 中国站付款成功且只有一张子单时直接换到订单详情（用户 2026-12-28，cn-#139）；拆成多单时留在本页列出各单。
+ * 从支付宝、微信切回浏览器时立即重新查一轮：后台标签页的计时器会被系统放慢或已轮询到上限。
  * actionFailed（地址带 action=failed，review 2026-12-19 U-02）：提交后银行验证这一步报错或被取消。状态仍是处理中或失败时立即提示
  * 并给出重新支付入口，不必等轮询到失败；状态以服务端为准，已成功或已关闭时不提示。
  */
 export function PaymentResultView({ parent, actionFailed = false }: { parent: string; actionFailed?: boolean }) {
   const tr = useTranslations("trade.paymentResultView");
   const locale = useLocale();
+  const router = useRouter();
+  const chinaSite = useSiteCountry() === "CN";
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [polls, setPolls] = useState(0);
@@ -46,6 +52,24 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
     const t = setTimeout(() => setPolls((n) => n + 1), POLL_MS);
     return () => clearTimeout(t);
   }, [result, polls]);
+
+  const processing = result?.status === "PROCESSING";
+  useEffect(() => {
+    if (!processing) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      setPolls(0);
+      retry();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [processing, retry]);
+
+  const paidOrder =
+    chinaSite && result?.status === "SUCCEEDED" && result.orders?.length === 1 ? result.orders[0]?.orderNo : undefined;
+  useEffect(() => {
+    if (paidOrder) router.replace(paidOrderHref(paidOrder));
+  }, [paidOrder, router]);
 
   if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!result) return <PageSkeleton />;
@@ -80,6 +104,14 @@ export function PaymentResultView({ parent, actionFailed = false }: { parent: st
             <Button variant="secondary" className="mt-3" onClick={() => setPolls(0)} data-testid="check-again">
               {tr("checkAgain")}
             </Button>
+          )}
+          {/* 没付款就退回来的买家：查了一轮仍没到账才给去付款的入口，避免已付款的人重复付款（cn-#139） */}
+          {timedOut && chinaSite && (
+            <p className="mt-3 text-sm">
+              <a className="text-brand-700 underline" href={`/pay?parent=${encodeURIComponent(parent)}`} data-testid="not-paid-yet">
+                {tr("notPaidYet")}
+              </a>
+            </p>
           )}
         </div>
       )}

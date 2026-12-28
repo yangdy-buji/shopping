@@ -164,8 +164,8 @@ public class CheckoutApplicationService {
         } finally {
             store.clearProcessing(cmd.submitToken());
         }
-        // 落单事务已提交：会话完成使命，删除（之后同 token 重试走幂等①）；支付在事务外编排
-        store.delete(s.sid(), cmd.submitToken());
+        // 落单事务已提交：会话完成使命，记下父单号并删除（之后同 token 重试走幂等①）；支付在事务外编排
+        store.complete(s.sid(), cmd.submitToken(), s.userId(), parentOrderNo);
         return pay(placed, s.userId(), cmd, captchaVerified);
     }
 

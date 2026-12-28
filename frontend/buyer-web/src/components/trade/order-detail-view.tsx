@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OrderVirtualSection } from "@/components/vouchers/vouchers";
+import { SourceSurvey } from "@/components/survey/source-survey";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
@@ -112,7 +113,8 @@ export function ConfirmCancel({ label, question, onConfirm }: { label: string; q
   );
 }
 
-export function OrderDetailView({ orderNo }: { orderNo: string }) {
+/** justPaid：刚付完款从支付结果页转来（地址带 paid=1，cn-#139），顶部显示“付款成功”；是否已付款以订单状态为准。 */
+export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string; justPaid?: boolean }) {
   const { taxInclusive } = useSiteParams();
   const ta = useTranslations("lib.aftersale");
   const tsv = useTranslations("lib.services");
@@ -165,6 +167,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const remove = action("DELETE");
   // 付款与未付款取消都按父单生效：一次下单拆成多个子单时要说明会影响全部（cn-#130）
   const siblings = order.parentOrderCount ?? 1;
+  const showPaid = justPaid && !notice && !order.progress && order.status !== "WAIT_PAY" && order.status !== "CLOSED";
   const parentPay = order.parentPayAmount;
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
@@ -264,6 +267,12 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         )}
       </div>
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      {showPaid && (
+        <>
+          <p role="status" className="vs-box p-3 text-sm font-medium" data-testid="just-paid">{tr("paymentReceived")}</p>
+          <SourceSurvey orderNo={orderNo} />
+        </>
+      )}
       <ol className="flex flex-wrap gap-4 text-sm" aria-label={tr("orderTimeline")}>
         {(order.timeline ?? []).map((t) => (
           <li key={t.label}>

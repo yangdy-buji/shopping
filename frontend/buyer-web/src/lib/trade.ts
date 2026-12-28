@@ -53,6 +53,11 @@ export function paymentResultHref(parent: string, actionFailed = false): string 
   return `/checkout/result?parent=${encodeURIComponent(parent)}${actionFailed ? "&action=failed" : ""}`;
 }
 
+/** 付款成功后的订单详情地址：带 paid=1，详情页顶部显示“付款成功”（cn-#139）。 */
+export function paidOrderHref(orderNo: string): string {
+  return `/orders/${encodeURIComponent(orderNo)}?paid=1`;
+}
+
 export const tradeApi = {
   cart: () => request<PageView>(`${BUYER}/cart`),
   cartCount: () => request<{ count: number }>(`${BUYER}/cart/count`),

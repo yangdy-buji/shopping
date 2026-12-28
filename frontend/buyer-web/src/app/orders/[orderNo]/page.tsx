@@ -9,11 +9,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export const dynamic = "force-dynamic";
 
-export default async function OrderDetailPage({ params }: { params: Promise<{ orderNo: string }> }) {
+export default async function OrderDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ orderNo: string }>;
+  searchParams?: Promise<{ paid?: string }>;
+}) {
   const { orderNo } = await params;
+  const paid = (await searchParams)?.paid === "1";
   return (
     <RequireBuyer next={`/orders/${encodeURIComponent(orderNo)}`}>
-      <OrderDetailView orderNo={orderNo} />
+      <OrderDetailView orderNo={orderNo} justPaid={paid} />
     </RequireBuyer>
   );
 }

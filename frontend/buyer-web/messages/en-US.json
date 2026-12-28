@@ -1735,6 +1735,7 @@
       "cancelRequested": "We''ve received your cancellation request. If the order hasn''t shipped, you''ll get a full refund.",
       "cancelFailed": "We couldn''t cancel this order.",
       "startShopping": "Start shopping",
+      "paymentReceived": "Payment received. Thank you!",
       "orderCanceled": "Your order was canceled.",
       "rebuyAdded": "Added {count, plural, one {# item} other {# items}} to your cart.",
       "rebuySkipped": " Not available: {titles}.",
@@ -1814,7 +1815,8 @@
       "viewOrder": "View order",
       "shipmentOf": "Shipment {index} of {total}",
       "actionFailed": "Bank verification did not go through or was canceled. You can pay again.",
-      "checkAgain": "Check again"
+      "checkAgain": "Check again",
+      "notPaidYet": "Haven''t paid yet? Pay now"
     },
     "paypalButton": {
       "payWithPayPal": "Pay with PayPal",
