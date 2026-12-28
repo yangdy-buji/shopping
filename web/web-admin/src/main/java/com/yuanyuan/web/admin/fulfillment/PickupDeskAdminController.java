@@ -1,5 +1,6 @@
 package com.yuanyuan.web.admin.fulfillment;
 
+import com.yuanyuan.aftersale.api.AftersaleAdminApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +48,7 @@ class PickupDeskAdminController {
     private final PickupDeskApi desk;
     private final MerchantApi merchants;
     private final AuditApi audit;
+    private final AftersaleAdminApi aftersales;
     private final VoucherLookupRateLimiter lookupLimiter;
     private final String buyerBaseUrl;
 
@@ -53,11 +56,13 @@ class PickupDeskAdminController {
             PickupDeskApi desk,
             MerchantApi merchants,
             AuditApi audit,
+            AftersaleAdminApi aftersales,
             VoucherLookupRateLimiter lookupLimiter,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
         this.desk = desk;
         this.merchants = merchants;
         this.audit = audit;
+        this.aftersales = aftersales;
         this.lookupLimiter = lookupLimiter;
         this.buyerBaseUrl = buyerBaseUrl;
     }
@@ -149,6 +154,8 @@ class PickupDeskAdminController {
 
     record PickupHandOverRequest(String storeId, String note, Boolean dueCollected) {}
 
+    record PickupDifferenceRequest(String itemId, String amount) {}
+
     record PickupRecordRequest(String reason) {}
 
     record PickupExtendRequest(Integer days) {}
@@ -189,7 +196,7 @@ class PickupDeskAdminController {
     PickupDeskLabel ready(
             @PathVariable String deliveryNo, @RequestBody PickupReadyRequest req, HttpServletRequest http) {
         int count = req.packageCount() == null ? 1 : req.packageCount();
-        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count, due(req.dueAmount())));
+        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count, money(req.dueAmount())));
         record(
                 http,
                 "fulfillment:pickup:ready",
@@ -198,7 +205,7 @@ class PickupDeskAdminController {
         return l;
     }
 
-    private static com.yuanyuan.common.Money due(String v) {
+    private static com.yuanyuan.common.Money money(String v) {
         if (v == null || v.isBlank()) {
             return null;
         }
@@ -287,6 +294,24 @@ class PickupDeskAdminController {
     void confirmExpired(@PathVariable String deliveryNo, HttpServletRequest http) {
         desk.confirmOnShelf(command(deliveryNo, http));
         record(http, "fulfillment:pickup:confirm-expired", deliveryNo, Map.of());
+    }
+
+    @Operation(summary = "退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存")
+    @RequirePermission(Permissions.FULFILLMENT_PICKUP)
+    @PostMapping("/orders/{orderNo}/refund-difference")
+    void refundDifference(
+            @PathVariable String orderNo,
+            @RequestBody PickupDifferenceRequest req,
+            @RequestHeader("Idempotency-Key") String key,
+            HttpServletRequest http) {
+        com.yuanyuan.common.Money amount = money(req.amount());
+        aftersales.refundPickupDifference(new AftersaleAdminApi.PickupDifferenceCommand(
+                key, SELLER, Auth.admin(http).accountId(), orderNo, id(req.itemId(), "itemId"), amount));
+        record(
+                http,
+                "fulfillment:pickup:refund-difference",
+                orderNo,
+                Map.of("itemId", req.itemId(), "amount", amount == null ? "" : amount.toPlainString()));
     }
 
     private static DeskCommand command(String deliveryNo, HttpServletRequest http) {

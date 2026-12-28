@@ -197,6 +197,11 @@ public interface AftersaleOrderMapper {
     List<LocalAmountRow> localSplitAmounts(@Param("orderNo") String orderNo, @Param("exclude") String excludeNo);
 
     /** 子单的本模块退款总额（含运费、扣减后），按状态分组。 */
+    /** 同一订单某个原因的申请金额累计（不含已关闭与已拒绝）；自提退差价的上限用。 */
+    @Select("SELECT COALESCE(SUM(apply_amount), 0) FROM aftersale_order WHERE order_no = #{orderNo}"
+            + " AND reason_code = #{reason} AND status NOT IN ('CLOSED', 'REJECTED')")
+    java.math.BigDecimal appliedTotal(@Param("orderNo") String orderNo, @Param("reason") String reason);
+
     @Select("SELECT status, SUM(COALESCE(refund_total, 0)) AS amount FROM aftersale_order WHERE order_no = #{orderNo}"
             + " AND status IN ('REFUNDING', 'REFUNDED') AND aftersale_no <> #{exclude} GROUP BY status")
     List<LocalAmountRow> localOrderAmounts(@Param("orderNo") String orderNo, @Param("exclude") String excludeNo);

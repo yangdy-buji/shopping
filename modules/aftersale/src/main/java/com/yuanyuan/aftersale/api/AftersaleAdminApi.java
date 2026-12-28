@@ -27,6 +27,16 @@ public interface AftersaleAdminApi {
      */
     ForceRefundResult requestForceRefund(PlatformAftersaleCommand cmd);
 
+    /**
+     * 门店自提退差价（变更 cn-#144，设计 24 页 §5.4）：按固定规格卖的果蔬实际偏轻，店员把少的部分退给买家。只用于已交货的自提订单，
+     * 不退货、不回库存；同一订单累计不超过 {@code fulfillment.pickup.refund-max-amount}，也不超过该行可退余额。
+     * 幂等键 = 发起人 + requestId。
+     */
+    AftersaleView refundPickupDifference(PickupDifferenceCommand cmd);
+
+    record PickupDifferenceCommand(
+            String requestId, long sellerId, long operatorId, String orderNo, long itemId, Money amount) {}
+
     /** 复核：复核人 ≠ 发起人（AFTERSALE_SELF_REVIEW）；通过则以发起人的申请执行强制退款，驳回只记结论。条件更新防并发重复复核。 */
     ForceRefundResult reviewForceRefund(ForceRefundReviewCommand cmd);
 

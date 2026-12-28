@@ -7,7 +7,7 @@ import { vi } from "vitest";
 import { createAdminQueryClient, QueryErrorNotifier } from "./queryClient";
 
 export type Route_ = { method?: string; path: string; status?: number; body?: unknown };
-export const calls: { method: string; path: string; body?: unknown }[] = [];
+export const calls: { method: string; path: string; body?: unknown; key?: string }[] = [];
 
 /** 按方法 + 路径前缀返回预设响应的 fetch 桩（后注册的更具体路径放前面）。 */
 export function serve(...routes: Route_[]) {
@@ -16,7 +16,7 @@ export function serve(...routes: Route_[]) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       const path = String(url);
-      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined, key: new Headers(init?.headers).get("Idempotency-Key") ?? undefined });
       const hit = routes.find((r) => (r.method ?? "GET") === method && path.startsWith(r.path));
       const status = hit?.status ?? (hit ? 200 : 404);
       if (status === 204) return new Response(null, { status });

@@ -9766,6 +9766,48 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/pickups/orders/{orderNo}/refund-difference": {
+      "post": {
+        "operationId": "refundDifference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupDifferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/pickups/stores": {
       "get": {
         "operationId": "stores_1",
@@ -42542,6 +42584,17 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupDifferenceRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "itemId": {
             "type": "string"
           }
         }

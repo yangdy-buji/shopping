@@ -96,6 +96,24 @@ describe("门店自提（cn-#144）", () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toMatchObject({ dueCollected: true }));
   });
 
+  it("已交货的单可以退差价；失败后再点用同一个幂等键", async () => {
+    const path = `${base}/orders/${order.orderNo}/refund-difference`;
+    serve(stores, list({ ...order, status: "DELIVERED", handedOverAt: "2026-12-29T06:00:00Z" }), { method: "POST", path, status: 502 });
+    renderPage(<PickupDeskPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "退差价" }));
+    fireEvent.change(await screen.findByLabelText("退款金额（元）"), { target: { value: "3.2" } });
+    const ok = screen.getByRole("button", { name: /确\s?定/ });
+    fireEvent.click(ok);
+    await waitFor(() => expect(calls.filter((c) => c.path === path)).toHaveLength(1));
+    await waitFor(() => expect(ok.className).not.toContain("loading"));
+    fireEvent.click(ok);
+    await waitFor(() => expect(calls.filter((c) => c.path === path)).toHaveLength(2));
+    const sent = calls.filter((c) => c.path === path);
+    expect(sent[0]?.body).toMatchObject({ itemId: "11", amount: "3.2" });
+    expect(sent[0]?.key).toBeTruthy();
+    expect(sent[1]?.key).toBe(sent[0]?.key);
+  });
+
   it("逾期未取的单提示电话催领，不提供退款确认，仍可延长", async () => {
     serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, overdue: true }));
     renderPage(<PickupDeskPage />);

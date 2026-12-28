@@ -4441,6 +4441,39 @@ class CnSiteIntegrationTest {
                 1L, heavy, store, "STAFF_CODE", 7L, null, true));
         assertThat(pickupRow(heavy)).containsEntry("status", "DELIVERED");
 
+        // ---- 实际偏轻：交货后店员退差价，累计有上限，不回库存，重复提交只退一次
+        var diff = applicationContext.getBean(com.yuanyuan.aftersale.api.AftersaleAdminApi.class);
+        String lightOrder = String.valueOf(pickupRow(heavy).get("order_no"));
+        long lightItem = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = :o")
+                .param("o", lightOrder)
+                .query(Long.class)
+                .single();
+        java.util.function.BiFunction<String, String, com.yuanyuan.aftersale.api.AftersaleView> refundDiff =
+                (key, amount) -> diff.refundPickupDifference(
+                        new com.yuanyuan.aftersale.api.AftersaleAdminApi.PickupDifferenceCommand(
+                                key, 1L, 7L, lightOrder, lightItem, com.yuanyuan.common.Money.of(amount, yuan)));
+        eventually(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = :o")
+                        .param("o", lightOrder)
+                        .query(String.class)
+                        .single())
+                .isNotEqualTo("WAIT_SHIP"));
+        var stockBefore = stockRow(offer, warehouse);
+        setConfig("fulfillment.pickup.refund-max-amount", "5");
+        String diffNo = refundDiff.apply("k1", "3.20").aftersaleNo();
+        assertThat(refundDiff.apply("k1", "3.20").aftersaleNo()).isEqualTo(diffNo);
+        refused.accept(() -> refundDiff.apply("k2", "2.00"), "AFTERSALE_AMOUNT_EXCEEDED");
+        setConfig("fulfillment.pickup.refund-max-amount", "50");
+        eventually(() -> assertThat(jdbc.sql(
+                                "SELECT status, refund_total, reason_code FROM aftersale_order WHERE aftersale_no = :n")
+                        .param("n", diffNo)
+                        .query()
+                        .singleRow())
+                .containsEntry("status", "REFUNDED")
+                .containsEntry("refund_total", new java.math.BigDecimal("3.20"))
+                .containsEntry("reason_code", "SHORT_WEIGHT"));
+        assertThat(stockRow(offer, warehouse)).isEqualTo(stockBefore);
+        assertThat(pickupRow(heavy)).containsEntry("status", "DELIVERED");
+
         // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期同样不退款
         jdbc.sql("UPDATE store SET self_pickup_enabled = 0 WHERE id = :s")
                 .param("s", store)

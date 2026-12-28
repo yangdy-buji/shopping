@@ -16,7 +16,7 @@ import {
 } from "./pickupApi";
 import { STATUS_LABELS } from "./shippingApi";
 
-type Dialog = { kind: "ready" | "unavailable" | "record" | "extend"; order: PickupOrder };
+type Dialog = { kind: "ready" | "unavailable" | "record" | "extend" | "refund"; order: PickupOrder };
 
 const TABS = [
   { key: "PREPARING", label: t("待备货") },
@@ -97,6 +97,13 @@ export function PickupDeskPage() {
             {t("无法备货")}
           </Button>
         </Space>
+      );
+    }
+    if (o.handedOverAt) {
+      return (
+        <Button size="small" onClick={() => setDialog({ kind: "refund", order: o })}>
+          {t("退差价")}
+        </Button>
       );
     }
     if (o.status !== "READY_FOR_PICKUP") return null;
@@ -342,6 +349,9 @@ function ActionDialog({
   const { kind, order } = dialog;
   const [count, setCount] = useState(1);
   const [due, setDue] = useState<string | null>(null);
+  const [item, setItem] = useState(order.items?.[0]?.itemId ?? "");
+  // 同一次弹窗只用一个幂等键：网络超时后再点不会退两次
+  const [refundKey] = useState(pickupApi.newKey);
   const [reason, setReason] = useState("");
   const [bad, setBad] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -350,6 +360,7 @@ function ActionDialog({
     unavailable: t("无法备货 {{no}}", { no: order.orderNo }),
     record: t("补记交货 {{no}}", { no: order.orderNo }),
     extend: t("延长保留 {{no}}", { no: order.orderNo }),
+    refund: t("退差价 {{no}}", { no: order.orderNo }),
   };
   const submit = async () => {
     setBusy(true);
@@ -360,7 +371,9 @@ function ActionDialog({
         ? run(() => pickupApi.unavailable(no, bad, reason.trim()), t("已发起退款"))
         : kind === "record"
           ? run(() => pickupApi.record(no, reason.trim()), t("已补记交货"))
-          : run(() => pickupApi.extend(no, count), t("已延长")));
+          : kind === "refund"
+            ? run(() => pickupApi.refundDifference(order.orderNo, item, due ?? "", refundKey), t("已发起退款"))
+            : run(() => pickupApi.extend(no, count), t("已延长")));
     setBusy(false);
     if (ok) onClose();
   };
@@ -372,7 +385,7 @@ function ActionDialog({
       onCancel={onClose}
       onOk={submit}
       confirmLoading={busy}
-      okButtonProps={{ disabled: needReason && !reason.trim(), danger: kind === "unavailable" }}
+      okButtonProps={{ disabled: (needReason && !reason.trim()) || (kind === "refund" && !(Number(due) > 0)), danger: kind === "unavailable" }}
       okText={kind === "unavailable" ? t("整单退款") : t("确定")}
     >
       <Space direction="vertical" style={{ width: "100%" }}>
@@ -389,6 +402,31 @@ function ActionDialog({
               onChange={(v) => setCount(Number(v ?? 1))}
             />
           </Space>
+        )}
+        {kind === "refund" && (
+          <>
+            <Alert type="info" showIcon message={t("实际偏轻时，按少的重量算出金额退给买家，原路退回。不退货，不影响库存。")} />
+            {(order.items?.length ?? 0) > 1 && (
+              <Select
+                aria-label={t("哪件商品")}
+                style={{ width: "100%" }}
+                value={item}
+                onChange={setItem}
+                options={(order.items ?? []).map((i) => ({ value: i.itemId ?? "", label: i.title }))}
+              />
+            )}
+            <Space>
+              <span>{t("退款金额（元）")}</span>
+              <InputNumber<string>
+                aria-label={t("退款金额（元）")}
+                stringMode
+                min="0.01"
+                precision={2}
+                value={due}
+                onChange={setDue}
+              />
+            </Space>
+          </>
         )}
         {kind === "ready" && (
           <Space wrap>

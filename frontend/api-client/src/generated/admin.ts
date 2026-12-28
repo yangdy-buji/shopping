@@ -3857,6 +3857,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/pickups/orders/{orderNo}/refund-difference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存 */
+        post: operations["refundDifference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/pickups/stores": {
         parameters: {
             query?: never;
@@ -15849,6 +15866,10 @@ export interface components {
             id?: string;
             name?: string;
         };
+        PickupDifferenceRequest: {
+            amount?: string;
+            itemId?: string;
+        };
         PickupExtendRequest: {
             /** Format: int32 */
             days?: number;
@@ -25797,6 +25818,32 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["PickupDeskOrder"];
                 };
+            };
+        };
+    };
+    refundDifference: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupDifferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

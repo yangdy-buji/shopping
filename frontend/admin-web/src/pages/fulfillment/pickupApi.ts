@@ -1,4 +1,4 @@
-import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
@@ -28,6 +28,13 @@ export const pickupApi = {
     request<PickupOrder>(`${base}/lookup`, { method: "POST", body }),
   handOver: (no: string | undefined, storeId: string, dueCollected: boolean) =>
     request<void>(one(no, "hand-over"), { method: "POST", body: { storeId, dueCollected } }),
+  refundDifference: (orderNo: string | undefined, itemId: string, amount: string, idempotencyKey: string) =>
+    request<void>(`${base}/orders/${encodeURIComponent(orderNo ?? "")}/refund-difference`, {
+      method: "POST",
+      idempotencyKey,
+      body: { itemId, amount },
+    }),
+  newKey: () => newIdempotencyKey(),
   record: (no: string | undefined, reason: string) => request<void>(one(no, "record"), { method: "POST", body: { reason } }),
   extend: (no: string | undefined, days: number) => request<void>(one(no, "extend"), { method: "POST", body: { days } }),
   confirmExpired: (no: string | undefined) => request<void>(one(no, "confirm-expired"), { method: "POST" }),
