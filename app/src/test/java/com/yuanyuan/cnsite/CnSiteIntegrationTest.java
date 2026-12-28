@@ -3780,6 +3780,7 @@ class CnSiteIntegrationTest {
             pickupKeepsWorkingAfterTheStoreChanges(store.id(), paid, beforePay);
             pickupDeskOverHttp(store.id(), paid);
             buyerPicksUpWithCodeOrScan(user, store.id(), paid);
+            freshProduceIsRefundOnlyWithinHours(user, offer, store.id(), catalog, offers, buy, paid);
         } finally {
             jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.pickup'")
                     .update();
@@ -4196,6 +4197,126 @@ class CnSiteIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("BUYER_SELF");
+    }
+
+    /** 生鲜（cn-#145）：中国站可售，但退货政策须是生鲜口径；自提交货后 48 小时内只能凭照片仅退款，之后不能申请。 */
+    private void freshProduceIsRefundOnlyWithinHours(
+            long user,
+            long offer,
+            long store,
+            com.yuanyuan.product.api.CatalogAdminApi catalog,
+            com.yuanyuan.product.api.OfferSellerApi offers,
+            java.util.function.IntFunction<com.yuanyuan.trade.api.CheckoutApi.CheckoutResult> buy,
+            java.util.function.Supplier<String> paid) {
+        long category = jdbc.sql(
+                        "SELECT category_id FROM product WHERE id = (SELECT product_id FROM offer WHERE id = :o)")
+                .param("o", offer)
+                .query(Long.class)
+                .single();
+        var fresh = new com.yuanyuan.product.api.ReturnPolicy(false, 0, false, "v2", 48);
+        java.util.function.Consumer<com.yuanyuan.product.api.RestrictedType> restrict =
+                type -> catalog.saveCategory(new com.yuanyuan.product.api.CatalogAdminApi.SaveCategoryCommand(
+                        category, 0, "自提测试类目", 0, "1090511010000000000", fresh, 1, List.of(), null, type));
+        java.util.function.LongSupplier family =
+                () -> catalog.saveFamily(new com.yuanyuan.product.api.CatalogAdminApi.SaveFamilyCommand(
+                        null, null, category, null, "桃子", null, List.of(), List.of(), 1));
+        restrict.accept(com.yuanyuan.product.api.RestrictedType.FOOD);
+        assertThatThrownBy(family::getAsLong)
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("PRODUCT_CATEGORY_NOT_ALLOWED"));
+        restrict.accept(com.yuanyuan.product.api.RestrictedType.PERISHABLE);
+        assertThat(family.getAsLong()).isPositive();
+
+        // 原来的“7 天可退”政策不能用于生鲜；改成生鲜口径后不再拦
+        java.util.function.Supplier<List<String>> blocked = () -> offers.getOfferForEdit(1L, offer).blockers().stream()
+                .map(com.yuanyuan.product.api.ShelfBlocker::field)
+                .toList();
+        java.util.function.Consumer<String> status = v -> jdbc.sql("UPDATE offer SET status = :s WHERE id = :o")
+                .param("s", v)
+                .param("o", offer)
+                .update();
+        status.accept("OFF_SHELF");
+        assertThat(blocked.get()).contains("returnPolicy.qualityHours");
+        java.util.function.Function<
+                        com.yuanyuan.product.api.ReturnPolicy, com.yuanyuan.product.api.OfferSellerApi.SaveOfferCommand>
+                save = policy -> new com.yuanyuan.product.api.OfferSellerApi.SaveOfferCommand(
+                "pk-fresh-" + policy.qualityHours(),
+                offer,
+                offers.getOfferForEdit(1L, offer).version(),
+                null,
+                null,
+                "PK-1",
+                com.yuanyuan.product.api.ItemCondition.NEW,
+                com.yuanyuan.product.api.SaleMode.IN_STOCK,
+                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                Map.of(),
+                List.of(com.yuanyuan.common.model.DeliveryBy.PLATFORM),
+                null,
+                1,
+                null,
+                policy,
+                false,
+                null,
+                com.yuanyuan.product.api.CreatedVia.FORM,
+                false,
+                true);
+        assertThatThrownBy(() -> offers.saveOffer(
+                        1L, save.apply(new com.yuanyuan.product.api.ReturnPolicy(true, 7, false, "v2", 24))))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.product.qualityHours"));
+        offers.saveOffer(1L, save.apply(fresh));
+        assertThat(blocked.get()).doesNotContain("returnPolicy.qualityHours");
+        // 在售后改回普通退货政策：保存被拒
+        status.accept("ON_SHELF");
+        assertThatThrownBy(() -> offers.saveOffer(
+                        1L, save.apply(new com.yuanyuan.product.api.ReturnPolicy(true, 7, false, "v2"))))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.product.perishablePolicy"));
+
+        // 下单前写明时限，随订单保存
+        assertThat(buy.apply(1).groups().getFirst().lines().getFirst()).satisfies(l -> {
+            assertThat(l.returnable()).isFalse();
+            assertThat(l.qualityHours()).isEqualTo(48);
+        });
+        String no = paid.get();
+        String order = String.valueOf(pickupRow(no).get("order_no"));
+        long item = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = :o")
+                .param("o", order)
+                .query(Long.class)
+                .single();
+        var desk = applicationContext.getBean(com.yuanyuan.fulfillment.api.PickupDeskApi.class);
+        desk.markReady(new com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand(1L, no, 7L), 1, null);
+        desk.handOver(new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, no, store, "STAFF_CODE", 7L, null));
+        eventually(
+                () -> assertThat(buyerOrders.detail(user, order).statusText()).isEqualTo("已取货"));
+
+        var aftersales = applicationContext.getBean(com.yuanyuan.aftersale.api.AftersaleBuyerApi.class);
+        java.util.function.Supplier<com.yuanyuan.aftersale.api.AftersaleBuyerApi.EligibilityView> check =
+                () -> aftersales.checkEligibility(
+                        new com.yuanyuan.aftersale.api.AftersaleBuyerApi.EligibilityQuery(user, order, item));
+        java.util.function.Supplier<Instant> handed =
+                () -> jdbc.sql("SELECT signed_at FROM order_item WHERE item_id = :i")
+                        .param("i", item)
+                        .query(java.time.LocalDateTime.class)
+                        .single()
+                        .toInstant(java.time.ZoneOffset.UTC);
+        eventually(() -> assertThat(check.get().deadline()).isNotNull());
+        var open = check.get();
+        assertThat(open.allowedTypes()).containsExactly(com.yuanyuan.aftersale.api.AftersaleType.REFUND_ONLY_SHIPPED);
+        assertThat(open.deadline()).isEqualTo(handed.get().plus(java.time.Duration.ofHours(48)));
+        assertThat(open.qualityHours()).isEqualTo(48);
+        assertThat(open.reasons())
+                .extracting(com.yuanyuan.aftersale.api.AftersaleBuyerApi.ReasonOption::code)
+                .contains("DEFECTIVE")
+                .doesNotContain("NO_LONGER_NEEDED");
+
+        jdbc.sql("UPDATE order_item SET signed_at = signed_at - INTERVAL 49 HOUR WHERE item_id = :i")
+                .param("i", item)
+                .update();
+        assertThat(check.get().allowedTypes()).isEmpty();
     }
 
     private long fulfillmentTodo(String type) {

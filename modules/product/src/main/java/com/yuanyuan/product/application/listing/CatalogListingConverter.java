@@ -371,7 +371,14 @@ class CatalogListingConverter implements ListingConverter {
         boolean buyerPays = doc.buyerPaysReturnShipping() != null
                 ? doc.buyerPaysReturnShipping()
                 : def != null && def.buyerPaysReturnShipping();
-        return new ReturnPolicy(returnable, days, buyerPays, def == null ? null : def.policyVersion());
+        // 生鲜的质量问题时限不在发品文档里，沿用类目默认（cn-#145）
+        Integer qualityHours = def == null || returnable ? null : def.qualityHours();
+        return new ReturnPolicy(
+                returnable,
+                qualityHours == null ? days : 0,
+                buyerPays,
+                def == null ? null : def.policyVersion(),
+                qualityHours);
     }
 
     static CreatedVia createdVia(ClientType t) {

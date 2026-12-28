@@ -127,6 +127,25 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
   });
 
+  it("中国站：取消可退货后填生鲜的质量问题时限（cn-#145）", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", siteCountry: "CN", permissions: [] } },
+      { method: "PUT", path: "/api/admin/v1/offers/501", body: { offerId: "501", version: 3, issues: [], onShelf: false } },
+      { path: "/api/admin/v1/offers/warranty-terms", body: warranties },
+      { path: "/api/admin/v1/offers/501", body: detail },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /编\s*辑/ }))[0]);
+    const returnable = await screen.findByRole("checkbox", { name: "可退货" });
+    expect(screen.queryByLabelText("生鲜：质量问题申请时限（小时）")).toBeNull();
+    fireEvent.click(returnable);
+    fireEvent.change(await screen.findByLabelText("生鲜：质量问题申请时限（小时）"), { target: { value: "48" } });
+    fireEvent.click(within(await lastDialog()).getByRole("button", { name: /^保\s*存$/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ returnPolicy: { returnable: false, returnDays: 0, qualityHours: 48 } });
+  });
+
   it("编辑抽屉关闭保护：没改直接关；改过字段后关闭先确认，继续编辑保留、放弃才关（外部 review 2026-12-19）", async () => {
     serve(
       { path: "/api/admin/v1/offers/warranty-terms", body: warranties },

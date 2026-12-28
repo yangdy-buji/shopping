@@ -182,8 +182,7 @@ public final class ListingValidator {
                         "a leaf categoryId");
                 return false;
             }
-            if (category.restrictedType() != null
-                    && ListingCatalog.PHASE1_RESTRICTED.contains(category.restrictedType())) {
+            if (ListingCatalog.notAllowed(category.restrictedType())) {
                 issues.field(
                         IssueCode.PHASE1_CATEGORY_NOT_ALLOWED,
                         "categoryId",

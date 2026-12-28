@@ -134,9 +134,12 @@ public record ProductPageView(
 
     public record AttrChoiceValue(String value, String label) {}
 
-    public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping) {
+    /** @param qualityHours 生鲜：签收或自提后多少小时内可按质量问题申请仅退款（cn-#145）；不是生鲜为空 */
+    public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping, Integer qualityHours) {
         static Returns of(ReturnPolicy r) {
-            return r == null ? null : new Returns(r.returnable(), r.returnDays(), r.buyerPaysReturnShipping());
+            return r == null
+                    ? null
+                    : new Returns(r.returnable(), r.returnDays(), r.buyerPaysReturnShipping(), r.qualityHours());
         }
     }
 

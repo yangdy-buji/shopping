@@ -45822,6 +45822,10 @@
           "policyVersion": {
             "type": "string"
           },
+          "qualityHours": {
+            "type": "integer",
+            "format": "int32"
+          },
           "returnDays": {
             "type": "integer",
             "format": "int32"

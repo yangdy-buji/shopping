@@ -1636,6 +1636,7 @@ string
     purchasable?: boolean
     returnPolicy?: {
       buyerPaysReturnShipping?: boolean
+      qualityHours?: number
       returnDays?: number
       returnable?: boolean
     }
@@ -3938,6 +3939,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   notAllowedReason?: string
   pickupAddressRequired?: boolean
   policyIn?: boolean
+  qualityHours?: number
   reasons?: {
     code?: string
     name?: string

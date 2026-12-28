@@ -120,13 +120,17 @@ class AftersaleEligibility {
                 methods,
                 policy.freeReturn() ? Money.zero(SiteContext.currency()) : cfg.labelFeeEstimate(),
                 // 不可无理由退货的商品（plat.final_sale 等）质量问题退货转人工，不算政策内（变更 iteration-5 #413）
-                notAllowed == null && !risk.abuseListed() && !policy.nonReturnable(),
+                // 生鲜只有仅退款，金额不超过免退货阈值才自动通过，与 evaluate 同口径（cn-#145）
+                notAllowed == null
+                        && !risk.abuseListed()
+                        && (policy.fresh() ? !balance.greaterThan(cfg.returnlessThreshold()) : !policy.nonReturnable()),
                 gifts,
                 List.of(),
                 null,
                 notAllowed == null ? refundByQuantity(line) : List.of(),
                 deadlineKind,
-                ctx.order().pickup());
+                ctx.order().pickup(),
+                policy.qualityHours());
     }
 
     /** 实物行不可申请的原因（附带行、已退完、已有进行中的申请、窗口已过）；可申请时为 null。 */
@@ -213,7 +217,7 @@ class AftersaleEligibility {
         return timing.shipped()
                 ? (returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline)
                         ? returnDeadline
-                        : ReturnPolicyEngine.qualityDeadline(timing, cfg))
+                        : ReturnPolicyEngine.qualityDeadline(policy, timing, cfg))
                 : null;
     }
 

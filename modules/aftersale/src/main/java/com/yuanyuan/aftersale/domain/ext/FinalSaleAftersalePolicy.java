@@ -16,6 +16,7 @@ public class FinalSaleAftersalePolicy extends PlatformExtension implements After
                 0,
                 current.refundOnly(),
                 current.freeReturn(),
-                current.policyVersion() == null ? "final_sale" : current.policyVersion());
+                current.policyVersion() == null ? "final_sale" : current.policyVersion(),
+                current.qualityHours());
     }
 }

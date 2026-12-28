@@ -41,12 +41,26 @@ public final class ReturnPolicyEngine {
      * @param returnDays 无理由退货天数；为 0 且有政策版本表示不可无理由退货，无政策版本表示按平台默认
      * @param refundOnly 只能仅退款（不开放退货退款）
      * @param freeReturn 卖家承担退货运费（买家责任原因也不扣面单费）
+     * @param qualityHours 生鲜口径（cn-#145）：非空时质量问题按这么多小时截止，只能仅退款，不补发、不支持无理由退货
      */
-    public record PolicySnapshot(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {
+    public record PolicySnapshot(
+            int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion, Integer qualityHours) {
         public static final PolicySnapshot DEFAULT = new PolicySnapshot(0, false, false, null);
 
+        public PolicySnapshot(int returnDays, boolean refundOnly, boolean freeReturn, String policyVersion) {
+            this(returnDays, refundOnly, freeReturn, policyVersion, null);
+        }
+
+        public PolicySnapshot {
+            refundOnly = refundOnly || qualityHours != null;
+        }
+
+        public boolean fresh() {
+            return qualityHours != null;
+        }
+
         public boolean nonReturnable() {
-            return returnDays <= 0 && policyVersion != null;
+            return fresh() || (returnDays <= 0 && policyVersion != null);
         }
     }
 
@@ -207,11 +221,14 @@ public final class ReturnPolicyEngine {
         return deadline;
     }
 
-    /** 质量问题截止：起算点 + 90 天；未起算为空。 */
-    public static Instant qualityDeadline(LineTiming t, PolicyConfig cfg) {
+    /** 质量问题截止：生鲜为起算点（签收或自提交货）+ 时限小时数，到点即止；其他为起算点 + 90 天（业务日末）；未起算为空。 */
+    public static Instant qualityDeadline(PolicySnapshot p, LineTiming t, PolicyConfig cfg) {
         Instant start = t.windowStart();
         if (start == null) {
             return null;
+        }
+        if (p.fresh()) {
+            return start.plus(Duration.ofHours(p.qualityHours()));
         }
         return endOfBusinessDay(start.atZone(BUSINESS_ZONE).toLocalDate().plusDays(cfg.qualityDays()));
     }
@@ -226,7 +243,7 @@ public final class ReturnPolicyEngine {
         if (!t.shipped()) {
             return List.of(AftersaleType.REFUND_ONLY_UNSHIPPED);
         }
-        Instant q = qualityDeadline(t, cfg);
+        Instant q = qualityDeadline(p, t, cfg);
         if (q != null && now.isAfter(q)) {
             return List.of();
         }
@@ -235,7 +252,9 @@ public final class ReturnPolicyEngine {
             out.add(AftersaleType.RETURN_REFUND);
         }
         out.add(AftersaleType.REFUND_ONLY_SHIPPED);
-        out.add(AftersaleType.RESHIP);
+        if (!p.fresh()) {
+            out.add(AftersaleType.RESHIP);
+        }
         return out;
     }
 
@@ -260,7 +279,8 @@ public final class ReturnPolicyEngine {
         List<String> hits = new ArrayList<>();
         Instant deadline = null;
         if (shipped) {
-            if (r.type() == AftersaleType.RETURN_REFUND && r.policy().refundOnly()) {
+            if ((r.type() == AftersaleType.RETURN_REFUND && r.policy().refundOnly())
+                    || (r.type() == AftersaleType.RESHIP && r.policy().fresh())) {
                 throw new BizException(
                         AftersaleError.AFTERSALE_NOT_ELIGIBLE,
                         MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "refundOnly"));
@@ -273,7 +293,7 @@ public final class ReturnPolicyEngine {
                 }
                 deadline = returnDeadline(r.policy(), r.timing(), cfg);
             } else {
-                deadline = qualityDeadline(r.timing(), cfg);
+                deadline = qualityDeadline(r.policy(), r.timing(), cfg);
             }
             if (deadline != null && r.now().isAfter(deadline)) {
                 throw new BizException(AftersaleError.AFTERSALE_WINDOW_EXPIRED);

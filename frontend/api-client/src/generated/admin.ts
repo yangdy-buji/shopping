@@ -17009,6 +17009,8 @@ export interface components {
             buyerPaysReturnShipping?: boolean;
             policyVersion?: string;
             /** Format: int32 */
+            qualityHours?: number;
+            /** Format: int32 */
             returnDays?: number;
             returnable?: boolean;
         };

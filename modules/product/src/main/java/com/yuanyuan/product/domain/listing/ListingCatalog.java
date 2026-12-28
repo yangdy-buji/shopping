@@ -1,5 +1,6 @@
 package com.yuanyuan.product.domain.listing;
 
+import com.yuanyuan.common.site.SiteContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,8 +10,13 @@ public final class ListingCatalog {
 
     private ListingCatalog() {}
 
-    /** 一期不售：restricted_type 为这些值的类目拒绝发品（PHASE1_CATEGORY_NOT_ALLOWED）。 */
-    public static final Set<String> PHASE1_RESTRICTED = Set.of("AGE", "FOOD", "PERISHABLE");
+    /** 生鲜类目：中国站可售（门店自提的果蔬，cn-#145），美国站不售。 */
+    public static final String PERISHABLE = "PERISHABLE";
+
+    /** 不售品类的唯一判定（发品校验、类目搜索、建款建产品共用）：有 restricted_type 的都不售，只有中国站的生鲜例外。 */
+    public static boolean notAllowed(String restrictedType) {
+        return restrictedType != null && !(PERISHABLE.equals(restrictedType) && SiteContext.chinaSite());
+    }
 
     /**
      * 类目及其属性模板。

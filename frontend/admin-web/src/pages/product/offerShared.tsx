@@ -20,3 +20,6 @@ export function useFail() {
   const { message } = App.useApp();
   return (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 }
+
+/** 生鲜的质量问题申请时限缺省值（小时，cn-#145）；只作表单预填，每个类目、商品可改。 */
+export const DEFAULT_QUALITY_HOURS = 48;

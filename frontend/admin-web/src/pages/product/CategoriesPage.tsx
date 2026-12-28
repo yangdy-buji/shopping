@@ -14,6 +14,8 @@ import {
 } from "../../api";
 import { ImageInput } from "./ImageInput";
 import { t } from "../../i18n";
+import { useChinaSite } from "../../site";
+import { DEFAULT_QUALITY_HOURS } from "./offerShared";
 
 /** 类目合规标记（与后端 CatalogListingSource 读取的取值一致；发品协议按它要求合规字段，NET_CONTENT 要求净含量，变更 iteration-5 #793）。 */
 export const COMPLIANCE_FLAGS: { value: string; label: string }[] = [
@@ -26,12 +28,15 @@ export const COMPLIANCE_FLAGS: { value: string; label: string }[] = [
 
 type TreeNode = { key: string; title: string; children?: TreeNode[]; isLeaf?: boolean; disabled?: boolean };
 
-function toTree(nodes: CategoryItem[] = []): TreeNode[] {
+/** 中国站可以卖生鲜（门店自提的果蔬，cn-#145），其他受限品类都不售；与后端 ListingCatalog.notAllowed 一致。 */
+const sellable = (restrictedType: string, china: boolean) => china && restrictedType === "PERISHABLE";
+
+function toTree(nodes: CategoryItem[] = [], china = false): TreeNode[] {
   return nodes.map((n) => ({
     key: n.categoryId!,
-    title: `${n.name}${n.status === "DISABLED" ? t("（停用）") : ""}${n.restrictedType ? t("（一期不售：{{restrictedType}}）", { restrictedType: n.restrictedType }) : ""}`,
+    title: `${n.name}${n.status === "DISABLED" ? t("（停用）") : ""}${n.restrictedType ? (sellable(n.restrictedType, china) ? t("（生鲜）") : t("（一期不售：{{restrictedType}}）", { restrictedType: n.restrictedType })) : ""}`,
     isLeaf: n.leaf,
-    children: n.children?.length ? toTree(n.children) : undefined,
+    children: n.children?.length ? toTree(n.children, china) : undefined,
   }));
 }
 
@@ -111,6 +116,7 @@ function CategoryTreeTab() {
     }
   }
 
+  const chinaSite = useChinaSite();
   return (
     <Row gutter={16}>
       <Col xs={24} md={9}>
@@ -142,7 +148,7 @@ function CategoryTreeTab() {
           </Popconfirm>
         </Space>
         {tree.data?.length ? (
-          <Tree treeData={toTree(tree.data)} defaultExpandAll selectedKeys={selected ? [selected] : []} onSelect={(k) => setSelected(k[0] as string)} />
+          <Tree treeData={toTree(tree.data, chinaSite)} defaultExpandAll selectedKeys={selected ? [selected] : []} onSelect={(k) => setSelected(k[0] as string)} />
         ) : (
           <Empty description={t("还没有类目")} />
         )}
@@ -162,6 +168,7 @@ function CategoryTreeTab() {
             restrictedType: editing?.current?.restrictedType,
             defaultHandlingDays: editing?.current?.defaultHandlingDays,
             returnDays: editing?.current?.defaultReturnPolicy?.returnDays,
+            qualityHours: editing?.current?.defaultReturnPolicy?.qualityHours ?? DEFAULT_QUALITY_HOURS,
             complianceFlags: editing?.current?.complianceFlags ?? [],
           }}
           onFinish={(v: {
@@ -171,6 +178,7 @@ function CategoryTreeTab() {
             restrictedType?: SaveCategoryRequest["restrictedType"];
             defaultHandlingDays?: number;
             returnDays?: number;
+            qualityHours?: number;
             complianceFlags?: string[];
           }) =>
             save({
@@ -180,7 +188,9 @@ function CategoryTreeTab() {
               taxCode: v.taxCode,
               restrictedType: v.restrictedType,
               defaultHandlingDays: v.defaultHandlingDays,
-              defaultReturnPolicy: v.returnDays
+              defaultReturnPolicy: v.restrictedType && sellable(v.restrictedType, chinaSite)
+                ? { returnable: false, returnDays: 0, buyerPaysReturnShipping: false, policyVersion: "default", qualityHours: v.qualityHours }
+                : v.returnDays
                 ? { returnable: true, returnDays: v.returnDays, buyerPaysReturnShipping: false, policyVersion: "default" }
                 : undefined,
             })
@@ -195,8 +205,23 @@ function CategoryTreeTab() {
           <Form.Item label={t("默认税码")} name="taxCode">
             <Input placeholder="txcd_…" />
           </Form.Item>
-          <Form.Item label={t("默认退货天数")} name="returnDays">
-            <InputNumber min={0} max={365} />
+          <Form.Item noStyle shouldUpdate={(a, b) => a.restrictedType !== b.restrictedType}>
+            {({ getFieldValue }) =>
+              getFieldValue("restrictedType") && sellable(getFieldValue("restrictedType"), chinaSite) ? (
+                <Form.Item
+                  label={t("质量问题申请时限（小时）")}
+                  name="qualityHours"
+                  rules={[{ required: true }]}
+                  extra={t("生鲜不支持七天无理由；签收或自提后在这个时限内可凭照片申请仅退款，不用寄回。改动只影响之后设置的商品")}
+                >
+                  <InputNumber min={1} max={720} precision={0} />
+                </Form.Item>
+              ) : (
+                <Form.Item label={t("默认退货天数")} name="returnDays">
+                  <InputNumber min={0} max={365} />
+                </Form.Item>
+              )
+            }
           </Form.Item>
           <Form.Item label={t("默认备货天数")} name="defaultHandlingDays">
             <InputNumber min={0} max={30} />
@@ -204,8 +229,8 @@ function CategoryTreeTab() {
           <Form.Item label={t("合规标记")} name="complianceFlags" extra={t("发品时要求填写对应的合规信息；子类目不继承，按叶子类目设置")}>
             <Select mode="multiple" allowClear aria-label={t("合规标记")} options={COMPLIANCE_FLAGS} />
           </Form.Item>
-          <Form.Item label={t("一期不售品类")} name="restrictedType">
-            <Select allowClear options={["AGE", "FOOD", "PERISHABLE"].map((v) => ({ value: v, label: v }))} />
+          <Form.Item label={chinaSite ? t("特殊品类") : t("一期不售品类")} name="restrictedType" extra={chinaSite ? t("只有生鲜（PERISHABLE）可以上架，其他都不售") : undefined}>
+            <Select allowClear options={["AGE", "FOOD", "PERISHABLE"].map((v) => ({ value: v, label: sellable(v, chinaSite) ? t("生鲜（PERISHABLE）") : v }))} />
           </Form.Item>
           <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>

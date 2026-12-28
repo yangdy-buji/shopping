@@ -118,6 +118,57 @@ class OfferDomainTest {
                         "TAX_RATE_MISSING");
     }
 
+    /** 生鲜（cn-#145）：退货政策须不可退、有时限、有版本；普通商品不受影响。 */
+    @Test
+    void perishableNeedsAFreshReturnPolicy() {
+        OfferShelfPolicy.Facts r = ready();
+        java.util.function.BiFunction<ReturnPolicy, Boolean, List<String>> fields =
+                (policy, perishable) -> OfferShelfPolicy.evaluate(new OfferShelfPolicy.Facts(
+                                r.status(),
+                                r.productStatus(),
+                                r.contentReviewStatus(),
+                                r.hasEffectivePrice(),
+                                r.inStock(),
+                                r.fulfillmentType(),
+                                r.saleMode(),
+                                r.condition(),
+                                policy,
+                                r.deliveryModes(),
+                                r.fulfillmentConfig(),
+                                r.handlingDays(),
+                                r.productWeightLb(),
+                                r.capFlags(),
+                                null,
+                                null,
+                                perishable))
+                        .stream()
+                        .map(b -> b.field())
+                        .toList();
+        String field = "returnPolicy.qualityHours";
+        assertThat(fields.apply(RETURNS, false)).doesNotContain(field);
+        assertThat(fields.apply(RETURNS, true)).contains(field);
+        assertThat(fields.apply(new ReturnPolicy(false, 0, false, "v1"), true)).contains(field);
+        assertThat(fields.apply(new ReturnPolicy(false, 0, false, null, 48), true))
+                .contains(field);
+        assertThat(fields.apply(new ReturnPolicy(false, 0, false, "v1", 721), true))
+                .contains(field);
+        assertThat(fields.apply(new ReturnPolicy(false, 0, false, "v1", 48), true))
+                .isEmpty();
+        assertThat(new ReturnPolicy(true, 7, false, "v1", 48).qualityHoursValid())
+                .isFalse();
+    }
+
+    /** 存量 JSON 没有 qualityHours，照常读出，不丢政策。 */
+    @Test
+    void oldReturnPolicyJsonStillReads() {
+        ReturnPolicy old = new tools.jackson.databind.json.JsonMapper()
+                .readValue(
+                        "{\"returnable\":true,\"returnDays\":30,\"buyerPaysReturnShipping\":false,\"policyVersion\":\"v1\"}",
+                        ReturnPolicy.class);
+        assertThat(old).isEqualTo(new ReturnPolicy(true, 30, false, "v1"));
+        assertThat(old.qualityHours()).isNull();
+    }
+
     /** 价内含税站点（中国站 cn-#37）：税码没配税率阻断上架；配了或不是价内含税站点（null）不阻断。 */
     @Test
     void inclusiveTaxSiteNeedsARateForTheTaxCode() {

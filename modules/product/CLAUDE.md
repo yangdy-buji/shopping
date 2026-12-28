@@ -28,7 +28,7 @@
 - 监听：`PriceChanged`、`StockChanged`（变为有货）→ publish_intent 自动上架（`@ApplicationModuleListener` + ConsumedEventGuard）
 
 ## 关键规则
-- 上架前置条件只在 `OfferShelfPolicy` 判定：产品 ACTIVE、内容审核 APPROVED、`PriceQueryApi.hasEffectivePrice`、实物 `StockQueryApi` inStock、配置完整（退货政策；实物须产品毛重、配送方合法、商家配送须备货天数；券与凭证须履约配置）、未封禁、cap_flags 位 2（不可售）未置位。编辑页原因与执行同一判定
+- 上架前置条件只在 `OfferShelfPolicy` 判定：产品 ACTIVE、内容审核 APPROVED、`PriceQueryApi.hasEffectivePrice`、实物 `StockQueryApi` inStock、配置完整（退货政策；实物须产品毛重、配送方合法、商家配送须备货天数；券与凭证须履约配置）、未封禁、cap_flags 位 2（不可售）未置位。生鲜类目（中国站 `PERISHABLE`，cn-#145）的退货政策还须带 `qualityHours`；不售品类只在 `ListingCatalog.notAllowed` 判定。编辑页原因与执行同一判定
 - 一期限制：成色 NEW、销售模式 IN_STOCK、履约类型 PHYSICAL / VOUCHER / CREDENTIAL，其余保存时拒绝（PRODUCT_NOT_SUPPORTED_YET）；类目 restricted_type 非空拒绝建品（PRODUCT_CATEGORY_NOT_ALLOWED）
 - 快速通道：产品 ACTIVE 且品牌在本商家授权清单中（ACTIVE 且 valid_to ≥ 今天，按 LA 业务日）→ 内容审核直接 APPROVED，否则 PENDING
 - 新产品提交审核通过：建款与全部变体（来源 SELLER）；表单发品的关联 offer 绑定到第一个变体，发品协议的多变体提交（variantSellerSkus）按 offer.sellerSku 绑定到各自变体

@@ -294,6 +294,11 @@ describe("BuyBox", () => {
     expect(screen.getByTestId("availability").textContent).toBe("Discontinued");
     expect(screen.getByRole("button", { name: "No longer available" })).toBeTruthy();
     expect(screen.getByText("Not returnable")).toBeTruthy();
+    // 生鲜写明多少小时内可以凭照片申请退款（cn-#145）
+    rerender(
+      <BuyBox page={pageFixture({ availability: "DISCONTINUED" })} offer={offerFixture({ returnPolicy: { returnable: false, returnDays: 0, buyerPaysReturnShipping: false, qualityHours: 48 } })} />,
+    );
+    expect(screen.getByText(/within 48 hours of delivery or pickup/)).toBeTruthy();
 
     rerender(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={undefined} />);
     expect(screen.queryByText("Returns")).toBeNull();

@@ -37,7 +37,8 @@ import { leafTreeData } from "./CategoriesPage";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
 import { PurchaseLimitPanel } from "../trade/PurchaseLimitPanel";
 import { t } from "../../i18n";
-import { OFFER_STATUS, REVIEW_STATUS, useFail } from "./offerShared";
+import { DEFAULT_QUALITY_HOURS, OFFER_STATUS, REVIEW_STATUS, useFail } from "./offerShared";
+import { useChinaSite } from "../../site";
 import { useCloseGuard } from "../../ui/useCloseGuard";
 
 /** 商品编辑与新建抽屉、提交产品表单（从 OffersPage 拆出）。 */
@@ -50,6 +51,7 @@ export type OfferFormValues = VirtualConfigValues & {
   returnable: boolean;
   returnDays?: number;
   buyerPaysReturnShipping?: boolean;
+  qualityHours?: number | null;
   giftOnly?: boolean;
   titleSuffix?: string;
   publishIntent?: boolean;
@@ -63,7 +65,7 @@ export function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferReque
     deliveryModes: v.deliveryModes?.length ? v.deliveryModes : undefined,
     handlingDays: v.handlingDays,
     warrantyTermsId: v.warrantyTermsId,
-    returnPolicy: { returnable: v.returnable, returnDays: v.returnable ? (v.returnDays ?? 30) : 0, buyerPaysReturnShipping: !!v.buyerPaysReturnShipping, policyVersion: "form" },
+    returnPolicy: { returnable: v.returnable, returnDays: v.returnable ? (v.returnDays ?? 30) : 0, buyerPaysReturnShipping: !!v.buyerPaysReturnShipping, policyVersion: "form", qualityHours: v.returnable ? undefined : (v.qualityHours ?? undefined) },
     giftOnly: !!v.giftOnly,
     titleSuffix: v.titleSuffix,
     publishIntent: !!v.publishIntent,
@@ -75,6 +77,7 @@ export function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferReque
 
 /** offer 经营信息表单（新建与编辑共用）。 */
 export function OfferFields({ bound, warranties }: { bound: boolean; warranties: WarrantyItem[] }) {
+  const chinaSite = useChinaSite();
   return (
     <>
       <Form.Item label={t("商家 SKU")} name="sellerSku" rules={[{ required: true }]}>
@@ -104,6 +107,17 @@ export function OfferFields({ bound, warranties }: { bound: boolean; warranties:
           <Checkbox>{t("买家承担退货运费")}</Checkbox>
         </Form.Item>
       </Space>
+      {chinaSite && (
+        <Form.Item noStyle shouldUpdate={(a, b) => a.returnable !== b.returnable}>
+          {({ getFieldValue }) =>
+            !getFieldValue("returnable") && (
+              <Form.Item label={t("生鲜：质量问题申请时限（小时）")} name="qualityHours" extra={t("生鲜必填，一般填 {{hours}}。签收或自提后在这个时限内可凭照片申请仅退款，不用寄回；其他商品留空", { hours: DEFAULT_QUALITY_HOURS })}>
+                <InputNumber min={1} max={720} precision={0} />
+              </Form.Item>
+            )
+          }
+        </Form.Item>
+      )}
       <Form.Item label={t("附加说明")} name="titleSuffix">
         <Input />
       </Form.Item>
@@ -225,6 +239,7 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
               returnable: o.returnPolicy?.returnable ?? true,
               returnDays: o.returnPolicy?.returnDays,
               buyerPaysReturnShipping: o.returnPolicy?.buyerPaysReturnShipping,
+              qualityHours: o.returnPolicy?.qualityHours,
               giftOnly: o.giftOnly,
               titleSuffix: o.titleSuffix,
               publishIntent: o.publishIntent,
