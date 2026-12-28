@@ -503,8 +503,9 @@ class WarehouseAdminController {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
-        // 自提单只能从买家选的门店出货（cn-#144）；按订单判断，发货单还没建好时也拦得住
-        if (orders.detail(req.orderNo()).pickupStoreId() != null) {
+        // 自提单只能从买家选的门店出货（cn-#144）；按订单判断，发货单还没建好时也拦得住。查不到订单的交给库存按分配判断
+        if (orderBizCodes.bizCodesByOrderNos(java.util.List.of(req.orderNo())).containsKey(req.orderNo())
+                && orders.detail(req.orderNo()).pickupStoreId() != null) {
             throw new BizException(
                     FulfillmentError.FUL_PICKUP_NOT_ALLOWED,
                     MessageText.variant(FulfillmentError.FUL_PICKUP_NOT_ALLOWED, "reallocate"));
