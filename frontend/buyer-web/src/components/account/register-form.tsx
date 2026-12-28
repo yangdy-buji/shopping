@@ -8,8 +8,9 @@ import { TextField } from "@/components/ui/text-field";
 import { accountApi, NAME_MAX } from "@/lib/account";
 import { isPasswordAcceptable } from "@/lib/password";
 import { useSession } from "@/lib/session";
+import { AuthCard } from "./auth-card";
 import { PasswordField } from "./password-field";
-import { SignupAgreement } from "./signup-agreement";
+import { AgreementDialog, SignupAgreement } from "./signup-agreement";
 import { SmsCodeField } from "./sms-code-field";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 
@@ -24,6 +25,7 @@ export function RegisterForm() {
   const [step, setStep] = useState<"phone" | "code" | "profile">("phone");
   const [phone, setPhone] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [challengeId, setChallengeId] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -69,22 +71,24 @@ export function RegisterForm() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (step === "phone") return sendCode();
+    if (step === "phone") return agreed ? sendCode() : setAsking(true);
     return step === "code" ? register() : saveProfile();
   };
 
   return (
-    <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-semibold">{step === "profile" ? t("profileTitle") : t("registerTitle")}</h1>
+    <AuthCard
+      title={step === "profile" ? t("profileTitle") : t("registerTitle")}
+      aside={step !== "profile" && <><span>{t("haveAccount")}</span><Link href={withNext("/login", next)} className="font-medium text-brand-600 hover:underline">{t("goToSignIn")}</Link></>}
+    >
       {step === "profile" && <p role="status" className="vs-box p-3 text-sm">{t("registered")}</p>}
       <PhoneAuthError error={auth.error} next={next} />
       <form onSubmit={submit} className="space-y-4" noValidate>
         {step === "phone" && (
           <>
-            <TextField label={t("phone")} type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <TextField label={t("phone")} hideLabel type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
             <SignupAgreement checked={agreed} onChange={setAgreed} />
             {challenge.widget}
-            <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || !agreed || auth.challengePending}>{t("getCode")}</Button>
+            <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || auth.challengePending}>{t("getCode")}</Button>
           </>
         )}
         {step === "code" && (
@@ -123,11 +127,16 @@ export function RegisterForm() {
           </>
         )}
       </form>
-      {step !== "profile" && (
-        <p className="border-t border-line pt-4 text-sm">
-          {t("haveAccount")} <Link href={withNext("/login", next)} className="font-medium text-brand-600 underline">{t("goToSignIn")}</Link>
-        </p>
+      {asking && (
+        <AgreementDialog
+          onCancel={() => setAsking(false)}
+          onAgree={() => {
+            setAgreed(true);
+            setAsking(false);
+            void sendCode();
+          }}
+        />
       )}
-    </div>
+    </AuthCard>
   );
 }
