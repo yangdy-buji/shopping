@@ -1595,9 +1595,11 @@
       "contactName": "取货人",
       "contactPhone": "取货人手机号",
       "phoneInvalid": "请填写有效的手机号",
-      "contactHint": "备好后发短信通知取货人。"
+      "contactHint": "交货时可能要核对这个手机号的后 4 位。"
     },
     "checkoutView": {
+      "pickupTerms": "我已了解：逾期未取不退款。商品有质量问题，或门店备不齐货，仍可退款。",
+      "pickupTermsAsk": "请先勾选上面的说明，再付款。",
       "payment": "付款",
       "youllApproveThePaymentWith": "你需要先在 PayPal 确认付款，然后我们再提交订单。",
       "orderSummary": "订单摘要",
@@ -1713,6 +1715,7 @@
       "alipay": "支付宝"
     },
     "ordersView": {
+      "more": "更多",
       "backToOrders": "我的订单",
       "payByDeadline": "尚未扣款。请在 {deadline} 前完成付款，逾期订单将自动取消。",
       "yourOrders": "我的订单",

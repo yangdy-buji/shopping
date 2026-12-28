@@ -1595,9 +1595,11 @@
       "contactName": "Picked up by",
       "contactPhone": "Mobile number",
       "phoneInvalid": "Enter a valid mobile number",
-      "contactHint": "We''ll text this person when the order is ready."
+      "contactHint": "The staff may ask for the last 4 digits of this number at pickup."
     },
     "checkoutView": {
+      "pickupTerms": "I understand that orders not picked up in time aren't refunded. I can still get a refund for quality problems or if the store can't prepare my order.",
+      "pickupTermsAsk": "Tick the box above before you pay.",
       "payment": "Payment",
       "youllApproveThePaymentWith": "You''ll approve the payment with PayPal, then we place your order.",
       "orderSummary": "Order summary",
@@ -1713,6 +1715,7 @@
       "alipay": "Alipay"
     },
     "ordersView": {
+      "more": "More",
       "backToOrders": "Your orders",
       "payByDeadline": "You haven''t been charged. Pay by {deadline} to keep this order; after that it will be canceled automatically.",
       "yourOrders": "Your orders",

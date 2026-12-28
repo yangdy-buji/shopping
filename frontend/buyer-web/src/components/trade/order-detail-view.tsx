@@ -259,6 +259,14 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
     }
   };
 
+  const cancelPaid = cancelAfterPay && (
+    <ConfirmCancel
+      label={cancelLabel(cancelAfterPay.deadline, ta)}
+      question={pickup?.cancelNeedsStoreCheck && !zeroPay ? tr("cancelPickupQuestion") : zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
+      onConfirm={doCancelAfterPay}
+    />
+  );
+
   return (
     <div className="space-y-6">
       <Link href="/orders" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-700"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false" className="mr-1"><path d="M15 6l-6 6 6 6" /></svg>{tr("backToOrders")}</Link>
@@ -393,13 +401,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
         {cancel?.enabled && (
           <ConfirmCancel label={tr("cancelOrder")} question={siblings > 1 ? tr("cancelAllQuestion", { count: siblings }) : tr("cancelQuestion")} onConfirm={() => doCancel(false)} />
         )}
-        {cancelAfterPay?.enabled && (
-          <ConfirmCancel
-            label={cancelLabel(cancelAfterPay.deadline, ta)}
-            question={pickup?.cancelNeedsStoreCheck && !zeroPay ? tr("cancelPickupQuestion") : zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
-            onConfirm={doCancelAfterPay}
-          />
-        )}
+        {cancelAfterPay?.enabled && !pickup && cancelPaid}
         {confirmReceipt?.enabled && <ConfirmReceipt deadline={confirmReceipt.deadline} onConfirm={doConfirmReceipt} />}
         {rebuy?.enabled && (
           <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>
@@ -411,6 +413,13 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
         )}
         {modifyAddress?.enabled && !changingAddress && (
           <Button variant="secondary" onClick={() => setChangingAddress(true)}>{tr("changeAddress")}</Button>
+        )}
+        {/* 自提单默认不露出取消，收在“更多”里（用户 2026-12-28，cn-#144） */}
+        {cancelAfterPay?.enabled && pickup && (
+          <details className="text-sm" data-testid="order-more">
+            <summary className="cursor-pointer text-ink-muted">{tr("more")}</summary>
+            <div className="mt-2">{cancelPaid}</div>
+          </details>
         )}
         {remove?.enabled && (
           <ConfirmAction

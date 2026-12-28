@@ -27,6 +27,7 @@ import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.promotion.api.QuoteMode;
+import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderAttributionQueryApi;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -450,6 +451,7 @@ public class OrderPlacementService {
             bizCodes.add(o.bizCode);
             boolean hasGroupAttrs = o.extAttrs != null;
             attachAnonId(o, anonId);
+            attachPickupTerms(o);
             boolean testOrder = TestGoods.any(ctx);
             if (testOrder) {
                 o.tags = TEST_TAGS;
@@ -512,6 +514,15 @@ public class OrderPlacementService {
             // 匿名访客 id 随子单保存（平台 SPI K1，评审页 B10）：系统写入的 plat. 键，不经子单参数白名单，也不进 OrderCreated 的子单参数
             Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(o.extAttrs));
             ext.put(OrderAttributionQueryApi.ANON_ID_ATTR, anonId);
+            o.extAttrs = TradeJson.write(ext);
+        }
+    }
+
+    /** 自提单记下买家同意的条款版本（提交时已校验，cn-#144）；同意时间即下单时间。 */
+    private static void attachPickupTerms(TradeOrderRow o) {
+        if (o.pickupStoreId != null) {
+            Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(o.extAttrs));
+            ext.put("plat.pickup_terms", CheckoutApi.PICKUP_TERMS);
             o.extAttrs = TradeJson.write(ext);
         }
     }

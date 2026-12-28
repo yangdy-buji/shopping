@@ -268,6 +268,13 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
             throw priceChanged(calc.result(), changeReasons(snapshot, calc));
         }
+        // 自提须同意“逾期未取不退款”（cn-#144）：前端已拦，这里防止绕过页面或旧版小程序漏传
+        if (calc.input().activePickup() != null
+                && (cmd.acceptedTermsVersions() == null
+                        || !cmd.acceptedTermsVersions().contains(com.yuanyuan.trade.api.CheckoutApi.PICKUP_TERMS))) {
+            abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+            throw new BizException(TradeError.TRADE_PICKUP_TERMS_REQUIRED);
+        }
         // 计价内的阻断警告已由 SUMMARY 步骤抛出（上面的 catch）；这里拦的是结算页补充的阻断警告（CheckoutViews：ADDRESS_REQUIRED、
         // RISK_*），它们不经计价流水线。ADDRESS_REQUIRED 单独映射错误码，前端引导选地址
         PriceWarning blocking =

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PickupPage, { generateMetadata } from "@/app/pickup/[token]/page";
 import { orderDetail } from "@/lib/trade.fixture";
@@ -115,7 +115,12 @@ describe("订单页", () => {
     const cancel = { code: "CANCEL_AFTER_PAY", enabled: true, deadline: "2099-01-01T00:00:00Z" };
     serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, selfService: false, cancelNeedsStoreCheck: true }, { actions: [cancel] }) }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", body: {} });
     render(<OrderDetailView orderNo="S1" />);
-    fireEvent.click(await screen.findByRole("button", { name: /Cancel/ }));
+    // 取消收在“更多”里，默认不露出
+    const more = (await screen.findByTestId("order-more")) as HTMLDetailsElement;
+    expect(more.open).toBe(false);
+    expect(within(more).getByText(/^Cancel/)).toBeTruthy();
+    fireEvent.click(within(more).getByText("More"));
+    fireEvent.click(within(more).getByText(/^Cancel/));
     expect(await screen.findByText(/Cancel this order\? You'll get a full refund once the store confirms/)).toBeTruthy();
     routes.push({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, refunding: true, cancelWaitingForStore: true }) });
     fireEvent.click(screen.getByRole("button", { name: /^Yes/ }));
