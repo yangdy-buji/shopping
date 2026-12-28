@@ -158,7 +158,7 @@ export function CheckoutView({ sid }: { sid: string }) {
   useEffect(() => {
     tradeApi.session(sid).then(setPage, (e) => {
       if (e instanceof ApiError && e.code === "CHECKOUT_SESSION_EXPIRED") {
-        // 这次结算已经下单（手机跳支付 App 后浏览器重新加载了本页，或按了返回）：去支付结果页，不当作过期（cn-#139）
+        // 这次结算已经下单（手机跳支付 App 后浏览器重新加载了本页，或按了返回）：去支付结果页，不当作过期（cn-#140）
         const placed = e.details?.parentOrderNo;
         if (typeof placed === "string" && placed) {
           router.replace(paymentResultHref(placed));

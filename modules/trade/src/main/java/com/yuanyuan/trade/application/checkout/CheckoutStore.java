@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * 结算会话的 Redis 存储（交易“Redis 键”）：会话 trade:checkout:session:{sid}（30 分钟，每次读写续期，Lua 比较 version 后写回）、
  * 最近一次计算结果 trade:checkout:result:{sid}（同有效期）、计价快照 trade:submit_token:{token}（10 分钟）、
- * 已下单标记 trade:checkout:placed:{sid}（1 天，值为 用户:父单号，刷新已提交的结算页时据此转到支付结果页，cn-#139）、
+ * 已下单标记 trade:checkout:placed:{sid}（1 天，值为 用户:父单号，刷新已提交的结算页时据此转到支付结果页，cn-#140）、
  * 提交处理中标记 trade:submit_token:{token}:processing（防并发重复提交，带 TTL，失败时删除恢复可用）。
  */
 @Component

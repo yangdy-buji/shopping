@@ -444,7 +444,7 @@ class CheckoutService implements CheckoutApi {
             String source = sid == null ? null : redis.opsForValue().get("trade:checkout:source:" + sid);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("source", source == null ? CheckoutSource.FROM_CART.name() : source);
-            // 已提交成功的结算：带上父单号，前端转到支付结果页（手机跳支付 App 后浏览器可能重新加载结算页，cn-#139）
+            // 已提交成功的结算：带上父单号，前端转到支付结果页（手机跳支付 App 后浏览器可能重新加载结算页，cn-#140）
             String placed = sid == null ? null : store.placedParent(sid, userId);
             if (placed != null) {
                 details.put("parentOrderNo", placed);

@@ -113,7 +113,7 @@ export function ConfirmCancel({ label, question, onConfirm }: { label: string; q
   );
 }
 
-/** justPaid：刚付完款从支付结果页转来（地址带 paid=1，cn-#139），顶部显示“付款成功”；是否已付款以订单状态为准。 */
+/** justPaid：刚付完款从支付结果页转来（地址带 paid=1，cn-#140），顶部显示“付款成功”；是否已付款以订单状态为准。 */
 export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string; justPaid?: boolean }) {
   const { taxInclusive } = useSiteParams();
   const ta = useTranslations("lib.aftersale");

@@ -7,7 +7,7 @@ import { CheckoutView } from "./checkout-view";
 import { OrderDetailView } from "./order-detail-view";
 import { PaymentResultView } from "./payment-result-view";
 
-/** 付款后回到网站（cn-#139）：直接看到订单详情；结算页被重新加载时不再回首页。 */
+/** 付款后回到网站（cn-#140）：直接看到订单详情；结算页被重新加载时不再回首页。 */
 const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@stripe/stripe-js", () => ({ loadStripe: vi.fn(async () => ({})) }));
