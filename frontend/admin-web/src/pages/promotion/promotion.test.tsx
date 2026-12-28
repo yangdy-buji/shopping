@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { CouponsTab } from "./CouponsTab";
 import { PromotionsPage, promotionActions, toPromotionRequest } from "./PromotionsPage";
+import { describeScope, toScope } from "./ScopeFields";
 import { CodesModal, IssueModal, templateActions, toTemplateRequest } from "./TemplatesTab";
 import { describePromotion, describeTemplate, errorText, money, toIso, toLocal, usd } from "./promotionApi";
 
@@ -72,6 +73,22 @@ describe("营销工具函数", () => {
     expect(
       toTemplateRequest({ name: "T", type: "AMOUNT_OFF", faceValue: "5", validityType: "FIXED", validFrom: "2026-12-01T00:00", validTo: "2026-12-31T00:00", distribution: "CODE", bearer: "SELLER", stackWithThreshold: false, returnOnRefund: false, newBuyerOnly: true, perUserLimit: 2 }),
     ).toMatchObject({ faceValue: m("5"), percentOff: undefined, validDays: undefined, stackWithThreshold: false, returnOnRefund: false, newBuyerOnly: true, perUserLimit: 2 });
+  });
+});
+
+describe("适用范围", () => {
+  it("说明文字", () => {
+    expect(describeScope(undefined)).toBe("全场通用");
+    expect(describeScope({ productIds: [], includeServices: false })).toBe("全场通用");
+    expect(describeScope({ excludeProductIds: ["1"] })).toBe("全场通用（部分商品除外）");
+    expect(describeScope({ productIds: ["1", "2"], categoryIds: ["5"], excludeOfferIds: ["3"] })).toBe("2 个商品、1 个类目（部分商品除外）");
+  });
+
+  it("带回表单不能改的条件，只有选全场通用才清空", () => {
+    const initial = { productIds: ["1"], brandIds: ["8"], offerIds: ["9"], excludeTagCodes: ["plat.x"], includeServices: true };
+    expect(toScope({ scopeMode: "LIMITED", productIds: ["2"] }, initial)).toMatchObject({ productIds: ["2"], brandIds: ["8"], offerIds: ["9"], excludeTagCodes: ["plat.x"], includeServices: true });
+    expect(toScope({ scopeMode: "ALL", productIds: ["1"] }, initial)).toEqual({ includeServices: true });
+    expect(toScope({ scopeMode: "ALL" }, { productIds: ["1"] })).toBeUndefined();
   });
 });
 
@@ -151,6 +168,51 @@ describe("满减与包邮", () => {
 });
 
 describe("券模板", () => {
+  const limited = { ...templates.items[0], id: "12", name: "Limited", purpose: "COMPENSATION", termsVersion: "v3", status: "PAUSED", scope: { productIds: ["77"], categoryIds: [], offerIds: ["5"], includeServices: false } };
+  const openEditor = async () => {
+    serve(
+      { method: "PUT", path: "/api/admin/v1/promotion/templates/12", body: { id: "12" } },
+      { path: "/api/admin/v1/offers", body: { items: [{ offerId: "1", productId: "77", title: "Ceramic Mug" }], total: 1, page: 1, size: 20 } },
+      { path: "/api/admin/v1/promotion/templates", body: { ...templates, items: [limited], total: 1 } },
+    );
+    renderPage(<PromotionsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "券模板与发券" }));
+    const row = (await screen.findByText("Limited")).closest("tr")!;
+    expect(within(row).getByText("1 个商品、1 个规格")).toBeTruthy();
+    fireEvent.click(within(row).getByRole("button", { name: /编\s*辑/ }));
+    return lastDialog();
+  };
+  const submit = async (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    return calls.find((c) => c.method === "PUT")!.body as Record<string, unknown>;
+  };
+
+  it("编辑限定商品的券：显示原范围，直接保存不改范围、用途与规则版本", async () => {
+    const dialog = await openEditor();
+    expect(await within(dialog).findByText("Ceramic Mug")).toBeTruthy();
+    expect(await submit(dialog)).toMatchObject({ purpose: "COMPENSATION", termsVersion: "v3", scope: { productIds: ["77"], offerIds: ["5"] } });
+  });
+
+  it("编辑限定商品的券：选全场通用才清空范围", async () => {
+    const dialog = await openEditor();
+    fireEvent.click(within(dialog).getByLabelText("全场通用"));
+    expect((await submit(dialog)).scope).toBeUndefined();
+  });
+
+  it("新建券选了指定商品但没选任何商品时不能保存", async () => {
+    serve({ path: "/api/admin/v1/promotion/templates", body: templates });
+    renderPage(<PromotionsPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "券模板与发券" }));
+    fireEvent.click(await screen.findByRole("button", { name: "新建券模板" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("券名称"), { target: { value: "X" } });
+    fireEvent.click(within(dialog).getByLabelText("指定商品或类目"));
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    expect(await within(dialog).findByText("请至少选择一个商品、类目或标签")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   it("列表、新建运费券、暂停、打开发券与优惠码", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/promotion/templates/9/status", status: 204 },

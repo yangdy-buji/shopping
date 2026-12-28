@@ -20,9 +20,10 @@ import {
   type TemplateItem,
   type TemplateRequest,
 } from "./promotionApi";
+import { ScopeFields, describeScope, scopeFormValues, toScope, type ScopeFormValues } from "./ScopeFields";
 import { t as tr } from "../../i18n";
 
-type FormValues = {
+type FormValues = ScopeFormValues & {
   name: string;
   type: string;
   faceValue?: string;
@@ -43,12 +44,16 @@ type FormValues = {
   bearer: string;
 };
 
-export function toTemplateRequest(v: FormValues, china = false): TemplateRequest {
+/** 表单 → 接口请求。接口按整份覆盖，表单里没有的字段（用途、规则版本、部分范围条件）从编辑前的模板带回。 */
+export function toTemplateRequest(v: FormValues, china = false, initial?: TemplateItem): TemplateRequest {
   // 金额币种按站点（china 缺省美国站，同运费模板 toRules）
   const money = (amount?: string | null) => toMoney(amount, siteCurrency(china));
   return {
     name: v.name,
     type: v.type,
+    purpose: initial?.purpose,
+    termsVersion: initial?.termsVersion,
+    scope: toScope(v, initial?.scope),
     faceValue: v.type === "PERCENT_OFF" ? undefined : money(v.faceValue),
     percentOff: v.type === "PERCENT_OFF" ? v.percentOff : undefined,
     maxDiscount: v.type === "PERCENT_OFF" ? money(v.maxDiscount) : undefined,
@@ -122,6 +127,7 @@ export function TemplatesTab({ creating, onCreated }: CreateProps) {
           { title: tr("名称"), dataIndex: "name" },
           { title: tr("类型"), dataIndex: "type", render: (v: string) => COUPON_TYPE[v] ?? v },
           { title: tr("券面"), render: (_, t) => describeTemplate(t) },
+          { title: tr("适用范围"), render: (_, t) => describeScope(t.scope) },
           {
             title: tr("发放"),
             render: (_, t) => (
@@ -197,7 +203,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
     if (!v) return;
     setSaving(true);
     try {
-      await promotionApi.saveTemplate(toTemplateRequest(v, china), initial?.id);
+      await promotionApi.saveTemplate(toTemplateRequest(v, china, initial), initial?.id);
       message.success(tr("已保存"));
       onSaved();
     } catch (e) {
@@ -230,6 +236,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
           returnOnRefund: initial?.returnOnRefund ?? true,
           budget: initial?.budget?.amount,
           bearer: initial?.bearer ?? "PLATFORM",
+          ...scopeFormValues(initial?.scope),
         }}
       >
         <Space wrap>
@@ -279,6 +286,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
             <Input aria-label={tr("门槛")} />
           </Form.Item>
         </Space>
+        <ScopeFields initial={initial?.scope} />
         <Form.Item name="validityType" label={tr("有效期")}>
           <Radio.Group
             options={[
