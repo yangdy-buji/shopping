@@ -55,8 +55,12 @@ import org.springframework.stereotype.Component;
 class DisputeLossCloser {
 
     private static final Logger log = LoggerFactory.getLogger(DisputeLossCloser.class);
-    static final Set<DeliveryStatus> NOT_OUT =
-            Set.of(DeliveryStatus.PENDING_LABEL, DeliveryStatus.PENDING_SELLER_SHIP, DeliveryStatus.LABELED);
+    static final Set<DeliveryStatus> NOT_OUT = Set.of(
+            DeliveryStatus.PENDING_LABEL,
+            DeliveryStatus.PENDING_SELLER_SHIP,
+            DeliveryStatus.PENDING_PICKUP_PREP,
+            DeliveryStatus.READY_FOR_PICKUP,
+            DeliveryStatus.LABELED);
     static final Set<DeliveryStatus> STOPPED = Set.of(DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);
 
     private final ConsumedEventGuard guard;

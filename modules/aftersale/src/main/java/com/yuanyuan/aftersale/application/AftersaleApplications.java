@@ -17,12 +17,14 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.RefundMath;
+import com.yuanyuan.aftersale.domain.RestockCondition;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.BuyerRisk;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Decision;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.Request;
 import com.yuanyuan.aftersale.domain.ServiceRefundRules;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -463,7 +465,13 @@ class AftersaleApplications {
         if (itemIds != null) {
             itemIds.forEach(id -> whole.put(id, null));
         }
-        return systemUnshipped(orderNo, whole, trigger, reasonCode, initiator, actor);
+        return systemUnshipped(orderNo, whole, trigger, reasonCode, initiator, actor, java.util.Set.of());
+    }
+
+    /** 自提单整单退款（变更 cn-#144）：unsellable 的行退款但不回可售库存。 */
+    String systemPickup(String orderNo, SystemTrigger trigger, java.util.Set<Long> unsellable) {
+        return systemUnshipped(
+                orderNo, java.util.Map.of(), trigger, trigger.name(), Initiator.SYSTEM, Actor.SYSTEM, unsellable);
     }
 
     /**
@@ -477,6 +485,17 @@ class AftersaleApplications {
             String reasonCode,
             Initiator initiator,
             Actor actor) {
+        return systemUnshipped(orderNo, requested, trigger, reasonCode, initiator, actor, java.util.Set.of());
+    }
+
+    private String systemUnshipped(
+            String orderNo,
+            java.util.Map<Long, Quantity> requested,
+            SystemTrigger trigger,
+            String reasonCode,
+            Initiator initiator,
+            Actor actor,
+            java.util.Set<Long> unsellable) {
         OrderContext ctx = facts.load(orderNo, "", false);
         ReasonDef reason = reasons.require(reasonCode);
         List<LineSpec> lines = new ArrayList<>();
@@ -520,6 +539,13 @@ class AftersaleApplications {
                 actor,
                 null,
                 null));
+        for (ItemRow it : a.items) {
+            if (unsellable.contains(it.itemId)) {
+                it.restockCondition = RestockCondition.DEFECTIVE.name();
+                it.updatedAt = s.nowUtc();
+                store.lines.updateItem(it);
+            }
+        }
         flow.intercepts.intercept(a);
         return a.no();
     }

@@ -39,6 +39,9 @@ class FulfillmentTodoCounts implements TodoCountApi {
             "RETURNED_TO_SENDER",
             "CLAIM_DEADLINE_SOON",
             "WORK_ORDER_UNASSIGNED",
+            "PICKUP_PREP_OVERDUE",
+            "PICKUP_TO_PREPARE",
+            "PICKUP_TO_CONFIRM",
             "VIRTUAL_FULFILLMENT_FAILED");
 
     private final JdbcClient jdbc;
@@ -106,6 +109,26 @@ class FulfillmentTodoCounts implements TodoCountApi {
                                     + " AND (risk_flag IS NULL OR risk_flag <> 'RTS_RECEIVED')");
                 case "CLAIM_DEADLINE_SOON" -> claims.countDueSoon();
                 // 上门服务：待派（自动派单失败或资质失效，留在 SCHEDULED；迭代 6 切片 6A）
+                // 门店自提（cn-#144）：过了预计备好时间；待备货；到期等店员确认包裹还在（与列表同一条件，售后、争议处理中的不算）
+                case "PICKUP_PREP_OVERDUE" ->
+                    jdbc.sql("SELECT COUNT(*) FROM pickup_order WHERE expected_ready_at < :now"
+                                    + " AND refund_requested_at IS NULL AND delivery_no IN (SELECT delivery_no"
+                                    + " FROM delivery_order WHERE status = 'PENDING_PICKUP_PREP')" + seller)
+                            .param("now", nowLdt)
+                            .param("seller", sellerId)
+                            .query(Long.class)
+                            .single();
+                case "PICKUP_TO_PREPARE" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM delivery_order WHERE status = 'PENDING_PICKUP_PREP'" + seller);
+                case "PICKUP_TO_CONFIRM" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM pickup_order WHERE expire_pending_at IS NOT NULL"
+                                    + " AND refund_requested_at IS NULL AND delivery_no IN (SELECT delivery_no"
+                                    + " FROM delivery_order WHERE status = 'READY_FOR_PICKUP'"
+                                    + " AND aftersale_hold IS NULL AND dispute_hold IS NULL)" + seller);
                 case "WORK_ORDER_UNASSIGNED" ->
                     count(
                             sellerId,

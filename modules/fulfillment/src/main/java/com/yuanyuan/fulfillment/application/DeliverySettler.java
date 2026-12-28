@@ -7,6 +7,8 @@ import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageRow;
+import com.yuanyuan.fulfillment.infrastructure.PickupOrderMapper;
+import com.yuanyuan.fulfillment.infrastructure.PickupOrderRow;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,10 +22,12 @@ class DeliverySettler {
 
     private final FulfillmentStore s;
     private final VoidService voids;
+    private final PickupOrderMapper pickups;
 
-    DeliverySettler(FulfillmentStore s, VoidService voids) {
+    DeliverySettler(FulfillmentStore s, VoidService voids, PickupOrderMapper pickups) {
         this.s = s;
         this.voids = voids;
+        this.pickups = pickups;
     }
 
     /** 扣减后整理发货单：作废未出库面单，按剩余数量决定 INTERCEPTED / CANCELLED / SHIPPED / 回到待打单。返回作废的包裹号。 */
@@ -53,6 +57,15 @@ class DeliverySettler {
                     .set("auto_label_at", null);
         } else if (nothingLeft) {
             u.set("status", terminal).set("intercepted_at", s.nowLdt()).set("auto_label_at", null);
+            if (PickupDesk.SHIP_MODE.equals(d.shipMode)) {
+                // 自提单取消：腾出取货号
+                pickups.update(
+                        null,
+                        new UpdateWrapper<PickupOrderRow>()
+                                .set("active_seq", null)
+                                .set("updated_at", s.nowLdt())
+                                .eq("delivery_no", d.deliveryNo));
+            }
         } else if (!voided.isEmpty() && DeliveryStatus.LABELED.name().equals(d.status)) {
             u.set("status", DeliveryStatus.PENDING_LABEL.name())
                     .set("label_attempts", 0)

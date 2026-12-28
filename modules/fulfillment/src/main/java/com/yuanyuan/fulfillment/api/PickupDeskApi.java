@@ -1,0 +1,107 @@
+package com.yuanyuan.fulfillment.api;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.Quantity;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 门店自提的门店侧操作（变更 cn-#144，设计 24 页 §5.4、§5.5）：备货、交货、延长与到期确认。deliveryNo 不存在或不属于该卖家抛 FUL_PICKUP_NOT_FOUND；
+ * 当前不允许的操作抛 FUL_PICKUP_NOT_ALLOWED，变体给出原因；有售后、争议或待复核的抛 FUL_AFTERSALE_HOLD / FUL_DISPUTE_HOLD / FUL_RISK_HOLD。
+ */
+public interface PickupDeskApi {
+
+    PageResult<PickupRow> list(PickupQuery query);
+
+    /** 已备好：占用取货号、生成取货码与标签令牌、起算保留期并发 PickupReady。不动库存（付款时已扣）。 */
+    PickupLabel markReady(DeskCommand cmd, int packageCount);
+
+    /** 无法备货：整单退款；unsellableItemIds 为缺少或损坏的行，退款时不回可售库存。备货中与待取货都可以。 */
+    void cannotPrepare(DeskCommand cmd, List<Long> unsellableItemIds, String reason);
+
+    /** 按买家出示的动态码，或 8 位取货码加取货人手机后 4 位查单；storeId 不符时照常返回并在 block 里写明。 */
+    PickupRow lookup(PickupLookup query);
+
+    /** 交货：出库并记签收，与买家取消、到期退款只有一个成功。 */
+    void handOver(HandOver cmd);
+
+    /** 补记交货：货已被拿走但没有扫码；过了最晚取货时间也可以记，reason 必填。 */
+    void recordHandedOver(DeskCommand cmd, String reason);
+
+    /** 延长保留 days 个营业日，累计不超过 fulfillment.pickup.extend-max-days；返回新的最晚取货时间。 */
+    Instant extend(DeskCommand cmd, int days);
+
+    /** 补打标签：换新令牌，旧标签失效；取货号不变。 */
+    PickupLabel reissueLabel(DeskCommand cmd);
+
+    /** 已到期的自提单，店员确认包裹还在货架上，发起退款。 */
+    void confirmExpired(DeskCommand cmd);
+
+    /** @param operatorId 店员账号 */
+    record DeskCommand(long sellerId, String deliveryNo, long operatorId) {}
+
+    /**
+     * @param method STAFF_CODE（店员核对取货码）/ SELF_SCAN（买家自助扫码，operatorId 为买家账号）
+     * @param storeId 交货门店，须与自提单一致
+     */
+    record HandOver(long sellerId, String deliveryNo, long storeId, String method, long operatorId, String note) {}
+
+    /**
+     * @param tab PREPARING / READY / TO_CONFIRM（已到期待确认）/ DONE / ALL
+     * @param keyword 订单号或取货号，可空
+     */
+    record PickupQuery(long sellerId, Long storeId, String tab, String keyword, PageQuery page) {}
+
+    record PickupLookup(long sellerId, long storeId, String token, String code, String phoneLast4) {
+        @Override
+        public String toString() {
+            return "PickupLookup[storeId=" + storeId + "]";
+        }
+    }
+
+    /** @param token 标签二维码的令牌，只在这里返回一次，库里只存哈希 */
+    record PickupLabel(String deliveryNo, String pickupNo, String token, int packageCount, Instant holdUntil) {
+        @Override
+        public String toString() {
+            return "PickupLabel[deliveryNo=" + deliveryNo + "]";
+        }
+    }
+
+    record PickupItem(long itemId, String title, Quantity quantity) {}
+
+    /**
+     * @param contactName 取货人姓名
+     * @param phoneMasked 掩码后的取货人手机号
+     * @param block 现在不能交货的原因（NOT_READY / WRONG_STORE / EXPIRED / REFUNDING / HOLD / CLOSED），可以交货为空
+     * @param handedMethod STAFF_CODE / SELF_SCAN / STAFF_RECORDED
+     */
+    record PickupRow(
+            String deliveryNo,
+            String orderNo,
+            long storeId,
+            String storeName,
+            String pickupNo,
+            DeliveryStatus status,
+            int packageCount,
+            List<PickupItem> items,
+            Money payAmount,
+            String contactName,
+            String phoneMasked,
+            Instant expectedReadyAt,
+            Instant readyAt,
+            Instant holdUntil,
+            boolean toConfirm,
+            String refundReason,
+            String block,
+            Instant handedOverAt,
+            String handedMethod,
+            Long handedBy,
+            String handedNote) {
+        @Override
+        public String toString() {
+            return "PickupRow[deliveryNo=" + deliveryNo + ", status=" + status + "]";
+        }
+    }
+}

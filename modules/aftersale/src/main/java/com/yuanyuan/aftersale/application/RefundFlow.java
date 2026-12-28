@@ -415,7 +415,10 @@ class RefundFlow {
                 continue;
             }
             it.restocked = true;
-            boolean resellable = unshipped || RestockCondition.isResellable(it.restockCondition);
+            // 未发货的一律回可售，门店标为缺少或损坏的除外（cn-#144）
+            boolean resellable = unshipped
+                    ? !RestockCondition.DEFECTIVE.name().equals(it.restockCondition)
+                    : RestockCondition.isResellable(it.restockCondition);
             stock.restore(new StockApi.RestoreCommand(
                     o.aftersaleNo, o.orderNo, it.itemId, warehouse, new Quantity(it.quantity), resellable, o.bizCode));
         }

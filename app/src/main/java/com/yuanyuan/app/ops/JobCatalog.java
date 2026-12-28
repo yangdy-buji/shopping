@@ -118,6 +118,7 @@ class JobCatalog {
             "supply.wallet-watermark", // 工单按未结去重，恢复后自动关闭
             "fulfillment.supplier-handoff", // 平台 SPI S6：行锁内复核 + 供应链按发货单号幂等建采购单
             "fulfillment.dropship-delivery-check", // 平台 SPI S8：签收轨迹写入幂等（同一状态不重复推进），待办只在为空时置
+            "fulfillment.pickup-expiry", // 门店自提：锁发货单后复核，提醒与到期各只处理一次
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "selection.signal-collect", // 平台 SPI X1：信号按来源、业务日、去重键唯一，采集记录覆盖，同一天重跑幂等
             "selection.pipeline", // 平台 SPI X2：按业务日断点续跑，当天完成后再跑直接结束；同一输入结果可重复

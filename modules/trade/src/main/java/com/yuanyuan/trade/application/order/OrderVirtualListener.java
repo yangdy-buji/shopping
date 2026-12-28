@@ -89,7 +89,13 @@ class OrderVirtualListener {
             deadline = at.plus(Duration.ofDays(days));
         }
         LocalDateTime now = now();
-        if (progress.markShipped(o.orderNo, utc(at), utc(deadline), now) == 1) {
+        if (progress.markShipped(
+                        o.orderNo,
+                        utc(at),
+                        utc(deadline),
+                        completion.afterDelivered().toSeconds(),
+                        now)
+                == 1) {
             orders.log(
                     o.orderNo,
                     OrderStatus.WAIT_SHIP.name(),

@@ -162,3 +162,7 @@
 
 ## 发布基线 BL-R09（变更 iteration-5 #870）
 - 补发（RESHIP）建单行金额为 0（`AftersaleFlow.itemRow`，与赠品同；买家申请、代客、召回换新都走这里）；无货转退款仍由 `ReshipFlow.reshipToRefund` 按件上限改写
+
+## 门店自提退款（变更 cn-#144，迁移 V202612229946）
+- 订阅 PickupRefundRequired → `AftersaleApplications.systemPickup`（SystemTrigger PICKUP_EXPIRED / PICKUP_UNAVAILABLE，原因码同名）整单仅退款（未发货）；没建出来转客服（来源 PICKUP_REFUND，幂等键发货单号）
+- 门店标为缺少或损坏的行 `restock_condition = DEFECTIVE`，`RefundFlow.restock` 对未发货退款也按它回残次，其余仍回可售

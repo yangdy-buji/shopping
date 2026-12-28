@@ -5,6 +5,8 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.events.trade.OrderCancelRequested;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.CancelRequestReason;
 import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderActionCodes;
@@ -47,6 +49,7 @@ class OrderCancelService {
     private final OrderViews views;
     private final OrderActionPolicy policy;
     private final OrderProgressMapper progress;
+    private final FulfillmentApi fulfillment;
     private final SysConfig config;
     private final AuditApi audit;
     private final IdGenerator ids;
@@ -58,6 +61,7 @@ class OrderCancelService {
             OrderViews views,
             OrderActionPolicy policy,
             OrderProgressMapper progress,
+            FulfillmentApi fulfillment,
             SysConfig config,
             AuditApi audit,
             IdGenerator ids,
@@ -67,6 +71,7 @@ class OrderCancelService {
         this.views = views;
         this.policy = policy;
         this.progress = progress;
+        this.fulfillment = fulfillment;
         this.config = config;
         this.audit = audit;
         this.ids = ids;
@@ -93,6 +98,13 @@ class OrderCancelService {
         boolean ops = operatorType == OperatorType.OPS;
         if (!"WAIT_SHIP".equals(o.status) || o.outboundAt != null) {
             // 已出库或已发货：转退货流程（契约 BuyerOrderApi.cancel 规定 TRADE_CANCEL_NOT_ALLOWED）
+            throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
+        }
+        // 自提刚交货、出库事件还没到时订单仍是待发货：直接问履约（cn-#144）
+        if ("PICKUP".equals(o.shipMode)
+                && fulfillment.listDeliveries(o.orderNo).stream()
+                        .anyMatch(
+                                d -> d.status() == DeliveryStatus.SHIPPED || d.status() == DeliveryStatus.DELIVERED)) {
             throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
         }
         policy.check(

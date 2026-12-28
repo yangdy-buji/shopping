@@ -7,9 +7,11 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.LineQuantity;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
+import com.yuanyuan.events.fulfillment.PackageDelivered;
 import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
@@ -22,7 +24,9 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ReturnReceiveResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
 import com.yuanyuan.fulfillment.api.TrackStatus;
+import com.yuanyuan.fulfillment.domain.ClaimStatus;
 import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
+import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ReturnToSenderReasons;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
@@ -166,6 +170,93 @@ class ShipmentProgress {
                 fo != null && fo.shippedEventAt != null);
     }
 
+    /**
+     * 不经承运商交出的包裹（送装服务方提货、门店自提交货）：按各行未发数量建一个无运单包裹，由调用方接着 {@link #shipPackage}。
+     * 已拦截（退款）的数量不计入，没有可发的行时返回 null。
+     */
+    String insertUntrackedPackage(DeliveryOrderRow d, String key, Instant now) {
+        List<DeliveryItemRow> open = s.items(d.deliveryNo).stream()
+                .filter(i -> FulfillmentStore.remaining(i).signum() > 0)
+                .toList();
+        if (open.isEmpty()) {
+            return null;
+        }
+        PackageRow p = new PackageRow();
+        p.id = s.ids.nextId();
+        p.packageNo = "PK" + p.id;
+        p.direction = Direction.OUTBOUND.name();
+        p.bizNo = d.deliveryNo;
+        p.orderNo = d.orderNo;
+        p.bizCode = s.bizCodeOfDelivery(d);
+        p.seq = 1;
+        p.sellerId = d.sellerId;
+        p.warehouseId = d.warehouseId;
+        p.trackingEditCount = 0;
+        p.costAdjustment = BigDecimal.ZERO;
+        p.signatureRequired = false;
+        p.chargeBuyer = false;
+        p.claimStatus = ClaimStatus.NONE.name();
+        p.currency = SiteContext.currencyCode();
+        p.status = PackageStatus.LABELED.name();
+        p.voidStatus = PackageVoidStatus.NONE.name();
+        p.voidAttempts = 0;
+        p.trackStatus = TrackStatus.PRE_TRANSIT.name();
+        p.signatureObtained = false;
+        p.deliveryPhoto = false;
+        p.staleAlerted = true;
+        p.destZip = d.receiverZip;
+        p.idempotencyKey = d.deliveryNo + "#" + key;
+        p.version = 0;
+        p.createdAt = FulfillmentStore.ldt(now);
+        p.updatedAt = p.createdAt;
+        s.packages.insert(p);
+        for (DeliveryItemRow i : open) {
+            PackageItemRow pi = new PackageItemRow();
+            pi.id = s.ids.nextId();
+            pi.packageNo = p.packageNo;
+            pi.itemId = i.itemId;
+            pi.quantity = FulfillmentStore.remaining(i);
+            s.packageItems.insert(pi);
+        }
+        return p.packageNo;
+    }
+
+    /** 无运单包裹的签收（没有承运商轨迹）：逐包裹记签收、发 PackageDelivered，再判整张发货单签收。 */
+    void deliverUntracked(DeliveryOrderRow d, Instant at) {
+        for (PackageRow p : s.packagesOf(d.deliveryNo)) {
+            if (!PackageStatus.OUTBOUND.name().equals(p.status)
+                    || TrackStatus.DELIVERED.name().equals(p.trackStatus)) {
+                continue;
+            }
+            int n = s.packages.update(
+                    null,
+                    new UpdateWrapper<PackageRow>()
+                            .set("track_status", TrackStatus.DELIVERED.name())
+                            .set("delivered_at", FulfillmentStore.ldt(at))
+                            .set("updated_at", s.nowLdt())
+                            .setSql("version = version + 1")
+                            .eq("package_no", p.packageNo)
+                            // 并发的轨迹回写已签收时不再重复发 PackageDelivered（变更 iteration-5 #852）
+                            .eq("status", PackageStatus.OUTBOUND.name())
+                            .and(w -> w.isNull("track_status").or().ne("track_status", TrackStatus.DELIVERED.name())));
+            if (n == 0) {
+                continue;
+            }
+            s.publish(new PackageDelivered(
+                    DomainEvent.newEventId(),
+                    p.packageNo,
+                    at,
+                    d.orderNo,
+                    d.buyerId,
+                    d.deliveryNo,
+                    p.packageNo,
+                    s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
+                    at,
+                    d.bizCode));
+        }
+        deliveryDeliveredCheck(d.deliveryNo, at);
+    }
+
     /** 包裹发出（扫码或首条揽收）；在调用方事务内。返回 false 表示已发出或不可发出。 */
     boolean shipPackage(String packageNo, Instant at) {
         PackageRow p = s.pkg(packageNo);
@@ -221,6 +312,7 @@ class ShipmentProgress {
                                         DeliveryStatus.PENDING_LABEL,
                                         DeliveryStatus.PENDING_SELLER_SHIP,
                                         DeliveryStatus.PENDING_PROVIDER_PICKUP,
+                                        DeliveryStatus.READY_FOR_PICKUP,
                                         DeliveryStatus.LABELED,
                                         DeliveryStatus.PARTIALLY_SHIPPED)));
         FulfillmentOrderRow fo =

@@ -161,6 +161,8 @@ export const AFS_REASON_TYPES: Record<string, string[]> = {
   CODE_NOT_NEEDED: ["REFUND_ONLY_SHIPPED"],
   CODE_INVALID: ["REFUND_ONLY_SHIPPED"],
   VOUCHER_EXPIRED: ["REFUND_ONLY_SHIPPED"],
+  PICKUP_EXPIRED: ["REFUND_ONLY_UNSHIPPED"],
+  PICKUP_UNAVAILABLE: ["REFUND_ONLY_UNSHIPPED"],
   OTHER: ["REFUND_ONLY_SHIPPED"],
 };
 
@@ -209,6 +211,8 @@ export const AFS_REASON: Record<string, string> = {
   CODE_NOT_NEEDED: t("兑换码不再需要"),
   CODE_INVALID: t("兑换码无效"),
   VOUCHER_EXPIRED: t("服务券过期未用完"),
+  PICKUP_EXPIRED: t("到期未取货"),
+  PICKUP_UNAVAILABLE: t("门店无法备货"),
   OTHER: t("其他"),
 };
 
@@ -232,6 +236,8 @@ export const SYSTEM_TRIGGER: Record<string, string> = {
   BUYER_CANCEL_REQUEST: t("买家申请取消"),
   EARLY_FRAUD_WARNING: t("发卡行欺诈预警"),
   VOUCHER_EXPIRED: t("服务券过期自动退"),
+  PICKUP_EXPIRED: t("到期未取货"),
+  PICKUP_UNAVAILABLE: t("门店无法备货"),
 };
 
 export const AFS_REFUND_STATUS: Record<string, string> = {

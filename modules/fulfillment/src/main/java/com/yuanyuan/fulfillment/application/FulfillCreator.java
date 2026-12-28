@@ -68,18 +68,21 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
     private final StockApi stock;
     private final WorkOrderCreator workOrderCreator;
     private final ExtensionExecutor extensions;
+    private final PickupDesk pickups;
 
     FulfillCreator(
             FulfillmentStore s,
             FulfillmentItemMapper fulfillmentItems,
             StockApi stock,
             WorkOrderCreator workOrderCreator,
-            ExtensionExecutor extensions) {
+            ExtensionExecutor extensions,
+            PickupDesk pickups) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
         this.workOrderCreator = workOrderCreator;
         this.extensions = extensions;
+        this.pickups = pickups;
     }
 
     @Transactional
@@ -170,7 +173,16 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                 d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();
                 d.autoLabelAt = null;
             }
+            if (cmd.pickup() != null) {
+                // 到店自提（cn-#144）：不打面单，等店员备好
+                d.shipMode = PickupDesk.SHIP_MODE;
+                d.status = DeliveryStatus.PENDING_PICKUP_PREP.name();
+                d.autoLabelAt = null;
+            }
             s.deliveries.insert(d);
+            if (cmd.pickup() != null) {
+                pickups.create(cmd, d, paidAt, now);
+            }
             Map<Long, BigDecimal> qty = new LinkedHashMap<>();
             for (AllocationView a : e.getValue()) {
                 qty.merge(a.itemId(), a.quantity().value(), BigDecimal::add);

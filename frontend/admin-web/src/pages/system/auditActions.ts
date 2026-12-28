@@ -90,6 +90,13 @@ export const AUDIT_ACTION: Record<string, string> = {
   "fulfillment:ship-by:register": t("发货：登记新的预计发货日"),
   "fulfillment:shipping-rule:save": t("物流设置：发货规则"),
   "fulfillment:virtual:retry": t("虚拟发放：重试"),
+  "fulfillment:pickup:ready": t("自提：已备好"),
+  "fulfillment:pickup:relabel": t("自提：补打标签"),
+  "fulfillment:pickup:unavailable": t("自提：无法备货"),
+  "fulfillment:pickup:hand-over": t("自提：交货"),
+  "fulfillment:pickup:record": t("自提：补记交货"),
+  "fulfillment:pickup:extend": t("自提：延长保留"),
+  "fulfillment:pickup:confirm-expired": t("自提：到期确认退款"),
   "fulfillment:voucher:redeem": t("服务券：核销"),
   "fulfillment:voucher:reverse": t("服务券：撤销核销"),
   // 库存与仓库

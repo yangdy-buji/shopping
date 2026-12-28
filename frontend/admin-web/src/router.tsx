@@ -48,6 +48,7 @@ const TechnicianPage = page(() => import("./pages/fulfillment/ServicePages"), "T
 const WorkOrdersPage = page(() => import("./pages/fulfillment/ServicePages"), "WorkOrdersPage");
 const ServiceCatalogPage = page(() => import("./pages/fulfillment/ServiceCatalogPage"), "ServiceCatalogPage");
 const StoresPage = page(() => import("./pages/fulfillment/StoresPage"), "StoresPage");
+const PickupDeskPage = page(() => import("./pages/fulfillment/PickupDeskPage"), "PickupDeskPage");
 const VoucherDeskPage = page(() => import("./pages/fulfillment/VoucherDeskPage"), "VoucherDeskPage");
 const ShippingCenterPage = page(() => import("./pages/fulfillment/ShippingCenterPage"), "ShippingCenterPage");
 const LedgerPage = page(() => import("./pages/settlement/LedgerPage"), "LedgerPage");
@@ -160,6 +161,7 @@ export const PAGES: RouteObject[] = [
   { path: "selection/ai-stats", element: <AiStatsPage /> },
   { path: "sourcing-rules", element: <SourcingRulesPage /> },
   { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
+  { path: "fulfillment/pickups", element: <PickupDeskPage /> },
   { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },
   { path: "fulfillment/service-providers", element: <ServiceProvidersPage /> },
   { path: "fulfillment/service-catalog", element: <ServiceCatalogPage /> },

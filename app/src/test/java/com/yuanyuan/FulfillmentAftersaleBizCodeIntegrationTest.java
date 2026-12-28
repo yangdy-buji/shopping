@@ -1234,7 +1234,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 null,
                 null,
                 Map.of(),
-                bizCode);
+                bizCode,
+                null);
     }
 
     static FulfillmentLineDto line(

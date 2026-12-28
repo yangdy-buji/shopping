@@ -31,6 +31,7 @@ import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.fulfillment.PackageLost;
 import com.yuanyuan.events.fulfillment.PackageRecovered;
 import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
+import com.yuanyuan.events.fulfillment.PickupRefundRequired;
 import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
 import com.yuanyuan.events.fulfillment.ReturnShipmentException;
 import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
@@ -71,6 +72,7 @@ import org.springframework.stereotype.Component;
 class AftersaleEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(AftersaleEventListener.class);
+    static final String PICKUP_CASE_SOURCE = "PICKUP_REFUND";
     static final String VOUCHER_EXPIRY_CASE_SOURCE = "VOUCHER_EXPIRY_REFUND";
 
     private final ConsumedEventGuard guard;
@@ -195,6 +197,30 @@ class AftersaleEventListener {
                             "SHIPMENT_DELAY",
                             Initiator.SYSTEM,
                             Actor.SYSTEM));
+        }
+    }
+
+    /** 自提单到期未取或无法备货（变更 cn-#144）：整单退款；没建出来时货仍在门店且不能再交，转客服待办。 */
+    @ApplicationModuleListener
+    void on(PickupRefundRequired e) {
+        if (!guard.firstTime(e.eventId(), "aftersale.pickupRefundRequired")) {
+            return;
+        }
+        SystemTrigger trigger =
+                "EXPIRED".equals(e.reason()) ? SystemTrigger.PICKUP_EXPIRED : SystemTrigger.PICKUP_UNAVAILABLE;
+        String no = systemSafe(
+                "PICKUP:" + e.deliveryNo() + ":" + e.eventId(),
+                () -> apps.systemPickup(e.orderNo(), trigger, java.util.Set.copyOf(e.unsellableItemIds())));
+        if (no == null) {
+            s.txNew(st -> cs.openSystemCase(new CsCaseInternalApi.OpenSystemCaseCommand(
+                    PICKUP_CASE_SOURCE,
+                    e.deliveryNo(),
+                    e.orderNo(),
+                    null,
+                    e.buyerId(),
+                    e.sellerId(),
+                    "Refund review for pickup order " + e.orderNo(),
+                    Priority.P2)));
         }
     }
 

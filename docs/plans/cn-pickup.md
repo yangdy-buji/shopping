@@ -62,6 +62,13 @@
 
 ## P3 履约与后台
 
+已完成。以实现为准：`cannotPrepare` 收不能再卖的行号；取货页是独立的“门店自提”（`/fulfillment/pickups`），不并入核销台；PickupReady、PickupExpiring 已发出，通知在 P4 接入。
+
+P4 打开开关前必须处理（P3 复核时发现）：
+
+- 交货会发 `PackageShipped` 与 `OrderDelivered`，现有“已发货 / 已送达”站内信和邮件会发给自提买家，要屏蔽或换文案。
+- 改派只看已建好的发货单，建单前拦不住；改为按订单 `ship_mode` 判断。
+
 - 表 `pickup_order`；`DeliveryStatus` 加 `PENDING_PICKUP_PREP`、`READY_FOR_PICKUP`，逐个核对所有引用处。
 - `PickupDeskApi`：`list`、`markReady`、`cannotPrepare(lines, reason)`、`lookup`、`handOver(HandOverCommand)`、`recordHandedOver`、`extend`、`reissueLabel`、`confirmExpired`；权限 `fulfillment:pickup`。
 - `handOver` 是唯一的交货入口：条件更新 + 售后、争议、到期检查，发现有事件 `PackageShipped` / `OrderShipped` / `OrderDelivered`。

@@ -2768,7 +2768,8 @@ class CnSiteIntegrationTest {
                 null,
                 null,
                 Map.of(),
-                "self.vsshop.2c"));
+                "self.vsshop.2c",
+                null));
         String deliveryNo = fulfilled.deliveryNos().getFirst();
 
         // 发货设置“打单时通知快递员上门取件”缺省关；打开后发货单也带 IsNotice = 0 与取件时段（cn-#119）
@@ -3539,7 +3540,8 @@ class CnSiteIntegrationTest {
             @Autowired com.yuanyuan.product.api.CatalogAdminApi catalog,
             @Autowired com.yuanyuan.product.api.OfferSellerApi offers,
             @Autowired com.yuanyuan.product.api.PriceSellerApi prices,
-            @Autowired com.yuanyuan.product.api.EntityTagApi tags) {
+            @Autowired com.yuanyuan.product.api.EntityTagApi tags)
+            throws Exception {
         long user = 97_501L;
         jdbc.sql("INSERT INTO `user` (id, phone, register_source, created_at, updated_at)"
                         + " VALUES (:u, '+8613800975010', 'SMS', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
@@ -3728,11 +3730,447 @@ class CnSiteIntegrationTest {
 
             // 门店那一件已被占：默认仓还有货，也不能再自提
             assertThat(buy.apply(1).pickup().reason()).isEqualTo("STOCK_SHORT");
+
+            // 付款后的备货、交货、退款（P3）；每次先给门店补一件货，走真实结算与微信支付桩
+            var beforePay = new java.util.concurrent.atomic.AtomicReference<Runnable>(() -> {});
+            java.util.function.Supplier<String> paid = () -> {
+                jdbc.sql("UPDATE stock SET available = available + 1, in_stock = 1 WHERE offer_id = :o"
+                                + " AND warehouse_id = :w")
+                        .param("o", offer)
+                        .param("w", storeWarehouse)
+                        .update();
+                var chosen = act.apply(
+                        act.apply(buy.apply(1), toPickup),
+                        new com.yuanyuan.trade.api.CheckoutAction.SetPickupContact("李四", "13800975011"));
+                String parent = submit.apply(chosen).parentOrderNo();
+                beforePay.getAndSet(() -> {}).run();
+                return payForPickup(user, parent, chosen.price().payAmount());
+            };
+            pickupIsPreparedHandedOverOrRefunded(user, offer, storeWarehouse, store.id(), paid);
+            pickupKeepsWorkingAfterTheStoreChanges(store.id(), paid, beforePay);
+            pickupDeskOverHttp(store.id(), paid);
         } finally {
             jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.pickup'")
                     .update();
             featureFlags.invalidate();
         }
+    }
+
+    /** 付款并等履约建好自提单；返回发货单号。 */
+    /** 自提单不能被打快递面单：没有自动打单时间，批量打单也不生成包裹。 */
+    private void noCarrierLabel(String deliveryNo) {
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM delivery_order WHERE delivery_no = :d AND auto_label_at IS NULL")
+                        .param("d", deliveryNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        sellerFulfillment.batchCreateLabels(new com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchLabelCommand(
+                1L, List.of(deliveryNo), List.of(), 7L));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM package WHERE biz_no = :d")
+                        .param("d", deliveryNo)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    /** 付款前或待取货时门店改了设置：备好后加停业日会顺延；关闭自提、清空营业时间并停用门店，已下的单照常备货与交货。 */
+    private void pickupKeepsWorkingAfterTheStoreChanges(
+            long store,
+            java.util.function.Supplier<String> paid,
+            java.util.concurrent.atomic.AtomicReference<Runnable> beforePay) {
+        var desk = applicationContext.getBean(com.yuanyuan.fulfillment.api.PickupDeskApi.class);
+        java.util.function.Function<String, com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand> cmd =
+                no -> new com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand(1L, no, 7L);
+        Map<String, Object> was = jdbc.sql(
+                        "SELECT business_hours, staffed_hours, pickup_enabled, status FROM store" + " WHERE id = :s")
+                .param("s", store)
+                .query()
+                .singleRow();
+
+        String closing = paid.get();
+        desk.markReady(cmd.apply(closing), 1);
+        // 保留期本来刚到；之后三天临时停业，应顺延而不是提醒或退款
+        var today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
+        jdbc.sql("UPDATE store SET business_hours = JSON_SET(business_hours, '$.closedDates', CAST(:c AS JSON))"
+                        + " WHERE id = :s")
+                .param(
+                        "c",
+                        java.util.stream.IntStream.rangeClosed(-3, 3)
+                                .mapToObj(i -> "\"" + today.plusDays(i) + "\"")
+                                .collect(java.util.stream.Collectors.joining(",", "[", "]")))
+                .param("s", store)
+                .update();
+        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 7 DAY,"
+                        + " hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
+                .param("d", closing)
+                .update();
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(desk, "scan", 50);
+        assertThat(pickupRow(closing))
+                .containsEntry("reminded_at", null)
+                .containsEntry("expire_pending_at", null)
+                .containsEntry("refund_requested_at", null);
+        assertThat((java.time.LocalDateTime) pickupRow(closing).get("hold_until"))
+                .isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(3));
+
+        beforePay.set(() -> jdbc.sql("UPDATE store SET business_hours = NULL, staffed_hours = NULL,"
+                        + " pickup_enabled = 0, status = 'DISABLED' WHERE id = :s")
+                .param("s", store)
+                .update());
+        String orphan = paid.get();
+        assertThat(pickupRow(orphan).get("expected_ready_at")).isNull();
+        assertThat(desk.markReady(cmd.apply(orphan), 1).holdUntil())
+                .isAfter(Instant.now().plus(java.time.Duration.ofDays(6)));
+        for (String no : List.of(closing, orphan)) {
+            desk.handOver(
+                    new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, no, store, "STAFF_CODE", 7L, null));
+            assertThat(pickupRow(no)).containsEntry("status", "DELIVERED");
+        }
+        jdbc.sql("UPDATE store SET business_hours = :b, staffed_hours = :f, pickup_enabled = :p, status = :st"
+                        + " WHERE id = :s")
+                .param("b", was.get("business_hours"))
+                .param("f", was.get("staffed_hours"))
+                .param("p", was.get("pickup_enabled"))
+                .param("st", was.get("status"))
+                .param("s", store)
+                .update();
+    }
+
+    /** 后台接口：未登录拒绝；各页签（含空）能打开；按订单号与取货号能搜到；备好留操作日志；备货超时进待办。 */
+    private void pickupDeskOverHttp(long store, java.util.function.Supplier<String> paid) throws Exception {
+        String desk = "/api/admin/v1/fulfillment/pickups";
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient admin = browser(cookies);
+        assertThat(getPath(admin, desk).statusCode()).isEqualTo(401);
+        var first = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .readTree(post(
+                                admin,
+                                cookies,
+                                "/api/admin/v1/auth/login",
+                                "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}")
+                        .body());
+        String totp = (String) Class.forName("com.yuanyuan.user.domain.Totp")
+                .getMethod("code", String.class, long.class)
+                .invoke(null, first.get("totpSecret").asString(), Instant.now().getEpochSecond() / 30);
+        HttpResponse<String> enrolled = post(
+                admin,
+                cookies,
+                "/api/admin/v1/auth/mfa/enroll",
+                "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\"" + totp + "\"}");
+        assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+
+        String no = paid.get();
+        String order = String.valueOf(pickupRow(no).get("order_no"));
+        jdbc.sql(
+                        "UPDATE pickup_order SET expected_ready_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
+                .param("d", no)
+                .update();
+        assertThat(fulfillmentTodo("PICKUP_PREP_OVERDUE")).isEqualTo(1L);
+        assertThat(fulfillmentTodo("PICKUP_TO_PREPARE")).isEqualTo(1L);
+        assertThat(fulfillmentTodo("PICKUP_TO_CONFIRM")).isZero();
+        java.util.function.Function<String, String> get = q -> {
+            try {
+                HttpResponse<String> r = getPath(admin, desk + q);
+                assertThat(r.statusCode()).as(q + " " + r.body()).isEqualTo(200);
+                return r.body();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        assertThat(get.apply("/stores")).contains("余杭店");
+        assertThat(get.apply("?tab=PREPARING&storeId=" + store)).contains(no);
+        assertThat(get.apply("?tab=READY")).doesNotContain(no);
+        assertThat(get.apply("?tab=TO_CONFIRM")).contains("\"total\":0");
+        assertThat(get.apply("?tab=DONE")).contains("余杭店").doesNotContain(no);
+        HttpResponse<String> ready = post(admin, cookies, desk + "/" + no + "/ready", "{\"packageCount\":1}");
+        assertThat(ready.statusCode()).as(ready.body()).isEqualTo(200);
+        assertThat(ready.body()).contains("/pickup/");
+        String pickupNo = tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .readTree(ready.body())
+                .get("pickupNo")
+                .asString();
+        assertThat(get.apply("?tab=ALL&keyword=" + order)).contains(no).doesNotContain("13800975011");
+        assertThat(get.apply("?tab=READY&keyword=" + pickupNo)).contains(no);
+        eventually(() -> assertThat(getPath(admin, "/api/admin/v1/system/audit-logs?action=fulfillment:pickup:ready")
+                        .body())
+                .contains(no));
+    }
+
+    private long fulfillmentTodo(String type) {
+        return ((com.yuanyuan.common.todo.TodoCountApi) applicationContext.getBean("fulfillmentTodoCounts"))
+                .countTodo(com.yuanyuan.common.todo.TodoScope.OPS, 1L, List.of(type))
+                .get(type);
+    }
+
+    private String payForPickup(long user, String parent, com.yuanyuan.common.Money amount) {
+        var pay = payment.startPayment(new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                parent + ":req",
+                payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                        parent,
+                        com.yuanyuan.common.paytoken.PayerType.BUYER,
+                        user,
+                        amount,
+                        "NORMAL",
+                        Instant.now().plusSeconds(1800),
+                        Instant.now(),
+                        null)),
+                com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY,
+                null,
+                false,
+                "1.2.3.4",
+                "sess",
+                "vsshop.2c",
+                null,
+                "web",
+                null));
+        WECHATPAY.pay(pay.txnNo());
+        eventually(() -> assertThat(payment.syncByParentOrder(parent).status())
+                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+        eventually(() -> assertThat(jdbc.sql("SELECT status FROM delivery_order WHERE parent_order_no = :p")
+                        .param("p", parent)
+                        .query(String.class)
+                        .list())
+                .containsExactly("PENDING_PICKUP_PREP"));
+        return jdbc.sql("SELECT delivery_no FROM delivery_order WHERE parent_order_no = :p")
+                .param("p", parent)
+                .query(String.class)
+                .single();
+    }
+
+    private static void eventually(org.awaitility.core.ThrowingRunnable assertion) {
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(30))
+                .untilAsserted(assertion);
+    }
+
+    private Map<String, Object> pickupRow(String deliveryNo) {
+        return jdbc.sql("SELECT d.status, d.order_no, p.* FROM delivery_order d JOIN pickup_order p"
+                        + " ON p.delivery_no = d.delivery_no WHERE d.delivery_no = :d")
+                .param("d", deliveryNo)
+                .query()
+                .singleRow();
+    }
+
+    private Map<String, Object> stockRow(long offer, long warehouse) {
+        return jdbc.sql("SELECT available, committed, defective FROM stock WHERE offer_id = :o AND warehouse_id = :w")
+                .param("o", offer)
+                .param("w", warehouse)
+                .query()
+                .singleRow();
+    }
+
+    /** 系统退款单已建、货已拦下并回库。 */
+    private void pickupRefunded(String deliveryNo, String trigger) {
+        eventually(() -> {
+            assertThat(pickupRow(deliveryNo))
+                    .containsEntry("status", "INTERCEPTED")
+                    .containsEntry("active_seq", null);
+            assertThat(jdbc.sql("SELECT system_trigger FROM aftersale_order WHERE order_no = :o")
+                            .param("o", pickupRow(deliveryNo).get("order_no"))
+                            .query(String.class)
+                            .list())
+                    .containsExactly(trigger);
+            assertThat(jdbc.sql("SELECT i.restocked FROM aftersale_item i JOIN aftersale_order a"
+                                    + " ON a.aftersale_no = i.aftersale_no WHERE a.order_no = :o")
+                            .param("o", pickupRow(deliveryNo).get("order_no"))
+                            .query(Boolean.class)
+                            .list())
+                    .containsExactly(true);
+        });
+    }
+
+    private void pickupIsPreparedHandedOverOrRefunded(
+            long user, long offer, long warehouse, long store, java.util.function.Supplier<String> paid) {
+        var desk = applicationContext.getBean(com.yuanyuan.fulfillment.api.PickupDeskApi.class);
+        Object keys = applicationContext.getBean("virtualStore");
+        java.util.function.Function<String, com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand> cmd =
+                no -> new com.yuanyuan.fulfillment.api.PickupDeskApi.DeskCommand(1L, no, 7L);
+        java.util.function.BiFunction<String, Long, com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver> hand =
+                (no, st) -> new com.yuanyuan.fulfillment.api.PickupDeskApi.HandOver(1L, no, st, "STAFF_CODE", 7L, null);
+        Runnable scan = () -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(desk, "scan", 50);
+        java.util.function.BiConsumer<org.assertj.core.api.ThrowableAssert.ThrowingCallable, String> refused =
+                (call, code) -> assertThatThrownBy(call)
+                        .isInstanceOfSatisfying(
+                                com.yuanyuan.common.BizException.class,
+                                e -> assertThat(e.code()).isEqualTo(code));
+
+        // ---- 备好 → 凭码交货
+        String no = paid.get();
+        String order = String.valueOf(pickupRow(no).get("order_no"));
+        noCarrierLabel(no);
+        refused.accept(() -> desk.handOver(hand.apply(no, store)), "FUL_PICKUP_NOT_ALLOWED");
+        var label = desk.markReady(cmd.apply(no), 2);
+        assertThat(label.pickupNo()).isEqualTo("A-001");
+        assertThat(label.holdUntil()).isAfter(Instant.now().plus(java.time.Duration.ofDays(5)));
+        Map<String, Object> ready = pickupRow(no);
+        assertThat(ready).containsEntry("status", "READY_FOR_PICKUP").containsEntry("package_count", 2);
+        noCarrierLabel(no);
+        assertThat(ready.get("label_token_hash")).isEqualTo(Hashes.sha256Hex(label.token()));
+        refused.accept(() -> desk.markReady(cmd.apply(no), 1), "FUL_PICKUP_NOT_ALLOWED");
+        assertThat(desk.reissueLabel(cmd.apply(no)).token()).isNotEqualTo(label.token());
+        String code = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                keys, "decrypt", (Object) ready.get("code_cipher"));
+        java.util.function.BiFunction<String, String, com.yuanyuan.fulfillment.api.PickupDeskApi.PickupRow> look =
+                (c, last4) -> desk.lookup(
+                        new com.yuanyuan.fulfillment.api.PickupDeskApi.PickupLookup(1L, store, null, c, last4));
+        assertThat(look.apply(code, "5011")).satisfies(r -> {
+            assertThat(r.deliveryNo()).isEqualTo(no);
+            assertThat(r.block()).isNull();
+            assertThat(r.contactName()).isEqualTo("李四");
+            assertThat(r.phoneMasked()).doesNotContain("13800975011");
+        });
+        refused.accept(() -> look.apply(code, "0000"), "FUL_PICKUP_CODE_INVALID");
+        refused.accept(() -> desk.handOver(hand.apply(no, store + 1)), "FUL_PICKUP_NOT_ALLOWED");
+        assertThat(((Number) stockRow(offer, warehouse).get("committed")).intValue())
+                .isEqualTo(1);
+        desk.handOver(hand.apply(no, store));
+        desk.handOver(hand.apply(no, store)); // 重复点击
+        assertThat(pickupRow(no))
+                .containsEntry("status", "DELIVERED")
+                .containsEntry("handed_method", "STAFF_CODE")
+                .containsEntry("active_seq", null);
+        assertThat(((Number) stockRow(offer, warehouse).get("committed")).intValue())
+                .isZero();
+        refused.accept(() -> buyerOrders.cancel(user, order, null), "TRADE_CANCEL_NOT_ALLOWED");
+        // 出库与签收同时发生：不论哪个事件先到，自动完成都按签收后 10 天
+        eventually(() -> assertThat(jdbc.sql("SELECT CONCAT(status, ':', TIMESTAMPDIFF(HOUR, delivered_at,"
+                                + " auto_complete_at)) FROM trade_order WHERE order_no = :o")
+                        .param("o", order)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SHIPPED:240"));
+
+        // ---- 无法备货：整单退款，损坏的不回可售
+        String broken = paid.get();
+        Map<String, Object> before = stockRow(offer, warehouse);
+        long item = jdbc.sql("SELECT item_id FROM delivery_item WHERE delivery_no = :d")
+                .param("d", broken)
+                .query(Long.class)
+                .single();
+        refused.accept(() -> desk.cannotPrepare(cmd.apply(broken), List.of(), " "), "COMMON_INVALID_ARGUMENT");
+        desk.cannotPrepare(cmd.apply(broken), List.of(item), "外壳破损");
+        refused.accept(() -> desk.markReady(cmd.apply(broken), 1), "FUL_PICKUP_NOT_ALLOWED");
+        pickupRefunded(broken, "PICKUP_UNAVAILABLE");
+        assertThat(stockRow(offer, warehouse).get("available")).isEqualTo(before.get("available"));
+        assertThat(((java.math.BigDecimal) stockRow(offer, warehouse).get("defective"))
+                        .subtract((java.math.BigDecimal) before.get("defective")))
+                .isEqualByComparingTo("1");
+
+        // ---- 到期：门店开着自助取件，先等店员确认包裹还在；延长后撤回，再到期并确认后退款
+        String late = paid.get();
+        desk.markReady(cmd.apply(late), 1);
+        refused.accept(() -> desk.confirmExpired(cmd.apply(late)), "FUL_PICKUP_NOT_ALLOWED");
+        refused.accept(() -> desk.extend(cmd.apply(late), 8), "FUL_PICKUP_NOT_ALLOWED");
+        Runnable overdue = () -> jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY,"
+                        + " hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE delivery_no = :d")
+                .param("d", late)
+                .update();
+        overdue.run();
+        refused.accept(() -> desk.handOver(hand.apply(late, store)), "FUL_PICKUP_NOT_ALLOWED");
+        scan.run();
+        assertThat(pickupRow(late).get("expire_pending_at")).isNotNull();
+        assertThat(pickupRow(late).get("refund_requested_at")).isNull();
+        refused.accept(() -> desk.extend(cmd.apply(late), 3), "FUL_PICKUP_NOT_ALLOWED"); // 延长后仍早于现在
+        jdbc.sql("UPDATE pickup_order SET hold_from = UTC_TIMESTAMP(3) - INTERVAL 7 DAY WHERE delivery_no = :d")
+                .param("d", late)
+                .update();
+        assertThat(desk.extend(cmd.apply(late), 3)).isAfter(Instant.now());
+        assertThat(pickupRow(late).get("expire_pending_at")).isNull();
+        overdue.run();
+        Object available = stockRow(offer, warehouse).get("available");
+        desk.confirmExpired(cmd.apply(late));
+        pickupRefunded(late, "PICKUP_EXPIRED");
+        assertThat(((java.math.BigDecimal) stockRow(offer, warehouse).get("available"))
+                        .subtract((java.math.BigDecimal) available))
+                .isEqualByComparingTo("1");
+
+        // ---- 门店关了自助：到期前提醒一次；售后暂停期间不计，解除后重新起算；到期直接退款
+        jdbc.sql("UPDATE store SET self_pickup_enabled = 0 WHERE id = :s")
+                .param("s", store)
+                .update();
+        String plain = paid.get();
+        desk.markReady(cmd.apply(plain), 1);
+        java.util.function.Consumer<String> set =
+                v -> jdbc.sql("UPDATE pickup_order p JOIN delivery_order d ON d.delivery_no = p.delivery_no SET " + v
+                                + " WHERE p.delivery_no = :d")
+                        .param("d", plain)
+                        .update();
+        set.accept(
+                "p.hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY, p.hold_until = UTC_TIMESTAMP(3) + INTERVAL 5 HOUR");
+        scan.run();
+        Object reminded = pickupRow(plain).get("reminded_at");
+        assertThat(reminded).isNotNull();
+        scan.run();
+        assertThat(pickupRow(plain).get("reminded_at")).isEqualTo(reminded);
+        set.accept("p.hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR, d.aftersale_hold = 'AS-PK1'");
+        scan.run();
+        assertThat(pickupRow(plain).get("refund_requested_at")).isNull();
+        refused.accept(() -> desk.handOver(hand.apply(plain, store)), "FUL_AFTERSALE_HOLD");
+        tx.executeWithoutResult(t -> fulfillment.releaseDelivery(
+                "AS-PK1", String.valueOf(pickupRow(plain).get("order_no"))));
+        assertThat((java.time.LocalDateTime) pickupRow(plain).get("hold_until"))
+                .isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(5));
+        assertThat(pickupRow(plain).get("reminded_at")).isNull();
+        noCarrierLabel(plain); // 售后结束后也不会被排去打面单
+        set.accept(
+                "p.hold_from = UTC_TIMESTAMP(3) - INTERVAL 40 DAY, p.hold_until = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR");
+        scan.run();
+        pickupRefunded(plain, "PICKUP_EXPIRED");
+
+        // ---- 交货与退款同时发生：只有一个成功
+        for (int i = 0; i < 3; i++) {
+            String race = paid.get();
+            desk.markReady(cmd.apply(race), 1);
+            var go = new java.util.concurrent.CountDownLatch(1);
+            java.util.function.Function<Runnable, java.util.concurrent.CompletableFuture<Boolean>> run =
+                    r -> java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                        try {
+                            go.await();
+                            r.run();
+                            return true;
+                        } catch (com.yuanyuan.common.BizException e) {
+                            return false;
+                        } catch (InterruptedException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    });
+            var handed = run.apply(() -> desk.recordHandedOver(cmd.apply(race), "买家已取走"));
+            var refunded = run.apply(() -> desk.cannotPrepare(cmd.apply(race), List.of(), "找不到包裹"));
+            go.countDown();
+            assertThat(handed.join() ^ refunded.join()).isTrue();
+            if (handed.join()) {
+                assertThat(pickupRow(race)).containsEntry("status", "DELIVERED");
+            } else {
+                pickupRefunded(race, "PICKUP_UNAVAILABLE");
+            }
+        }
+
+        // ---- 买家取消与交货同时发生：要么已交货且不退款，要么已拦下并退款
+        String cancelled = paid.get();
+        String cancelledOrder = String.valueOf(pickupRow(cancelled).get("order_no"));
+        desk.markReady(cmd.apply(cancelled), 1);
+        var cancel = java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                buyerOrders.cancel(user, cancelledOrder, null);
+            } catch (com.yuanyuan.common.BizException e) {
+                assertThat(e.code()).isEqualTo("TRADE_CANCEL_NOT_ALLOWED");
+            }
+        });
+        try {
+            desk.handOver(hand.apply(cancelled, store));
+        } catch (com.yuanyuan.common.BizException e) {
+            assertThat(e.code()).startsWith("FUL_");
+        }
+        cancel.join();
+        eventually(() -> assertThat(pickupRow(cancelled).get("status")).isIn("DELIVERED", "INTERCEPTED"));
+        boolean gone = "DELIVERED".equals(pickupRow(cancelled).get("status"));
+        eventually(() -> assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM aftersale_order WHERE order_no = :o" + " AND status = 'REFUNDED'")
+                        .param("o", cancelledOrder)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(gone ? 0L : 1L));
     }
 
     private long pickupOffer(

@@ -66,6 +66,12 @@ public enum FulfillmentError implements ErrorCode {
             "This shipping provider can't be used right now. Check its setup and try again."),
     /** 发货数量不合法：包裹行数量须为正且不超过该行未发数量（2026-11-02 review 跟进 D，原误用 FUL_AFTERSALE_HOLD）。 */
     FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item."),
+    // ---- 门店自提（变更 cn-#144） ----
+    FUL_PICKUP_NOT_FOUND(ErrorCategory.NOT_FOUND, "Pickup order not found."),
+    /** 取货码或标签码不对、已过期，或手机后 4 位不匹配。 */
+    FUL_PICKUP_CODE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The pickup code is invalid or has expired."),
+    /** 现在不能备好、交货、延长或确认到期；变体给出原因。 */
+    FUL_PICKUP_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This isn't allowed for this pickup order right now."),
     // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----
     /** 虚拟商品履约配置（offer.fulfillment_config）不合法；变体见 {@link VirtualConfig.Issue}。 */
     FUL_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "The fulfillment settings for this item are invalid."),

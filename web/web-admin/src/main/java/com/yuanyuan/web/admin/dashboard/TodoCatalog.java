@@ -161,6 +161,24 @@ final class TodoCatalog {
                     List.of(Permissions.FULFILLMENT_SHIP),
                     "/fulfillment/shipping"),
             new Entry(
+                    "PICKUP_PREP_OVERDUE",
+                    "WAREHOUSE",
+                    "自提备货超时",
+                    List.of(Permissions.FULFILLMENT_PICKUP),
+                    "/fulfillment/pickups"),
+            new Entry(
+                    "PICKUP_TO_PREPARE",
+                    "WAREHOUSE",
+                    "待备货自提单",
+                    List.of(Permissions.FULFILLMENT_PICKUP),
+                    "/fulfillment/pickups"),
+            new Entry(
+                    "PICKUP_TO_CONFIRM",
+                    "WAREHOUSE",
+                    "到期待确认自提单",
+                    List.of(Permissions.FULFILLMENT_PICKUP),
+                    "/fulfillment/pickups?tab=TO_CONFIRM"),
+            new Entry(
                     "WORK_ORDER_UNASSIGNED",
                     "WAREHOUSE",
                     "待派服务工单",

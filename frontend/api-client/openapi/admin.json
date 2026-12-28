@@ -7,7 +7,7 @@
   "paths": {
     "/api/admin/v1/aftersales": {
       "get": {
-        "operationId": "list_11",
+        "operationId": "list_12",
         "parameters": [
           {
             "in": "query",
@@ -8491,7 +8491,7 @@
     },
     "/api/admin/v1/customer-reviews": {
       "get": {
-        "operationId": "list_10",
+        "operationId": "list_11",
         "parameters": [
           {
             "in": "query",
@@ -9663,6 +9663,369 @@
         "summary": "作废面单（出库前、未挂交接批次；发货单回到打单队列）",
         "tags": [
           "admin-shipping"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups": {
+      "get": {
+        "operationId": "list_10",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "storeId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultPickupDeskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自提单列表：tab = PREPARING / READY / TO_CONFIRM / DONE / ALL；keyword 为订单号或取货号",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/lookup": {
+      "post": {
+        "operationId": "lookup_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupDeskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查取货码：动态码，或 8 位取货码 + 取货人手机后 4 位（每名员工每分钟限次，与核销台共用）",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/stores": {
+      "get": {
+        "operationId": "stores_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PickupDeskStore"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自提门店（开通过自提的，含已停用，供筛选与交货时选择）",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/confirm-expired": {
+      "post": {
+        "operationId": "confirmExpired",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "到期单：确认包裹还在货架上，退款",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/extend": {
+      "post": {
+        "operationId": "extend_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupExtendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupExtended"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "延长保留期（营业日）",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/hand-over": {
+      "post": {
+        "operationId": "handOver",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupHandOverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "交货（重复点击只记一次）",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/label": {
+      "post": {
+        "operationId": "reissue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupDeskLabel"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补打标签：旧标签随即失效",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/ready": {
+      "post": {
+        "operationId": "ready",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupReadyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupDeskLabel"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已备好：生成取货号与包裹标签，通知买家来取",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/record": {
+      "post": {
+        "operationId": "recordHandedOver",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "补记交货：货已被取走但没有扫码；过期后也可以，原因必填",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/pickups/{deliveryNo}/unavailable": {
+      "post": {
+        "operationId": "unavailable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupUnavailableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "无法备货：整单退款；unsellableItemIds 为缺少或损坏、不回可售库存的行",
+        "tags": [
+          "admin-pickup-desk"
         ]
       }
     },
@@ -41153,6 +41516,29 @@
           }
         }
       },
+      "PageResultPickupDeskOrder": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickupDeskOrder"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PageResultPriceApprovalItem": {
         "type": "object",
         "properties": {
@@ -42021,6 +42407,209 @@
           "offlinePending": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PickupDeskItem": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupDeskLabel": {
+        "type": "object",
+        "properties": {
+          "deliveryNo": {
+            "type": "string"
+          },
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pickupNo": {
+            "type": "string"
+          },
+          "scanUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupDeskOrder": {
+        "type": "object",
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "expectedReadyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handedBy": {
+            "type": "string"
+          },
+          "handedMethod": {
+            "type": "string"
+          },
+          "handedNote": {
+            "type": "string"
+          },
+          "handedOverAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickupDeskItem"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payAmount": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "pickupNo": {
+            "type": "string"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundReason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "toConfirm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PickupDeskStore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupExtendRequest": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PickupExtended": {
+        "type": "object",
+        "properties": {
+          "holdUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PickupHandOverRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupLookupRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "phoneLast4": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupReadyRequest": {
+        "type": "object",
+        "properties": {
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PickupRecordRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PickupUnavailableRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "unsellableItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

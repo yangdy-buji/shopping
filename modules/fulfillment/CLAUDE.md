@@ -251,3 +251,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 门店自提（变更 cn-#144）
 - `api/PickupApi`（`application/PickupStores`）：可自提门店、发货点与预计备好时间；总开关 `fulfillment.pickup` 缺省关、只在中国站。库存够不够由交易按发货点预演
+- `api/PickupDeskApi`（`application/PickupDesk`，表 `pickup_order`，迁移 V202612229943）：备好、无法备货、查码、交货、补记、延长、补打标签、到期确认。每张 `ship_mode = PICKUP` 的发货单一行，状态只看 `delivery_order.status`（PENDING_PICKUP_PREP → READY_FOR_PICKUP → DELIVERED）
+- 所有写操作先 `deliveryForUpdate` 再判状态，与买家取消的 `DeliveryIntercepts` 同一把锁。`handOver` 与 `recordHandedOver` 是仅有的出库入口（共用 `deliver`：无运单包裹 → `shipPackage` → `deliverUntracked`），不要另写
+- 退款不在履约做：只记 `refund_requested_at` 并发 PickupRefundRequired；有此标记就不能备好或交货。售后暂停解除、争议胜诉时 `restartHold` 清标记并重新给完整保留期
+- 新状态在 `DeliveryStatus.AWAITING_OUTBOUND`（可拦截），不在 `FulfillmentStore.UNSHIPPED`（不计发货超期、不打面单）
+- 标签令牌只存 SHA-256、取货码存密文加 HMAC；门店一律按编号读，停用或关掉总开关不影响已下的单。自提单不能改派（web-admin `reallocate` 拒绝）

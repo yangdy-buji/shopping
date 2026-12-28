@@ -279,8 +279,8 @@ class DeliveryQueries {
             case "SELLER_SHIPPED" ->
                 w.eq("delivery_by", DeliveryBy.SELLER.name())
                         .in("status", FulfillmentStore.names(DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED));
-            case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.UNSHIPPED);
-            case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.UNSHIPPED);
+            case "RISK_HOLD" -> w.eq("risk_hold", 1).in("status", FulfillmentStore.INTERCEPTABLE);
+            case "DISPUTE_HOLD" -> w.isNotNull("dispute_hold").in("status", FulfillmentStore.INTERCEPTABLE);
             case "RESHIP" -> w.eq("delivery_type", "RESHIP");
             case "ALL" -> {}
             default ->
