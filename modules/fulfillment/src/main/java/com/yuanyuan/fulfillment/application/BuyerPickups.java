@@ -168,7 +168,8 @@ class BuyerPickups implements BuyerPickupApi {
                                         : "CLOSED".equals(block) ? "NOT_READY" : block,
                 store == null ? po.storeName : store.name(),
                 store == null ? null : store.phone(),
-                store == null ? Map.of() : PickupStores.hours(store.pickup().staffedHours()));
+                store == null ? Map.of() : PickupStores.hours(store.pickup().staffedHours()),
+                store == null ? Map.of() : PickupStores.hours(store.pickup().businessHours()));
     }
 
     /** 按逾期未取结案的，没有交到买家手里。 */

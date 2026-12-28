@@ -152,6 +152,15 @@ describe("订单页", () => {
     expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
   });
 
+  it("刚申请取消、门店确认标记还没写上：不再催取货、不给取货码，直接写明在等门店", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, cancelNeedsStoreCheck: true, cancelUntil: "2099-01-01T00:00:00Z" }, { progress: "CANCELLATION_IN_PROGRESS" }) });
+    render(<OrderDetailView orderNo="S1" />);
+    const panel = await screen.findByTestId("pickup-panel");
+    expect(panel.textContent).toContain("Cancellation requested.");
+    expect(panel.textContent).not.toContain("You can cancel until");
+    expect(screen.queryByRole("button", { name: "Show pickup code" })).toBeNull();
+  });
+
   it("已取货：显示取货时间；标题只在备货、待取、已取时改写", async () => {
     serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, status: "DELIVERED", pickedUpAt: "2027-01-04T10:00:00Z" }, { status: "SHIPPED" }) });
     render(<OrderDetailView orderNo="S1" />);
@@ -193,10 +202,26 @@ describe("扫包裹标签", () => {
     expect(screen.queryByRole("button", { name: "Confirm pickup" })).toBeNull();
   });
 
+  it("门店没开门时写明营业时间", async () => {
+    serve({ path: "/api/buyer/v1/pickups/T1", body: { ...scanned, block: "STORE_CLOSED", businessHours: { MONDAY: ["09:00-21:00"] } } });
+    render(<PickupScan token="T1" />);
+    expect((await screen.findByTestId("pickup-block")).textContent).toContain("09:00-21:00");
+  });
+
   it("标签无效或不是自己的包裹：只显示后端提示", async () => {
     serve({ path: "/api/buyer/v1/pickups/T1", status: 403, body: { code: "FUL_PICKUP_NOT_YOURS", message: "This isn't your package." } });
     render(<PickupScan token="T1" />);
     expect(await screen.findByText("This isn't your package.")).toBeTruthy();
+    expect(screen.getByText(/Check the pickup number/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("link", { name: "Your orders" }).getAttribute("href")).toBe("/orders");
     expect(screen.queryByText("A-0012")).toBeNull();
+  });
+
+  it("标签已失效：不让买家去找别的包裹", async () => {
+    serve({ path: "/api/buyer/v1/pickups/T1", status: 422, body: { code: "FUL_PICKUP_LABEL_INVALID", message: "This parcel label is no longer valid." } });
+    render(<PickupScan token="T1" />);
+    expect(await screen.findByText("This parcel label is no longer valid.")).toBeTruthy();
+    expect(screen.queryByText(/Check the pickup number/)).toBeNull();
   });
 });

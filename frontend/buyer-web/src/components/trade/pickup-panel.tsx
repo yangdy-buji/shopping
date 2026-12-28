@@ -27,14 +27,17 @@ export function pickupTitleKey(status: string | undefined, orderStatus: string |
 }
 
 /** 订单页的到店自提（cn-#144）：进度、取货码、门店与营业时间；代替收货地址和物流。 */
-export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { orderNo: string; orderStatus?: string; pickup: PickupInfo; onChanged: () => void }) {
+export function PickupPanel({ orderNo, orderStatus, canceling = false, pickup, onChanged }: { orderNo: string; orderStatus?: string; canceling?: boolean; pickup: PickupInfo; onChanged: () => void }) {
   const t = useTranslations("trade.pickup");
   const locale = useLocale();
   const time = usePickupTime();
   const [showCode, setShowCode] = useState(false);
   const [now] = useState(() => Date.now());
   const open = orderStatus === "WAIT_SHIP";
-  const ready = open && pickup.status === "READY_FOR_PICKUP" && !pickup.refunding;
+  // 刚提交取消时门店确认标记还没写上（异步）：按订单的取消状态先收起取货码，提示同一句话
+  const refunding = !!pickup.refunding || canceling;
+  const waiting = !!pickup.cancelWaitingForStore || (canceling && !!pickup.cancelNeedsStoreCheck);
+  const ready = open && pickup.status === "READY_FOR_PICKUP" && !refunding;
   const dayName = dayNameOf(locale);
   const hours = hoursText(pickup.businessHours, dayName, t("to"));
   const staffed = hoursText(pickup.staffedHours, dayName, t("to"));
@@ -47,15 +50,15 @@ export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { order
           {pickup.packageCount ? <span className="ml-3 text-ink-muted">{t("packages", { count: pickup.packageCount })}</span> : null}
         </p>
       )}
-      {open && pickup.cancelWaitingForStore && <p role="status" className="text-sm font-medium">{t("cancelWaiting")}</p>}
-      {open && pickup.refunding && !pickup.cancelWaitingForStore && <p role="status" className="text-sm font-medium">{t("refunding")}</p>}
-      {open && !pickup.refunding && pickup.status !== "READY_FOR_PICKUP" && (
+      {open && waiting && <p role="status" className="text-sm font-medium">{t("cancelWaiting")}</p>}
+      {open && refunding && !waiting && <p role="status" className="text-sm font-medium">{t("refunding")}</p>}
+      {open && !refunding && pickup.status !== "READY_FOR_PICKUP" && (
         <p className="text-sm">{pickup.expectedReadyAt ? t("expectedReady", { time: time(pickup.expectedReadyAt) }) : t("preparingNote")}</p>
       )}
       {pickup.pickedUpAt && <p className="text-sm">{t("pickedUpAt", { time: time(pickup.pickedUpAt) })}</p>}
       {pickup.closedUncollectedAt && <p role="status" className="text-sm font-medium">{t("closedUncollected", { time: time(pickup.closedUncollectedAt) })}</p>}
-      {open && !pickup.refunding && pickup.cancelUntil && Date.parse(pickup.cancelUntil) > now && (
-        <p className="text-sm text-ink-muted">{t("cancelUntil", { time: time(pickup.cancelUntil) })}</p>
+      {open && !refunding && pickup.cancelUntil && Date.parse(pickup.cancelUntil) > now && (
+        <p className="text-sm text-ink-muted">{t(ready ? "cancelUntilReady" : "cancelUntil", { time: time(pickup.cancelUntil) })}</p>
       )}
       {ready && (
         <div className="space-y-3">

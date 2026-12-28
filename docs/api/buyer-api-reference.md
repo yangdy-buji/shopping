@@ -6817,6 +6817,7 @@ string
 ```ts
 {
   block?: string
+  businessHours?: { [key: string]: string[] }
   items?: {
     quantity?: string
     title?: string
@@ -6848,6 +6849,7 @@ string
 ```ts
 {
   block?: string
+  businessHours?: { [key: string]: string[] }
   items?: {
     quantity?: string
     title?: string

@@ -12854,6 +12854,15 @@
           "block": {
             "type": "string"
           },
+          "businessHours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
           "items": {
             "type": "array",
             "items": {

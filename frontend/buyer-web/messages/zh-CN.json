@@ -1181,6 +1181,7 @@
       "buyerPaysReturnShipping": "（退货运费买家承担）",
       "freeReturnShipping": "，退货免运费",
       "pickupOnly": "仅支持到店自提，不能快递。",
+      "pickupTerm": "取货方式",
       "freshReturn": "生鲜不支持七天无理由退货；签收或自提后 {hours} 小时内有质量问题，可凭照片申请退款，不用寄回",
       "notReturnable": "不支持七天无理由退货",
       "warranty": "保修",
@@ -1826,7 +1827,8 @@
         "Completed": "完成",
         "CancellationRequested": "申请取消",
         "Canceled": "已取消",
-        "PickedUp": "取货"
+        "PickedUp": "取货",
+        "NotPickedUp": "逾期未取，已结案"
       },
       "cancelPickupQuestion": "确定取消订单吗？门店确认包裹还在后，全额原路退款。"
     },
@@ -2015,6 +2017,7 @@
       "pickedUpAt": "{time} 已取货",
       "closedUncollected": "门店已于 {time} 按逾期未取结案，不退款。有疑问请联系门店。",
       "cancelUntil": "{time} 前可以取消，之后门店开始备货，不能自己取消。",
+      "cancelUntilReady": "{time} 前可以取消，之后不能自己取消。",
       "cancelWaiting": "已申请取消。门店确认包裹还在后，全额原路退款。",
       "refunding": "正在退款，不能再取货。",
       "address": "门店地址",
@@ -2041,6 +2044,8 @@
       "doneNote": "{time} 已登记取货。",
       "viewOrder": "查看订单",
       "findStaff": "请找店员取货",
+      "wrongLabelHint": "请核对包裹上的取货号，找到你自己的包裹再扫码。",
+      "myOrders": "我的订单",
       "block": {
         "SELF_OFF": "该门店现在不能自助取件。",
         "STORE_CLOSED": "门店现在未营业。",

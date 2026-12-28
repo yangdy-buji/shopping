@@ -100,7 +100,8 @@ final class PickupResponses {
             String block,
             String storeName,
             String storePhone,
-            Map<String, List<String>> staffedHours) {
+            Map<String, List<String>> staffedHours,
+            Map<String, List<String>> businessHours) {
         static ScannedPickupResponse of(BuyerPickupApi.ScannedPickup p) {
             return new ScannedPickupResponse(
                     p.orderNo(),
@@ -115,7 +116,8 @@ final class PickupResponses {
                     p.block(),
                     p.storeName(),
                     p.storePhone(),
-                    p.staffedHours());
+                    p.staffedHours(),
+                    p.businessHours());
         }
     }
 }
