@@ -4877,6 +4877,7 @@ export interface components {
             businessHours?: {
                 [key: string]: string[];
             };
+            cancelNeedsStoreCheck?: boolean;
             cancelWaitingForStore?: boolean;
             closedDates?: string[];
             /** Format: date-time */

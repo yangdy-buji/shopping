@@ -396,7 +396,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
         {cancelAfterPay?.enabled && (
           <ConfirmCancel
             label={cancelLabel(cancelAfterPay.deadline, ta)}
-            question={pickup?.status === "READY_FOR_PICKUP" && pickup.selfService && !zeroPay ? tr("cancelPickupQuestion") : zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
+            question={pickup?.cancelNeedsStoreCheck && !zeroPay ? tr("cancelPickupQuestion") : zeroPay ? tr("cancelQuestion") : tr("cancelPaidQuestion")}
             onConfirm={doCancelAfterPay}
           />
         )}

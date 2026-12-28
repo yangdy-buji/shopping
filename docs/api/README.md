@@ -143,7 +143,7 @@
 
 **到店自提**（中国站，`GET /orders/{orderNo}` 的 `pickup` 不为空时）：
 
-- 页面用 `pickup` 代替收货地址和物流：`status`（`PENDING_PICKUP_PREP` 备货中 / `READY_FOR_PICKUP` 待取货 / `DELIVERED` 已取货；还没建发货单时为空，按备货中显示）、`pickupNo` 取货号、`packageCount`、`expectedReadyAt`、`holdUntil` 最晚取货时间、`pickedUpAt`、`refunding`（正在退款，不能取货）、`cancelWaitingForStore`（已申请取消，等门店确认包裹还在后退款）、`selfService`（这一单能否自助取件）、门店名称、地址、电话、`businessHours`、`staffedHours`、`closedDates`、`note`。`actions[]` 里没有改地址、查看物流、确认收货。
+- 页面用 `pickup` 代替收货地址和物流：`status`（`PENDING_PICKUP_PREP` 备货中 / `READY_FOR_PICKUP` 待取货 / `DELIVERED` 已取货；还没建发货单时为空，按备货中显示）、`pickupNo` 取货号、`packageCount`、`expectedReadyAt`、`holdUntil` 最晚取货时间、`pickedUpAt`、`refunding`（正在退款，不能取货）、`cancelWaitingForStore`（已申请取消，等门店确认包裹还在后退款）、`selfService`（这一单能否自助取件）、`cancelNeedsStoreCheck`（现在申请取消要等门店确认包裹还在才退款，取消前的提问据此写明）、门店名称、地址、电话、`businessHours`、`staffedHours`、`closedDates`、`note`。`actions[]` 里没有改地址、查看物流、确认收货。
 - 取货码：`GET /orders/{orderNo}/pickup-code` → `{ pickupNo, token, expiresAt, code, refreshAfterSeconds }`，只在待取货且没有退款时可取。`token` 画成二维码给店员扫，按 `refreshAfterSeconds` 重新取；`code` 是 8 位数字码，要同时报取货人手机号后 4 位。返回错误时停止刷新并重新取订单。不要缓存或写进日志。
 - 自助取件：包裹标签上的二维码是 `https://www.vsshop.cn/pickup/{token}`。登录后 `GET /pickups/{token}` 核对（不出库），返回订单号、取货号、件数、商品、`pickedUpAt`、`block`；`block` 为空才显示“确认取走”，调 `POST /pickups/{token}/confirm`，重复调用结果相同。`block` 取值：`SELF_OFF`、`STORE_CLOSED`、`OVER_LIMIT`、`EXPIRED`、`REFUNDING`、`HOLD`、`NOT_READY`。标签无效返回 404 `FUL_PICKUP_LABEL_INVALID`，不是本人的包裹返回 403 `FUL_PICKUP_NOT_YOURS`。
 

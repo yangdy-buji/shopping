@@ -1,6 +1,6 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -90,7 +90,7 @@ export function PickupPanel({ orderNo, orderStatus, pickup, onChanged }: { order
   );
 }
 
-/** 取货二维码：按后端给的间隔换新，页面在后台时不换；取不到（已取走、已取消、已过期）时停下并让订单页刷新。 */
+/** 取货二维码：按后端给的间隔换新，页面在后台时不换；后端拒绝（已取走、已取消、已过期）时停下并让订单页刷新；断网时保留旧码并重试。 */
 function PickupCodeView({ orderNo, onStopped }: { orderNo: string; onStopped: () => void }) {
   const t = useTranslations("trade.pickup");
   const tg = useTranslations("common");
@@ -110,15 +110,24 @@ function PickupCodeView({ orderNo, onStopped }: { orderNo: string; onStopped: ()
         const c = await tradeApi.pickupCode(orderNo);
         const qr = await QRCode.toString(c.token ?? "", { type: "svg", margin: 1, errorCorrectionLevel: "M" });
         if (done) return;
+        setError(null);
         setCode(c);
         setSvg(qr);
         window.clearTimeout(timer);
         timer = window.setTimeout(refresh, (c.refreshAfterSeconds ?? 60) * 1000);
       } catch (e) {
         if (done) return;
-        done = true;
         setError(errorMessage(e, tg("genericError")));
-        stopped.current();
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+          // 后端明确拒绝（已取走、已取消、已过期）：停下并刷新订单
+          done = true;
+          setCode(null);
+          stopped.current();
+        } else {
+          // 断网、网关错误、限流：保留还没过期的码，稍后再取
+          window.clearTimeout(timer);
+          timer = window.setTimeout(refresh, 10_000);
+        }
       }
     };
     // 页面在后台时不换，也不再排下一次；切回来由 visibilitychange 接着换
@@ -135,7 +144,7 @@ function PickupCodeView({ orderNo, onStopped }: { orderNo: string; onStopped: ()
     };
   }, [orderNo, tg]);
 
-  if (error) return <p role="alert" className="text-sm text-danger-600">{error}</p>;
+  if (error && !code) return <p role="alert" className="text-sm text-danger-600">{error}</p>;
   if (!code) return <p role="status" className="text-sm text-ink-muted">{t("codeLoading")}</p>;
   return (
     <div className="space-y-2 text-center" data-testid="pickup-code">
@@ -148,6 +157,7 @@ function PickupCodeView({ orderNo, onStopped }: { orderNo: string; onStopped: ()
       />
       <p className="font-mono text-lg tracking-widest">{t("codeText", { code: code.code ?? "" })}</p>
       <p className="text-xs text-ink-muted">{t("codeHint")}</p>
+      {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
     </div>
   );
 }

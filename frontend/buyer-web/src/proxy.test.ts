@@ -150,7 +150,7 @@ describe("proxy 安全响应头", () => {
   });
 
   it("个性化页面不缓存，公开页面不加 no-store", () => {
-    for (const p of ["/cart", "/account/orders", "/orders/1", "/pay"]) {
+    for (const p of ["/cart", "/account/orders", "/orders/1", "/pay", "/pickup/abc"]) {
       expect(run(p).headers.get("Cache-Control")).toBe("no-store");
     }
     expect(run("/products/1").headers.get("Cache-Control")).toBeNull();

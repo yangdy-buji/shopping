@@ -11551,6 +11551,9 @@
               }
             }
           },
+          "cancelNeedsStoreCheck": {
+            "type": "boolean"
+          },
           "cancelWaitingForStore": {
             "type": "boolean"
           },

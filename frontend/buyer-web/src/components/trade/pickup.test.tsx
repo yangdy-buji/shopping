@@ -90,9 +90,24 @@ describe("订单页", () => {
     expect(codeCalls()).toBe(3);
   });
 
+  it("断网时保留旧码，稍后重试", async () => {
+    serve({ path: "/api/buyer/v1/orders/S1", body: order(ready) }, { path: "/api/buyer/v1/orders/S1/pickup-code", body: CODE });
+    render(<OrderDetailView orderNo="S1" />);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Show pickup code" }));
+    await screen.findByTestId("pickup-code");
+    routes.push({ path: "/api/buyer/v1/orders/S1/pickup-code", status: 502, body: { code: "COMMON_INTERNAL", message: "Offline." } });
+    await act(() => vi.advanceTimersByTimeAsync(60_500));
+    expect(await screen.findByText("Offline.")).toBeTruthy();
+    expect(screen.getByTestId("pickup-code").textContent).toContain("12345678");
+    routes.pop();
+    await act(() => vi.advanceTimersByTimeAsync(10_500));
+    await waitFor(() => expect(screen.queryByText("Offline.")).toBeNull());
+  });
+
   it("申请取消后等门店确认：写明在等门店，不再给取货码；取消前的提问也写明", async () => {
     const cancel = { code: "CANCEL_AFTER_PAY", enabled: true, deadline: "2099-01-01T00:00:00Z" };
-    serve({ path: "/api/buyer/v1/orders/S1", body: order(ready, { actions: [cancel] }) }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", body: {} });
+    serve({ path: "/api/buyer/v1/orders/S1", body: order({ ...ready, selfService: false, cancelNeedsStoreCheck: true }, { actions: [cancel] }) }, { method: "POST", path: "/api/buyer/v1/orders/S1/cancel", body: {} });
     render(<OrderDetailView orderNo="S1" />);
     fireEvent.click(await screen.findByRole("button", { name: /Cancel/ }));
     expect(await screen.findByText(/Cancel this order\? You'll get a full refund once the store confirms/)).toBeTruthy();

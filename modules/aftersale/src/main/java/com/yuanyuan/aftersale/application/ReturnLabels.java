@@ -240,6 +240,11 @@ class ReturnLabels {
         return r;
     }
 
+    /** 买家另填过取件地址（自提订单的收货地址是门店，没填就不能上门取件）。 */
+    boolean collectable(String aftersaleNo) {
+        return addresses.load(aftersaleNo) != null;
+    }
+
     /** 是否需要买面单：已有、已作废、不在待买家退货或不是预付面单 / 二维码方式时 command 为空。 */
     private LabelRequest labelRequest(Agg a) {
         ReturnShipmentRow r = a.shipment;

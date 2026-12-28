@@ -8,6 +8,7 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SignedTokens;
 import com.yuanyuan.fulfillment.api.BuyerPickupApi;
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.PickupOrderMapper;
@@ -35,6 +36,7 @@ class BuyerPickups implements BuyerPickupApi {
     private final PickupOrderMapper pickups;
     private final MerchantApi merchants;
     private final PickupDesk desk;
+    private final PickupShelfChecks shelf;
     private final SysConfig config;
 
     BuyerPickups(
@@ -43,12 +45,14 @@ class BuyerPickups implements BuyerPickupApi {
             PickupOrderMapper pickups,
             MerchantApi merchants,
             PickupDesk desk,
+            PickupShelfChecks shelf,
             SysConfig config) {
         this.s = s;
         this.keys = keys;
         this.pickups = pickups;
         this.merchants = merchants;
         this.desk = desk;
+        this.shelf = shelf;
         this.config = config;
     }
 
@@ -81,7 +85,12 @@ class BuyerPickups implements BuyerPickupApi {
                                 .sorted()
                                 .map(Object::toString)
                                 .toList(),
-                store == null ? null : store.pickup().note());
+                store == null ? null : store.pickup().note(),
+                d != null
+                        && DeliveryStatus.READY_FOR_PICKUP.name().equals(d.status)
+                        && po.refundRequestedAt == null
+                        && po.cancelRequestedAt == null
+                        && shelf.needed(po));
     }
 
     @Override

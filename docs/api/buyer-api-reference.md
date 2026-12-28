@@ -2746,6 +2746,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     paymentMethodBrief?: string
     pickup?: {
       businessHours?: { [key: string]: string[] }
+      cancelNeedsStoreCheck?: boolean
       cancelWaitingForStore?: boolean
       closedDates?: string[]
       expectedReadyAt?: string（ISO-8601 时间）
@@ -3085,6 +3086,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   paymentMethodBrief?: string
   pickup?: {
     businessHours?: { [key: string]: string[] }
+    cancelNeedsStoreCheck?: boolean
     cancelWaitingForStore?: boolean
     closedDates?: string[]
     expectedReadyAt?: string（ISO-8601 时间）
@@ -3255,6 +3257,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   paymentMethodBrief?: string
   pickup?: {
     businessHours?: { [key: string]: string[] }
+    cancelNeedsStoreCheck?: boolean
     cancelWaitingForStore?: boolean
     closedDates?: string[]
     expectedReadyAt?: string（ISO-8601 时间）

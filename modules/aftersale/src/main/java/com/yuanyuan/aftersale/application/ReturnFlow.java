@@ -119,8 +119,10 @@ class ReturnFlow {
      * 退货仓：按原发货仓（一期无单独退货规则，变更 #87）；写地址快照（仓编码、邮编、州）与退货物流行。原发货仓是供应商虚拟仓（直发）时改用卖家的
      * 默认平台仓：直发退货寄回平台自己的退货地址，库存也不能退回虚拟仓（平台 SPI S1-3 / S6-5）。
      */
-    void setupReturn(Agg a, ReturnMethod method, Long warehouseId, boolean chargeLabel, OrderContext ctx) {
+    void setupReturn(Agg a, ReturnMethod requested, Long warehouseId, boolean chargeLabel, OrderContext ctx) {
         OrderRow o = a.o;
+        // 自提订单没有取件地址（客服建单，或买家选了自己寄回而客服按缺省方式同意）：不能让快递员去门店取，改为买家自己寄回（cn-#144）
+        ReturnMethod method = ctx.order().pickup() && !labels.collectable(a.no()) ? ReturnMethod.BUYER_SELF : requested;
         Long wid = warehouseId;
         Map<String, Object> address = new LinkedHashMap<>();
         for (AllocationView v : stock.getAllocations(o.orderNo)) {
