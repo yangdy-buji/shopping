@@ -1999,7 +1999,8 @@
       "packages": "共 {count} 个包裹",
       "expectedReady": "预计 {time} 备好，备好后会通知你。",
       "preparingNote": "门店正在备货，备好后会通知你。",
-      "holdUntil": "请在 {time} 前取货，过期未取将自动取消并全额退款。",
+      "holdUntil": "请在 {time} 前取货。逾期未取不退款。",
+      "due": "实际重量偏重，到店请补差价 ¥{amount}，付给门店后由店员交货。",
       "pickedUpAt": "{time} 已取货",
       "cancelWaiting": "已申请取消。门店确认包裹还在后，全额原路退款。",
       "refunding": "正在退款，不能再取货。",
@@ -2030,6 +2031,7 @@
       "block": {
         "SELF_OFF": "该门店现在不能自助取件。",
         "STORE_CLOSED": "门店现在未营业。",
+        "PRICE_DUE": "这一单要先到店补差价，由店员交货。",
         "OVER_LIMIT": "该订单金额较高，须由店员交货。",
         "EXPIRED": "已过最晚取货时间。",
         "REFUNDING": "订单正在取消或退款，不能取货。",

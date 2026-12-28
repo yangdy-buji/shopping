@@ -31,6 +31,7 @@ public interface BuyerPickupApi {
      * @param refunding 已要求退款，或申请取消后等店员确认
      * @param cancelWaitingForStore 已申请取消，等店员确认包裹还在后退款
      * @param selfService 这一单可以自助扫码取件（门店开着自助且金额不超过上限）
+     * @param due 实际偏重、到店须补的差价（在店里付，不经过平台）；没有或已取走为 null
      * @param cancelNeedsStoreCheck 现在申请取消要等店员确认包裹还在才退款（门店开着自助且已备好，与金额无关）；取消前的提问据此写
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]
      */
@@ -52,7 +53,8 @@ public interface BuyerPickupApi {
             Map<String, List<String>> staffedHours,
             List<String> closedDates,
             String note,
-            boolean cancelNeedsStoreCheck) {}
+            boolean cancelNeedsStoreCheck,
+            Money due) {}
 
     /**
      * @param token 动态码，展示为二维码

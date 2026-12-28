@@ -4880,6 +4880,7 @@ export interface components {
             cancelNeedsStoreCheck?: boolean;
             cancelWaitingForStore?: boolean;
             closedDates?: string[];
+            dueAmount?: string;
             /** Format: date-time */
             expectedReadyAt?: string;
             /** Format: date-time */

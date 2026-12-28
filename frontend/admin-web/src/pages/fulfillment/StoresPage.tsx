@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Divider, Form, Input, InputNumber, Modal, Select, Switch, Table, Tag } from "antd";
+import { Alert, App, Button, Card, Divider, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag } from "antd";
 import type { Dayjs } from "dayjs";
 import { useState } from "react";
 import { storeApi, type StoreItem, type StoreSaveRequest } from "./virtualApi";
@@ -15,6 +15,8 @@ interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "version"> {
   selfServiceEnabled?: boolean;
   warehouseId?: string;
   prepMinutes?: number | null;
+  cutoffTime?: string;
+  readyTime?: string;
   note?: string;
   businessRows?: HoursRow[];
   staffedRows?: HoursRow[];
@@ -27,6 +29,8 @@ const toForm = (s: StoreItem): StoreForm => ({
   selfServiceEnabled: s.pickup?.selfServiceEnabled,
   warehouseId: s.pickup?.warehouseId,
   prepMinutes: s.pickup?.prepMinutes,
+  cutoffTime: s.pickup?.cutoffTime,
+  readyTime: s.pickup?.readyTime,
   note: s.pickup?.note,
   businessRows: toHoursRows(s.pickup?.businessHours),
   staffedRows: toHoursRows(s.pickup?.staffedHours),
@@ -47,6 +51,8 @@ const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
       businessHours: toStoreHours(v.businessRows, v.closedDates),
       staffedHours: toStoreHours(v.staffedRows),
       prepMinutes: v.prepMinutes ?? undefined,
+      cutoffTime: v.cutoffTime || undefined,
+      readyTime: v.readyTime || undefined,
       note: v.note,
     },
   };
@@ -204,6 +210,14 @@ export function StoresPage() {
                   <Form.Item name="prepMinutes" label={t("备货时长（分钟）")} extra={t("只算营业时间；不填按平台默认")}>
                     <InputNumber aria-label={t("备货时长（分钟）")} min={1} max={14400} precision={0} />
                   </Form.Item>
+                  <Space wrap align="start">
+                    <Form.Item name="cutoffTime" label={t("每日截单时间")} extra={t("当天截单、次日到货；和右边一起填，填了就不按备货时长算")}>
+                      <Input type="time" aria-label={t("每日截单时间")} allowClear />
+                    </Form.Item>
+                    <Form.Item name="readyTime" label={t("次日几点后可取")}>
+                      <Input type="time" aria-label={t("次日几点后可取")} allowClear />
+                    </Form.Item>
+                  </Space>
                   <Form.Item name="selfServiceEnabled" label={t("允许买家自助扫码取件")} valuePropName="checked">
                     <Switch aria-label={t("允许买家自助扫码取件")} />
                   </Form.Item>

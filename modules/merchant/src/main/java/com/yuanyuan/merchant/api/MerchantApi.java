@@ -137,6 +137,8 @@ public interface MerchantApi {
      * @param selfServiceEnabled 允许买家自助扫码取件
      * @param prepMinutes 备货时长（分钟，只累计营业时间）；null 取站点缺省 fulfillment.pickup.default-prep-minutes
      * @param note 取货说明（给买家看）
+     * @param cutoffTime 每日截单时间：与 readyTime 一起设置时按“当天截单、次日到货”算可取时间，不再用 prepMinutes；都为 null 表示店里有现货
+     * @param readyTime 到货日几点后可取
      */
     record PickupSettings(
             OpeningHours businessHours,
@@ -145,10 +147,32 @@ public interface MerchantApi {
             boolean enabled,
             boolean selfServiceEnabled,
             Integer prepMinutes,
-            String note) {
+            String note,
+            java.time.LocalTime cutoffTime,
+            java.time.LocalTime readyTime) {
         public PickupSettings {
             businessHours = businessHours == null ? OpeningHours.none() : businessHours;
             staffedHours = staffedHours == null ? OpeningHours.none() : staffedHours;
+        }
+
+        public PickupSettings(
+                OpeningHours businessHours,
+                OpeningHours staffedHours,
+                Long warehouseId,
+                boolean enabled,
+                boolean selfServiceEnabled,
+                Integer prepMinutes,
+                String note) {
+            this(businessHours, staffedHours, warehouseId, enabled, selfServiceEnabled, prepMinutes, note, null, null);
+        }
+
+        /** 预计可取时间，结算页、建单与截单判断共用；一直停业返回 null。 */
+        public java.time.Instant readyAt(java.time.Instant paidAt, int defaultPrepMinutes, java.time.ZoneId zone) {
+            if (cutoffTime != null && readyTime != null) {
+                return businessHours.nextDayReady(paidAt, cutoffTime, readyTime, zone);
+            }
+            int prep = prepMinutes == null ? defaultPrepMinutes : prepMinutes;
+            return businessHours.plusOpenTime(paidAt, java.time.Duration.ofMinutes(prep), zone);
         }
 
         public static PickupSettings off() {

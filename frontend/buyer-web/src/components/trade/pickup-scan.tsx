@@ -70,7 +70,7 @@ export function PickupScan({ token }: { token: string }) {
       ) : p.block ? (
         <div className="space-y-2 text-sm" data-testid="pickup-block">
           <p role="alert" className="font-medium">{codeText(t, "block", p.block)}</p>
-          {(p.block === "SELF_OFF" || p.block === "OVER_LIMIT") && <p>{t("findStaff")}</p>}
+          {(p.block === "SELF_OFF" || p.block === "OVER_LIMIT" || p.block === "PRICE_DUE" || p.block === "EXPIRED") && <p>{t("findStaff")}</p>}
           {staffed.length > 0 && <p className="text-ink-muted">{t("staffed")} {staffed.join(", ")}</p>}
           {p.storePhone && <p>{t("phone")} <a className="text-brand-600 underline" href={`tel:${p.storePhone}`}>{p.storePhone}</a></p>}
           <Link className="inline-block text-brand-600 underline" href={order}>{t("viewOrder")}</Link>

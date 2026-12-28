@@ -163,6 +163,13 @@ class MerchantServiceTest {
         rejected(
                 cn("330110", "0571-1", new PickupSettings(HOURS, late, 9L, true, false, null, null)),
                 "storeStaffedHours");
+        rejected(
+                cn(
+                        "330110",
+                        "0571-1",
+                        new PickupSettings(
+                                HOURS, null, 9L, true, false, null, null, java.time.LocalTime.of(23, 0), null)),
+                "storeCutoff");
         rejected(cn("330110", "0571-1", new PickupSettings(HOURS, null, 9L, true, false, 0, null)), "storePrepMinutes");
     }
 

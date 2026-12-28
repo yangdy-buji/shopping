@@ -1999,7 +1999,8 @@
       "packages": "{count, plural, one {# package} other {# packages}}",
       "expectedReady": "Expected ready by {time}. We''ll let you know.",
       "preparingNote": "The store is preparing your order. We''ll let you know when it''s ready.",
-      "holdUntil": "Pick up by {time}. After that the order is canceled and fully refunded.",
+      "holdUntil": "Pick up by {time}. Orders not picked up are not refunded.",
+      "due": "Your items weigh more than ordered. Pay the ¥{amount} difference at the store, and the staff will hand over your order.",
       "pickedUpAt": "Picked up {time}",
       "cancelWaiting": "Cancellation requested. You''ll get a full refund once the store confirms the package is still there.",
       "refunding": "Refund in progress. This order can no longer be picked up.",
@@ -2030,6 +2031,7 @@
       "block": {
         "SELF_OFF": "Self-service pickup isn''t available at this store.",
         "STORE_CLOSED": "The store is closed now.",
+        "PRICE_DUE": "Pay the price difference at the store first. The staff will hand over your order.",
         "OVER_LIMIT": "The staff must hand over this order because of its amount.",
         "EXPIRED": "The pickup deadline has passed.",
         "REFUNDING": "This order is being canceled or refunded.",

@@ -1,5 +1,6 @@
 package com.yuanyuan.web.admin.fulfillment;
 
+import com.yuanyuan.aftersale.api.AftersaleAdminApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +48,7 @@ class PickupDeskAdminController {
     private final PickupDeskApi desk;
     private final MerchantApi merchants;
     private final AuditApi audit;
+    private final AftersaleAdminApi aftersales;
     private final VoucherLookupRateLimiter lookupLimiter;
     private final String buyerBaseUrl;
 
@@ -53,11 +56,13 @@ class PickupDeskAdminController {
             PickupDeskApi desk,
             MerchantApi merchants,
             AuditApi audit,
+            AftersaleAdminApi aftersales,
             VoucherLookupRateLimiter lookupLimiter,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
         this.desk = desk;
         this.merchants = merchants;
         this.audit = audit;
+        this.aftersales = aftersales;
         this.lookupLimiter = lookupLimiter;
         this.buyerBaseUrl = buyerBaseUrl;
     }
@@ -66,7 +71,7 @@ class PickupDeskAdminController {
 
     record PickupDeskItem(String itemId, String title, String quantity) {}
 
-    /** block 为空表示现在可以交货；toConfirm 为已到期或申请取消、等店员确认包裹还在；cancelRequestedAt 有值即为申请取消。 */
+    /** block 为空表示现在可以交货；toConfirm 为待处理：逾期未取要催领，或申请取消等店员确认包裹还在；overdue 为已过最晚取货时间（仍可交货）；cancelRequestedAt 有值即为申请取消。 */
     record PickupDeskOrder(
             String deliveryNo,
             String orderNo,
@@ -90,7 +95,9 @@ class PickupDeskAdminController {
             String handedMethod,
             String handedBy,
             String handedNote,
-            Instant cancelRequestedAt) {
+            Instant cancelRequestedAt,
+            boolean overdue,
+            String dueAmount) {
         static PickupDeskOrder of(PickupRow r) {
             return new PickupDeskOrder(
                     r.deliveryNo(),
@@ -120,7 +127,9 @@ class PickupDeskAdminController {
                     r.handedMethod(),
                     r.handedBy() == null ? null : String.valueOf(r.handedBy()),
                     r.handedNote(),
-                    r.cancelRequestedAt());
+                    r.cancelRequestedAt(),
+                    r.overdue(),
+                    r.due() == null ? null : r.due().amount().toPlainString());
         }
     }
 
@@ -132,7 +141,7 @@ class PickupDeskAdminController {
         }
     }
 
-    record PickupReadyRequest(Integer packageCount) {}
+    record PickupReadyRequest(Integer packageCount, String dueAmount) {}
 
     record PickupUnavailableRequest(List<String> unsellableItemIds, String reason) {}
 
@@ -143,7 +152,9 @@ class PickupDeskAdminController {
         }
     }
 
-    record PickupHandOverRequest(String storeId, String note) {}
+    record PickupHandOverRequest(String storeId, String note, Boolean dueCollected) {}
+
+    record PickupDifferenceRequest(String itemId, String amount) {}
 
     record PickupRecordRequest(String reason) {}
 
@@ -185,9 +196,24 @@ class PickupDeskAdminController {
     PickupDeskLabel ready(
             @PathVariable String deliveryNo, @RequestBody PickupReadyRequest req, HttpServletRequest http) {
         int count = req.packageCount() == null ? 1 : req.packageCount();
-        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count));
-        record(http, "fulfillment:pickup:ready", deliveryNo, Map.of("packageCount", count));
+        PickupDeskLabel l = label(desk.markReady(command(deliveryNo, http), count, money(req.dueAmount())));
+        record(
+                http,
+                "fulfillment:pickup:ready",
+                deliveryNo,
+                Map.of("packageCount", count, "due", req.dueAmount() == null ? "" : req.dueAmount()));
         return l;
+    }
+
+    private static com.yuanyuan.common.Money money(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return com.yuanyuan.common.Money.of(v.trim(), com.yuanyuan.common.site.SiteContext.currency());
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
     }
 
     @Operation(summary = "补打标签：旧标签随即失效")
@@ -228,8 +254,18 @@ class PickupDeskAdminController {
     void handOver(@PathVariable String deliveryNo, @RequestBody PickupHandOverRequest req, HttpServletRequest http) {
         long store = id(req.storeId(), "storeId");
         desk.handOver(new HandOver(
-                SELLER, deliveryNo, store, "STAFF_CODE", Auth.admin(http).accountId(), req.note()));
-        record(http, "fulfillment:pickup:hand-over", deliveryNo, Map.of("storeId", store));
+                SELLER,
+                deliveryNo,
+                store,
+                "STAFF_CODE",
+                Auth.admin(http).accountId(),
+                req.note(),
+                Boolean.TRUE.equals(req.dueCollected())));
+        record(
+                http,
+                "fulfillment:pickup:hand-over",
+                deliveryNo,
+                Map.of("storeId", store, "dueCollected", Boolean.TRUE.equals(req.dueCollected())));
     }
 
     @Operation(summary = "补记交货：货已被取走但没有扫码；过期后也可以，原因必填")
@@ -252,12 +288,30 @@ class PickupDeskAdminController {
         return new PickupExtended(until);
     }
 
-    @Operation(summary = "确认包裹还在货架上，退款：已到期，或买家申请了取消")
+    @Operation(summary = "买家申请了取消：确认包裹还在货架上，退款")
     @RequirePermission(Permissions.FULFILLMENT_PICKUP)
     @PostMapping("/{deliveryNo}/confirm-expired")
     void confirmExpired(@PathVariable String deliveryNo, HttpServletRequest http) {
         desk.confirmOnShelf(command(deliveryNo, http));
         record(http, "fulfillment:pickup:confirm-expired", deliveryNo, Map.of());
+    }
+
+    @Operation(summary = "退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存")
+    @RequirePermission(Permissions.FULFILLMENT_PICKUP)
+    @PostMapping("/orders/{orderNo}/refund-difference")
+    void refundDifference(
+            @PathVariable String orderNo,
+            @RequestBody PickupDifferenceRequest req,
+            @RequestHeader("Idempotency-Key") String key,
+            HttpServletRequest http) {
+        com.yuanyuan.common.Money amount = money(req.amount());
+        aftersales.refundPickupDifference(new AftersaleAdminApi.PickupDifferenceCommand(
+                key, SELLER, Auth.admin(http).accountId(), orderNo, id(req.itemId(), "itemId"), amount));
+        record(
+                http,
+                "fulfillment:pickup:refund-difference",
+                orderNo,
+                Map.of("itemId", req.itemId(), "amount", amount == null ? "" : amount.toPlainString()));
     }
 
     private static DeskCommand command(String deliveryNo, HttpServletRequest http) {

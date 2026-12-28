@@ -1,4 +1,4 @@
-import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
 import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
@@ -19,15 +19,22 @@ export const pickupApi = {
     if (params.keyword) q.set("keyword", params.keyword);
     return request<PickupPage>(`${base}?${q.toString()}`);
   },
-  ready: (no: string | undefined, packageCount: number) =>
-    request<PickupLabel>(one(no, "ready"), { method: "POST", body: { packageCount } }),
+  ready: (no: string | undefined, packageCount: number, dueAmount?: string) =>
+    request<PickupLabel>(one(no, "ready"), { method: "POST", body: { packageCount, dueAmount } }),
   relabel: (no: string | undefined) => request<PickupLabel>(one(no, "label"), { method: "POST" }),
   unavailable: (no: string | undefined, unsellableItemIds: string[], reason: string) =>
     request<void>(one(no, "unavailable"), { method: "POST", body: { unsellableItemIds, reason } }),
   lookup: (body: { storeId: string; token?: string; code?: string; phoneLast4?: string }) =>
     request<PickupOrder>(`${base}/lookup`, { method: "POST", body }),
-  handOver: (no: string | undefined, storeId: string) =>
-    request<void>(one(no, "hand-over"), { method: "POST", body: { storeId } }),
+  handOver: (no: string | undefined, storeId: string, dueCollected: boolean) =>
+    request<void>(one(no, "hand-over"), { method: "POST", body: { storeId, dueCollected } }),
+  refundDifference: (orderNo: string | undefined, itemId: string, amount: string, idempotencyKey: string) =>
+    request<void>(`${base}/orders/${encodeURIComponent(orderNo ?? "")}/refund-difference`, {
+      method: "POST",
+      idempotencyKey,
+      body: { itemId, amount },
+    }),
+  newKey: () => newIdempotencyKey(),
   record: (no: string | undefined, reason: string) => request<void>(one(no, "record"), { method: "POST", body: { reason } }),
   extend: (no: string | undefined, days: number) => request<void>(one(no, "extend"), { method: "POST", body: { days } }),
   confirmExpired: (no: string | undefined) => request<void>(one(no, "confirm-expired"), { method: "POST" }),
@@ -50,7 +57,7 @@ export const PICKUP_METHOD_LABELS: Record<string, string> = {
   STAFF_RECORDED: t("店员补记"),
 };
 
-/** 打印包裹标签：每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
+/** 打印包裹标签：100×150 毫米，与顺丰面单同一种纸、同一台打印机；每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
 export function printLabels(label: PickupLabel, storeName: string, qrSvg: string) {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0";
@@ -60,8 +67,9 @@ export function printLabels(label: PickupLabel, storeName: string, qrSvg: string
   if (!doc || !win) return;
   const style = doc.createElement("style");
   style.textContent =
-    "@page{margin:3mm}body{margin:0;font-family:sans-serif;text-align:center}section{break-after:page}" +
-    "h1{font-size:32px;margin:4px 0}p{margin:2px 0;font-size:13px}svg{width:36mm;height:36mm}";
+    "@page{size:100mm 150mm;margin:0}body{margin:0;font-family:sans-serif;text-align:center}" +
+    "section{box-sizing:border-box;width:100mm;height:149mm;padding:10mm 5mm;overflow:hidden;break-after:page}" +
+    "section:last-child{break-after:auto}h1{font-size:22mm;line-height:1.1;margin:4mm 0}p{margin:2mm 0;font-size:6mm}svg{width:65mm;height:65mm}";
   doc.head.appendChild(style);
   const total = label.packageCount ?? 1;
   for (let i = 1; i <= total; i++) {

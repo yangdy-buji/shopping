@@ -49,6 +49,9 @@ public class PickupOrderRow {
     public String handedMethod;
     public Long handedBy;
     public String handedNote;
+    /** 到店须补的差价（实际偏重），买家扫店内收款码支付，不经过平台；没有为空。 */
+    public BigDecimal dueAmount;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
 }

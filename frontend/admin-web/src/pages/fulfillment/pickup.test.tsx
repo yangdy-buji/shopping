@@ -66,7 +66,7 @@ describe("门店自提（cn-#144）", () => {
     fireEvent.change(screen.getByLabelText("手机后 4 位"), { target: { value: "5011" } });
     fireEvent.click(find);
     fireEvent.click(await screen.findByRole("button", { name: "确认交货" }));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toEqual({ storeId: "9" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toEqual({ storeId: "9", dueCollected: false }));
     expect(calls.find((c) => c.path.endsWith("/lookup"))?.body).toEqual({ storeId: "9", code: "12345678", phoneLast4: "5011" });
 
     serve(stores, list(ready), { method: "POST", path: `${base}/lookup`, body: { ...ready, block: "WRONG_STORE" } });
@@ -77,30 +77,68 @@ describe("门店自提（cn-#144）", () => {
     expect(screen.queryByRole("button", { name: "确认交货" })).toBeNull();
   });
 
-  it("到期单须确认包裹还在才退款", async () => {
-    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true }), {
+  it("有差价的单：勾选已收差价后才能交货", async () => {
+    serve(
+      stores,
+      list(order),
+      { method: "POST", path: `${base}/lookup`, body: { ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", dueAmount: "3.20", overdue: true } },
+      { method: "POST", path: `${base}/D1/hand-over`, status: 204 },
+    );
+    renderPage(<PickupDeskPage />);
+    fireEvent.change(await screen.findByRole("textbox", { name: "取货码" }), { target: { value: "12345678" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "手机后 4 位" }), { target: { value: "8000" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s?单/ }));
+    const confirm = (await screen.findByRole("button", { name: "确认交货" })) as HTMLButtonElement;
+    expect(screen.getByText("已过最晚取货时间，交货前请检查品质")).toBeTruthy();
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "已用店内收款码收差价 3.20 元" }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/hand-over"))?.body).toMatchObject({ dueCollected: true }));
+  });
+
+  it("已交货的单可以退差价；失败后再点用同一个幂等键", async () => {
+    const path = `${base}/orders/${order.orderNo}/refund-difference`;
+    serve(stores, list({ ...order, status: "DELIVERED", handedOverAt: "2026-12-29T06:00:00Z" }), { method: "POST", path, status: 502 });
+    renderPage(<PickupDeskPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "退差价" }));
+    fireEvent.change(await screen.findByLabelText("退款金额（元）"), { target: { value: "3.2" } });
+    const ok = screen.getByRole("button", { name: /确\s?定/ });
+    fireEvent.click(ok);
+    await waitFor(() => expect(calls.filter((c) => c.path === path)).toHaveLength(1));
+    await waitFor(() => expect(ok.className).not.toContain("loading"));
+    fireEvent.click(ok);
+    await waitFor(() => expect(calls.filter((c) => c.path === path)).toHaveLength(2));
+    const sent = calls.filter((c) => c.path === path);
+    expect(sent[0]?.body).toMatchObject({ itemId: "11", amount: "3.2" });
+    expect(sent[0]?.key).toBeTruthy();
+    expect(sent[1]?.key).toBe(sent[0]?.key);
+  });
+
+  it("逾期未取的单提示电话催领，不提供退款确认，仍可延长", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, overdue: true }));
+    renderPage(<PickupDeskPage />);
+    expect(await screen.findByText("逾期未取，请电话催领")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "包裹还在，退款" })).toBeNull();
+    expect(screen.getByRole("button", { name: /延\s?长/ })).toBeTruthy();
+  });
+
+  it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
+    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }), {
       method: "POST",
       path: `${base}/D1/confirm-expired`,
       status: 204,
     });
-    renderPage(<PickupDeskPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "包裹还在，退款" }));
-    const dialog = await lastDialog();
-    expect(dialog.textContent).toContain("确认 A-001 的包裹还在货架上？");
-    expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(false);
-    fireEvent.click(within(dialog).getByRole("button", { name: "包裹还在，退款" }));
-    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
-  });
-
-  it("买家申请取消的单：只能确认包裹还在或补记交货", async () => {
-    serve(stores, list({ ...order, status: "READY_FOR_PICKUP", pickupNo: "A-001", toConfirm: true, cancelRequestedAt: "2027-01-01T00:00:00Z" }));
     renderPage(<PickupDeskPage />, "/?tab=TO_CONFIRM");
     expect(await screen.findByText("买家申请取消")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /延\s?长/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "无法备货" })).toBeNull();
     expect(screen.getByRole("button", { name: "补记交货" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "包裹还在，退款" }));
-    expect((await lastDialog()).textContent).toContain("这次取消就不退款");
+    const dialog = await lastDialog();
+    expect(dialog.textContent).toContain("这次取消就不退款");
+    expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "包裹还在，退款" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/confirm-expired"))).toBe(true));
   });
 
   it("待取货的单可以延长、补记交货、补打标签；操作失败时给出提示且不关窗", async () => {

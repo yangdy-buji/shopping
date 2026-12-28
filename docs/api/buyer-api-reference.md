@@ -2749,6 +2749,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       cancelNeedsStoreCheck?: boolean
       cancelWaitingForStore?: boolean
       closedDates?: string[]
+      dueAmount?: string
       expectedReadyAt?: string（ISO-8601 时间）
       holdUntil?: string（ISO-8601 时间）
       note?: string
@@ -3089,6 +3090,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     cancelNeedsStoreCheck?: boolean
     cancelWaitingForStore?: boolean
     closedDates?: string[]
+    dueAmount?: string
     expectedReadyAt?: string（ISO-8601 时间）
     holdUntil?: string（ISO-8601 时间）
     note?: string
@@ -3260,6 +3262,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     cancelNeedsStoreCheck?: boolean
     cancelWaitingForStore?: boolean
     closedDates?: string[]
+    dueAmount?: string
     expectedReadyAt?: string（ISO-8601 时间）
     holdUntil?: string（ISO-8601 时间）
     note?: string

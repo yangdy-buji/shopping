@@ -111,4 +111,30 @@ class OpeningHoursTest {
         assertThat(business.contains(new OpeningHours(Map.of(DayOfWeek.SUNDAY, List.of(MORNING)), Set.of())))
                 .isFalse();
     }
+
+    @Test
+    void nextDayReadyFollowsCutoffAndSkipsClosedDays() {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        LocalDate mon = LocalDate.of(2027, 1, 4);
+        Map<DayOfWeek, List<OpeningHours.Range>> week = new java.util.EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek d : DayOfWeek.values()) {
+            week.put(d, List.of(new OpeningHours.Range(LocalTime.of(10, 0), LocalTime.of(17, 0))));
+        }
+        OpeningHours h = new OpeningHours(week, Set.of(mon.plusDays(3)));
+        LocalTime cutoff = LocalTime.of(23, 0);
+        LocalTime ready = LocalTime.of(13, 0);
+        java.util.function.BiFunction<LocalDate, LocalTime, java.time.LocalDateTime> at =
+                (d, t) -> h.nextDayReady(d.atTime(t).atZone(zone).toInstant(), cutoff, ready, zone)
+                        .atZone(zone)
+                        .toLocalDateTime();
+        assertThat(at.apply(mon, LocalTime.of(0, 1))).isEqualTo(mon.plusDays(1).atTime(13, 0));
+        assertThat(at.apply(mon, LocalTime.of(22, 59, 59)))
+                .isEqualTo(mon.plusDays(1).atTime(13, 0));
+        assertThat(at.apply(mon, cutoff)).isEqualTo(mon.plusDays(2).atTime(13, 0));
+        // 周四停业：周三截单前付款的顺延到周五
+        assertThat(at.apply(mon.plusDays(2), LocalTime.NOON))
+                .isEqualTo(mon.plusDays(4).atTime(13, 0));
+        assertThat(OpeningHours.none().nextDayReady(Instant.now(), cutoff, ready, zone))
+                .isNull();
+    }
 }

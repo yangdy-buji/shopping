@@ -16,12 +16,12 @@ import {
 } from "./pickupApi";
 import { STATUS_LABELS } from "./shippingApi";
 
-type Dialog = { kind: "ready" | "unavailable" | "record" | "extend"; order: PickupOrder };
+type Dialog = { kind: "ready" | "unavailable" | "record" | "extend" | "refund"; order: PickupOrder };
 
 const TABS = [
   { key: "PREPARING", label: t("待备货") },
   { key: "READY", label: t("待取货") },
-  { key: "TO_CONFIRM", label: t("待确认包裹还在") },
+  { key: "TO_CONFIRM", label: t("待处理") },
   { key: "DONE", label: t("已交货") },
   { key: "ALL", label: t("全部") },
 ];
@@ -80,9 +80,7 @@ export function PickupDeskPage() {
   const confirmExpired = (o: PickupOrder) =>
     modal.confirm({
       title: t("确认 {{no}} 的包裹还在货架上？", { no: o.pickupNo }),
-      content: o.cancelRequestedAt
-        ? t("买家已申请取消。确认后退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”，这次取消就不退款。")
-        : t("确认后整单退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”。"),
+      content: t("买家已申请取消。确认后退款，货品回到可售库存。如果包裹已被取走，请改用“补记交货”，这次取消就不退款。"),
       okText: t("包裹还在，退款"),
       onOk: () => run(() => pickupApi.confirmExpired(o.deliveryNo), t("已发起退款")),
     });
@@ -101,11 +99,20 @@ export function PickupDeskPage() {
         </Space>
       );
     }
+    if (o.handedOverAt) {
+      return (
+        <Button size="small" onClick={() => setDialog({ kind: "refund", order: o })}>
+          {t("退差价")}
+        </Button>
+      );
+    }
     if (o.status !== "READY_FOR_PICKUP") return null;
     return (
       <Space wrap>
         {o.cancelRequestedAt && <Tag color="orange">{t("买家申请取消")}</Tag>}
-        {o.toConfirm && (
+        {o.dueAmount && <Tag color="gold">{t("须补差价 {{amount}} 元", { amount: o.dueAmount })}</Tag>}
+        {o.overdue && !o.cancelRequestedAt && <Tag color="red">{t("逾期未取，请电话催领")}</Tag>}
+        {o.cancelRequestedAt && (
           <Button size="small" type="primary" onClick={() => confirmExpired(o)}>
             {t("包裹还在，退款")}
           </Button>
@@ -225,12 +232,14 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
   const [last4, setLast4] = useState("");
   const [found, setFound] = useState<PickupOrder | null>(null);
   const [busy, setBusy] = useState(false);
+  const [collected, setCollected] = useState(false);
   const digits = input.replace(/\s/g, "");
   const manual = /^\d{0,8}$/.test(digits);
 
   const lookup = async () => {
     setBusy(true);
     setFound(null);
+    setCollected(false);
     try {
       setFound(
         await pickupApi.lookup(manual ? { storeId, code: digits, phoneLast4: last4.trim() } : { storeId, token: input.trim() }),
@@ -246,7 +255,7 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
     if (!found) return;
     setBusy(true);
     try {
-      await pickupApi.handOver(found.deliveryNo, storeId);
+      await pickupApi.handOver(found.deliveryNo, storeId, collected);
       message.success(t("已交货：{{no}}", { no: found.pickupNo }));
       setFound(null);
       setInput("");
@@ -308,9 +317,17 @@ function HandOver({ storeId, onDone }: { storeId: string; onDone: () => Promise<
           {found.block ? (
             <Alert type="warning" showIcon message={PICKUP_BLOCK_LABELS[found.block] ?? found.block} />
           ) : (
-            <Button type="primary" loading={busy} onClick={handOver}>
-              {t("确认交货")}
-            </Button>
+            <Space direction="vertical">
+              {found.overdue && <Alert type="warning" showIcon message={t("已过最晚取货时间，交货前请检查品质")} />}
+              {found.dueAmount && (
+                <Checkbox checked={collected} onChange={(e) => setCollected(e.target.checked)}>
+                  {t("已用店内收款码收差价 {{amount}} 元", { amount: found.dueAmount })}
+                </Checkbox>
+              )}
+              <Button type="primary" loading={busy} disabled={!!found.dueAmount && !collected} onClick={handOver}>
+                {t("确认交货")}
+              </Button>
+            </Space>
           )}
         </Card>
       )}
@@ -331,6 +348,10 @@ function ActionDialog({
 }) {
   const { kind, order } = dialog;
   const [count, setCount] = useState(1);
+  const [due, setDue] = useState<string | null>(null);
+  const [item, setItem] = useState(order.items?.[0]?.itemId ?? "");
+  // 同一次弹窗只用一个幂等键：网络超时后再点不会退两次
+  const [refundKey] = useState(pickupApi.newKey);
   const [reason, setReason] = useState("");
   const [bad, setBad] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -339,17 +360,20 @@ function ActionDialog({
     unavailable: t("无法备货 {{no}}", { no: order.orderNo }),
     record: t("补记交货 {{no}}", { no: order.orderNo }),
     extend: t("延长保留 {{no}}", { no: order.orderNo }),
+    refund: t("退差价 {{no}}", { no: order.orderNo }),
   };
   const submit = async () => {
     setBusy(true);
     const no = order.deliveryNo;
     const ok = await (kind === "ready"
-      ? run(async () => onLabel(await pickupApi.ready(no, count)), t("已备好，已通知买家"))
+      ? run(async () => onLabel(await pickupApi.ready(no, count, due || undefined)), t("已备好，已通知买家"))
       : kind === "unavailable"
         ? run(() => pickupApi.unavailable(no, bad, reason.trim()), t("已发起退款"))
         : kind === "record"
           ? run(() => pickupApi.record(no, reason.trim()), t("已补记交货"))
-          : run(() => pickupApi.extend(no, count), t("已延长")));
+          : kind === "refund"
+            ? run(() => pickupApi.refundDifference(order.orderNo, item, due ?? "", refundKey), t("已发起退款"))
+            : run(() => pickupApi.extend(no, count), t("已延长")));
     setBusy(false);
     if (ok) onClose();
   };
@@ -361,7 +385,7 @@ function ActionDialog({
       onCancel={onClose}
       onOk={submit}
       confirmLoading={busy}
-      okButtonProps={{ disabled: needReason && !reason.trim(), danger: kind === "unavailable" }}
+      okButtonProps={{ disabled: (needReason && !reason.trim()) || (kind === "refund" && !(Number(due) > 0)), danger: kind === "unavailable" }}
       okText={kind === "unavailable" ? t("整单退款") : t("确定")}
     >
       <Space direction="vertical" style={{ width: "100%" }}>
@@ -377,6 +401,45 @@ function ActionDialog({
               value={count}
               onChange={(v) => setCount(Number(v ?? 1))}
             />
+          </Space>
+        )}
+        {kind === "refund" && (
+          <>
+            <Alert type="info" showIcon message={t("实际偏轻时，按少的重量算出金额退给买家，原路退回。不退货，不影响库存。")} />
+            {(order.items?.length ?? 0) > 1 && (
+              <Select
+                aria-label={t("哪件商品")}
+                style={{ width: "100%" }}
+                value={item}
+                onChange={setItem}
+                options={(order.items ?? []).map((i) => ({ value: i.itemId ?? "", label: i.title }))}
+              />
+            )}
+            <Space>
+              <span>{t("退款金额（元）")}</span>
+              <InputNumber<string>
+                aria-label={t("退款金额（元）")}
+                stringMode
+                min="0.01"
+                precision={2}
+                value={due}
+                onChange={setDue}
+              />
+            </Space>
+          </>
+        )}
+        {kind === "ready" && (
+          <Space wrap>
+            <span>{t("须补差价（元）")}</span>
+            <InputNumber<string>
+              aria-label={t("须补差价（元）")}
+              stringMode
+              min="0.01"
+              precision={2}
+              value={due}
+              onChange={setDue}
+            />
+            <span>{t("实际偏重时填；买家到店扫店内收款码补，不能自助取走")}</span>
           </Space>
         )}
         {kind === "unavailable" && (

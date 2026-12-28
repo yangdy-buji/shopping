@@ -3857,6 +3857,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/pickups/orders/{orderNo}/refund-difference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存 */
+        post: operations["refundDifference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/pickups/stores": {
         parameters: {
             query?: never;
@@ -3883,7 +3900,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 确认包裹还在货架上，退款：已到期，或买家申请了取消 */
+        /** 买家申请了取消：确认包裹还在货架上，退款 */
         post: operations["confirmExpired"];
         delete?: never;
         options?: never;
@@ -15819,6 +15836,7 @@ export interface components {
             contactName?: string;
             currency?: string;
             deliveryNo?: string;
+            dueAmount?: string;
             /** Format: date-time */
             expectedReadyAt?: string;
             handedBy?: string;
@@ -15830,6 +15848,7 @@ export interface components {
             holdUntil?: string;
             items?: components["schemas"]["PickupDeskItem"][];
             orderNo?: string;
+            overdue?: boolean;
             /** Format: int32 */
             packageCount?: number;
             payAmount?: string;
@@ -15847,6 +15866,10 @@ export interface components {
             id?: string;
             name?: string;
         };
+        PickupDifferenceRequest: {
+            amount?: string;
+            itemId?: string;
+        };
         PickupExtendRequest: {
             /** Format: int32 */
             days?: number;
@@ -15856,6 +15879,7 @@ export interface components {
             holdUntil?: string;
         };
         PickupHandOverRequest: {
+            dueCollected?: boolean;
             note?: string;
             storeId?: string;
         };
@@ -15866,6 +15890,7 @@ export interface components {
             token?: string;
         };
         PickupReadyRequest: {
+            dueAmount?: string;
             /** Format: int32 */
             packageCount?: number;
         };
@@ -18331,10 +18356,12 @@ export interface components {
         };
         StorePickup: {
             businessHours?: components["schemas"]["StoreHours"];
+            cutoffTime?: string;
             enabled?: boolean;
             note?: string;
             /** Format: int32 */
             prepMinutes?: number;
+            readyTime?: string;
             selfServiceEnabled?: boolean;
             staffedHours?: components["schemas"]["StoreHours"];
             warehouseId?: string;
@@ -25791,6 +25818,32 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["PickupDeskOrder"];
                 };
+            };
+        };
+    };
+    refundDifference: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickupDifferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

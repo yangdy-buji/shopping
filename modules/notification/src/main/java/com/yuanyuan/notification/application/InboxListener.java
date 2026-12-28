@@ -11,6 +11,7 @@ import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.PickupExpiring;
+import com.yuanyuan.events.fulfillment.PickupOverdue;
 import com.yuanyuan.events.fulfillment.PickupReady;
 import com.yuanyuan.events.fulfillment.PickupRefundRequired;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
@@ -130,10 +131,21 @@ class InboxListener {
                 pickup(e.orderNo(), e.storeName(), e.holdUntil()));
     }
 
-    /** 到期未取或门店无法备货，正在全额退款。 */
+    /** 过了最晚取货时间：不退款，提醒尽快来取。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(PickupOverdue e) {
+        send(
+                "PickupOverdue",
+                "PICKUP_EXPIRED",
+                "INBOX:PICKUP_EXPIRED:" + e.eventId(),
+                e.buyerId(),
+                pickup(e.orderNo(), e.storeName(), e.holdUntil()));
+    }
+
+    /** 门店无法备货，正在全额退款。 */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PickupRefundRequired e) {
-        String template = "EXPIRED".equals(e.reason()) ? "PICKUP_EXPIRED" : "PICKUP_UNAVAILABLE";
+        String template = "PICKUP_UNAVAILABLE";
         send(
                 "PickupRefundRequired",
                 template,

@@ -158,7 +158,9 @@ class MerchantService implements MerchantApi {
             fillPickup(r, cmd.pickup());
             where.set("warehouse_id", r.warehouseId)
                     .set("pickup_prep_minutes", r.pickupPrepMinutes)
-                    .set("pickup_note", r.pickupNote);
+                    .set("pickup_note", r.pickupNote)
+                    .set("pickup_cutoff_time", r.pickupCutoffTime)
+                    .set("pickup_ready_time", r.pickupReadyTime);
         }
         int n;
         try {
@@ -197,6 +199,8 @@ class MerchantService implements MerchantApi {
         r.selfPickupEnabled = p.selfServiceEnabled();
         r.pickupPrepMinutes = p.prepMinutes();
         r.pickupNote = trimToNull(p.note());
+        r.pickupCutoffTime = p.cutoffTime();
+        r.pickupReadyTime = p.readyTime();
     }
 
     /**
@@ -263,6 +267,9 @@ class MerchantService implements MerchantApi {
         if (p.prepMinutes() != null && (p.prepMinutes() < 1 || p.prepMinutes() > MAX_PREP_MINUTES)) {
             throw invalid("merchant.storePrepMinutes");
         }
+        if ((p.cutoffTime() == null) != (p.readyTime() == null)) {
+            throw invalid("merchant.storeCutoff");
+        }
         if (p.note() != null && p.note().trim().length() > 255) {
             throw invalid("merchant.storePickupNote");
         }
@@ -303,6 +310,8 @@ class MerchantService implements MerchantApi {
                         Boolean.TRUE.equals(r.pickupEnabled),
                         Boolean.TRUE.equals(r.selfPickupEnabled),
                         r.pickupPrepMinutes,
-                        r.pickupNote));
+                        r.pickupNote,
+                        r.pickupCutoffTime,
+                        r.pickupReadyTime));
     }
 }

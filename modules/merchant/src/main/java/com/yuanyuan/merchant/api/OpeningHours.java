@@ -94,6 +94,27 @@ public record OpeningHours(Map<DayOfWeek, List<Range>> weekly, Set<LocalDate> cl
         return null;
     }
 
+    /**
+     * 当天截单、次日到货的可取时间：截单前付款算当天的单，否则算次日；从算单日的下一天起找第一个营业日，取 readyTime
+     * （落在两段营业之间时取下一段开门时间，已打烊则顺延）。没有营业时段返回 null。
+     */
+    public Instant nextDayReady(Instant paidAt, LocalTime cutoff, LocalTime readyTime, ZoneId zone) {
+        ZonedDateTime paid = paidAt.atZone(zone);
+        LocalDate orderDay = paid.toLocalTime().isBefore(cutoff)
+                ? paid.toLocalDate()
+                : paid.toLocalDate().plusDays(1);
+        for (int i = 1; i <= MAX_DAYS; i++) {
+            LocalDate day = orderDay.plusDays(i);
+            for (Range r : ranges(day)) {
+                if (readyTime.isBefore(r.close())) {
+                    LocalTime at = readyTime.isBefore(r.open()) ? r.open() : readyTime;
+                    return day.atTime(at).atZone(zone).toInstant();
+                }
+            }
+        }
+        return null;
+    }
+
     /** 最晚取货时间：备好当天不计，之后第 openDays 个营业日的关门时间；没有营业时段返回 null。 */
     public Instant holdDeadline(Instant readyAt, int openDays, ZoneId zone) {
         LocalDate ready = readyAt.atZone(zone).toLocalDate();

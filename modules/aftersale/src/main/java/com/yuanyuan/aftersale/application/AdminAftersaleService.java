@@ -9,6 +9,7 @@ import com.yuanyuan.aftersale.api.AftersaleSummaryView;
 import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.AftersaleView;
 import com.yuanyuan.aftersale.api.Initiator;
+import com.yuanyuan.aftersale.api.ItemApply;
 import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
 import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.domain.ForceRefundReviewRule;
@@ -18,6 +19,7 @@ import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
 import java.math.BigDecimal;
@@ -30,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
 
+    static final String PICKUP_DIFF_REASON = "SHORT_WEIGHT";
+    static final String PICKUP_DIFF_MAX_KEY = "fulfillment.pickup.refund-max-amount";
+    static final BigDecimal PICKUP_DIFF_MAX = new BigDecimal("50");
     static final String THRESHOLD_KEY = "aftersale.force-refund-review-threshold";
 
     /** aftersale_request 中按订单串行强制退款的锚点键前缀（订单号最长 32，远小于键长 128）。 */
@@ -43,6 +48,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     private final AftersaleTimeoutService timeouts;
     private final ForceRefundReviews reviews;
     private final OrderEntries entries;
+    private final OrderFactsService facts;
 
     AdminAftersaleService(
             AftersaleSupport s,
@@ -52,7 +58,8 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             AftersaleViews views,
             AftersaleTimeoutService timeouts,
             ForceRefundReviews reviews,
-            OrderEntries entries) {
+            OrderEntries entries,
+            OrderFactsService facts) {
         this.s = s;
         this.store = store;
         this.flow = flow;
@@ -61,6 +68,7 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         this.timeouts = timeouts;
         this.reviews = reviews;
         this.entries = entries;
+        this.facts = facts;
     }
 
     @Override
@@ -117,6 +125,57 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
             reviews.bindAftersale(reviewNo, onBehalf(cmd, platformKey(cmd)));
         }
         return result(reviews.byNo(reviewNo).orElseThrow().view());
+    }
+
+    @Override
+    @Transactional
+    public AftersaleView refundPickupDifference(PickupDifferenceCommand cmd) {
+        // 与强制退款共用订单锚点：累计的读取与建单必须原子，否则并发两笔各自都不超过上限
+        lockOrderForForceRefund(cmd.orderNo());
+        String no = apps.idempotent(
+                BuyerAftersaleService.key("PICKUP_DIFF", cmd.operatorId(), cmd.requestId()),
+                () -> pickupDifference(cmd));
+        return views.sellerView(store.get(no));
+    }
+
+    private String pickupDifference(PickupDifferenceCommand cmd) {
+        var order = facts.load(cmd.orderNo(), "", false).order();
+        if (order.sellerId() != cmd.sellerId()) {
+            throw new BizException(AftersaleError.AFTERSALE_ORDER_NOT_FOUND);
+        }
+        if (!order.pickup() || order.deliveredAt() == null) {
+            throw new BizException(
+                    AftersaleError.AFTERSALE_NOT_ELIGIBLE,
+                    MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, "pickupDifferenceAfterHandOver"));
+        }
+        Money max = s.configMoney(PICKUP_DIFF_MAX_KEY, Money.of(PICKUP_DIFF_MAX, SiteContext.currency()));
+        BigDecimal prior = store.orders.appliedTotal(cmd.orderNo(), PICKUP_DIFF_REASON);
+        if (cmd.amount() == null
+                || cmd.amount().amount().signum() <= 0
+                || prior.add(cmd.amount().amount()).compareTo(max.amount()) > 0) {
+            throw new BizException(
+                    AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,
+                    MessageText.variant(
+                            AftersaleError.AFTERSALE_AMOUNT_EXCEEDED,
+                            "pickupDifference",
+                            max.amount().toPlainString(),
+                            prior.toPlainString()));
+        }
+        return apps.apply(new ApplyInput(
+                        null,
+                        cmd.orderNo(),
+                        AftersaleType.REFUND_ONLY_SHIPPED,
+                        List.of(new ItemApply(cmd.itemId(), Quantity.ZERO, cmd.amount())),
+                        List.of(),
+                        PICKUP_DIFF_REASON,
+                        null,
+                        List.of(),
+                        null,
+                        Initiator.PLATFORM,
+                        Actor.platform(cmd.operatorId()),
+                        true,
+                        null))
+                .no();
     }
 
     @Override

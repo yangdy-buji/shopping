@@ -9766,6 +9766,48 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/pickups/orders/{orderNo}/refund-difference": {
+      "post": {
+        "operationId": "refundDifference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickupDifferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "退差价：实际偏轻时按金额退一部分，只用于已交货的自提订单；同一订单累计有上限，不回库存",
+        "tags": [
+          "admin-pickup-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/pickups/stores": {
       "get": {
         "operationId": "stores_1",
@@ -9808,7 +9850,7 @@
             "description": "OK"
           }
         },
-        "summary": "确认包裹还在货架上，退款：已到期，或买家申请了取消",
+        "summary": "买家申请了取消：确认包裹还在货架上，退款",
         "tags": [
           "admin-pickup-desk"
         ]
@@ -42465,6 +42507,9 @@
           "deliveryNo": {
             "type": "string"
           },
+          "dueAmount": {
+            "type": "string"
+          },
           "expectedReadyAt": {
             "type": "string",
             "format": "date-time"
@@ -42494,6 +42539,9 @@
           },
           "orderNo": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
           },
           "packageCount": {
             "type": "integer",
@@ -42540,6 +42588,17 @@
           }
         }
       },
+      "PickupDifferenceRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          }
+        }
+      },
       "PickupExtendRequest": {
         "type": "object",
         "properties": {
@@ -42561,6 +42620,9 @@
       "PickupHandOverRequest": {
         "type": "object",
         "properties": {
+          "dueCollected": {
+            "type": "boolean"
+          },
           "note": {
             "type": "string"
           },
@@ -42589,6 +42651,9 @@
       "PickupReadyRequest": {
         "type": "object",
         "properties": {
+          "dueAmount": {
+            "type": "string"
+          },
           "packageCount": {
             "type": "integer",
             "format": "int32"
@@ -49737,6 +49802,10 @@
           "businessHours": {
             "$ref": "#/components/schemas/StoreHours"
           },
+          "cutoffTime": {
+            "type": "string",
+            "pattern": "([01]\\d|2[0-3]):[0-5]\\d"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -49746,6 +49815,10 @@
           "prepMinutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "readyTime": {
+            "type": "string",
+            "pattern": "([01]\\d|2[0-3]):[0-5]\\d"
           },
           "selfServiceEnabled": {
             "type": "boolean"

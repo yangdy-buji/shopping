@@ -17,6 +17,7 @@ final class PickupResponses {
      * @param refunding 已要求退款或取消，不能再取货
      * @param cancelWaitingForStore 已申请取消，门店确认包裹还在后退款
      * @param selfService 可以到店自己扫包裹标签取走；false 时由店员交货
+     * @param dueAmount 实际偏重、到店须补的差价（元，在店里付，不经过平台）；没有或已取走为 null。有差价的不能自助取走
      * @param cancelNeedsStoreCheck 现在申请取消要等店员确认包裹还在才退款（门店开着自助且已备好，与金额无关）；取消前的提问据此写
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]，没有的日子不营业
      * @param staffedHours 店员在店时间，结构同上
@@ -39,7 +40,8 @@ final class PickupResponses {
             Map<String, List<String>> staffedHours,
             List<String> closedDates,
             String note,
-            boolean cancelNeedsStoreCheck) {
+            boolean cancelNeedsStoreCheck,
+            String dueAmount) {
         static PickupInfoResponse of(BuyerPickupApi.PickupInfo p) {
             return new PickupInfoResponse(
                     p.status(),
@@ -59,7 +61,8 @@ final class PickupResponses {
                     p.staffedHours(),
                     p.closedDates(),
                     p.note(),
-                    p.cancelNeedsStoreCheck());
+                    p.cancelNeedsStoreCheck(),
+                    p.due() == null ? null : p.due().amount().toPlainString());
         }
     }
 
@@ -79,7 +82,7 @@ final class PickupResponses {
 
     /**
      * @param pickedUpAt 已取走的时间；未取走为 null
-     * @param block 现在不能自助取走的原因：SELF_OFF / STORE_CLOSED / OVER_LIMIT / EXPIRED / REFUNDING / HOLD / NOT_READY；可以取走为 null
+     * @param block 现在不能自助取走的原因：SELF_OFF / STORE_CLOSED / PRICE_DUE（有差价要先补）/ OVER_LIMIT / EXPIRED / REFUNDING / HOLD / NOT_READY；可以取走为 null
      */
     record ScannedPickupResponse(
             String orderNo,

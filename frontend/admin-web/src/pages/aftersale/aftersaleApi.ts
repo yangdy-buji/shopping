@@ -163,6 +163,7 @@ export const AFS_REASON_TYPES: Record<string, string[]> = {
   VOUCHER_EXPIRED: ["REFUND_ONLY_SHIPPED"],
   PICKUP_EXPIRED: ["REFUND_ONLY_UNSHIPPED"],
   PICKUP_UNAVAILABLE: ["REFUND_ONLY_UNSHIPPED"],
+  SHORT_WEIGHT: ["REFUND_ONLY_SHIPPED"],
   OTHER: ["REFUND_ONLY_SHIPPED"],
 };
 
@@ -213,6 +214,7 @@ export const AFS_REASON: Record<string, string> = {
   VOUCHER_EXPIRED: t("服务券过期未用完"),
   PICKUP_EXPIRED: t("到期未取货"),
   PICKUP_UNAVAILABLE: t("门店无法备货"),
+  SHORT_WEIGHT: t("实际偏轻退差价"),
   OTHER: t("其他"),
 };
 
