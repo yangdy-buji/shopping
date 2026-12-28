@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi } from "@/lib/account";
 import { isPasswordAcceptable } from "@/lib/password";
+import { AuthCard } from "./auth-card";
 import { PasswordField } from "./password-field";
 import { SmsCodeField } from "./sms-code-field";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
@@ -41,8 +42,10 @@ export function ForgotPasswordForm() {
   };
 
   return (
-    <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-semibold">{t("forgotTitle")}</h1>
+    <AuthCard
+      title={t("forgotTitle")}
+      aside={<Link href={withNext("/login", next)} className="font-medium text-brand-600 hover:underline">{t("backToSignIn")}</Link>}
+    >
       <PhoneAuthError error={auth.error} next={next} />
       <form onSubmit={submit} className="space-y-4" noValidate>
         {challengeId ? (
@@ -63,7 +66,7 @@ export function ForgotPasswordForm() {
             <p className="text-sm text-ink-muted">{t("othersSignedOut")}</p>
           </>
         ) : (
-          <TextField label={t("phone")} type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <TextField label={t("phone")} hideLabel type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
         )}
         {challenge.widget}
         <Button
@@ -75,7 +78,6 @@ export function ForgotPasswordForm() {
           {challengeId ? t("resetAndSignIn") : t("getCode")}
         </Button>
       </form>
-      <p className="text-sm"><Link href={withNext("/login", next)} className="underline">{t("backToSignIn")}</Link></p>
-    </div>
+    </AuthCard>
   );
 }

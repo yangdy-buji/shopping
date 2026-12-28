@@ -50,6 +50,7 @@ afterEach(() => {
 
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 const disabled = (name: string) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
 const body = (method: string, path: string) => calls.find((c) => c.method === method && c.path === path)?.body;
 
@@ -94,12 +95,13 @@ describe("PhoneLoginForm", () => {
   it("短信登录：未注册时引导注册", async () => {
     routes = [{ method: "POST", path: `${AUTH}/otp/send`, status: 422, body: { code: "AUTH_PHONE_NOT_REGISTERED", message: "Not registered yet." } }];
     render(<PhoneLoginForm sms wechat={false} />);
-    click("Sign in with a text message code");
+    tab("With a text message");
     type(/Mobile number/, "13800138001");
     click("Get a code");
     const alert = await screen.findByRole("alert");
     expect(alert.querySelector("a")?.getAttribute("href")).toBe("/login/register");
-    expect(screen.queryByLabelText(/Verification code/)).toBeNull();
+    type(/Verification code/, "552177");
+    expect(disabled("Sign in")).toBe(true);
   });
 
   it("短信登录后没设过密码的提示设置一次，之后不再打断", async () => {
@@ -111,7 +113,7 @@ describe("PhoneLoginForm", () => {
     ];
     const signIn = async () => {
       render(<PhoneLoginForm sms wechat={false} />);
-      click("Sign in with a text message code");
+      tab("With a text message");
       type(/Mobile number/, "13800138001");
       click("Get a code");
       fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "55 2177" } });
@@ -126,15 +128,58 @@ describe("PhoneLoginForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
   });
 
-  it("微信内：微信登录在最前，勾选协议后可用；微信外不显示", () => {
+  it("短信登录：切走再切回来验证码还有效；换了手机号要重新获取", async () => {
+    routes = [{ method: "POST", path: `${AUTH}/otp/send`, body: sent }];
+    render(<PhoneLoginForm sms wechat={false} />);
+    tab("With a text message");
+    type(/Mobile number/, "13800138001");
+    click("Get a code");
+    await screen.findByText(/We sent a 6-digit code/);
+    expect(disabled("Resend in 60s")).toBe(true);
+    type(/Verification code/, "552177");
+    tab("With a password");
+    tab("With a text message");
+    expect(disabled("Sign in")).toBe(false);
+    type(/Mobile number/, "13800138002");
+    expect((screen.getByLabelText(/Verification code/) as HTMLInputElement).value).toBe("");
+    expect(disabled("Sign in")).toBe(true);
+    expect(disabled("Get a code")).toBe(false);
+  });
+
+  it("页签可用方向键切换；不开放短信登录时没有页签", () => {
+    render(<PhoneLoginForm sms wechat={false} />);
+    const first = screen.getByRole("tab", { name: "With a password" });
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    const second = screen.getByRole("tab", { name: "With a text message" });
+    expect(second.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(second);
+    cleanup();
+    render(<PhoneLoginForm sms={false} wechat={false} />);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByLabelText(/^Password/)).toBeTruthy();
+  });
+
+  it("眼睛按钮切换显示密码，不提交表单", () => {
+    render(<PhoneLoginForm sms wechat={false} />);
+    type(/Mobile number/, "13800138001");
+    type(/^Password/, "x7k9m2p4");
+    click("Show password");
+    expect(screen.getByLabelText(/^Password/).getAttribute("type")).toBe("text");
+    expect(screen.getByRole("button", { name: "Show password" }).getAttribute("aria-pressed")).toBe("true");
+    expect(calls.some((c) => c.path.includes("/password/login"))).toBe(false);
+  });
+
+  it("微信内：微信登录可直接点，没勾选协议先问；微信外不显示", () => {
     render(<PhoneLoginForm sms wechat />);
-    expect(disabled("Continue with WeChat")).toBe(true);
+    click("Continue with WeChat");
+    expect(screen.getByRole("link", { name: "Agree and continue" }).getAttribute("href")).toBe(`${AUTH}/wechat/authorize?next=%2F`);
+    click("Cancel");
     fireEvent.click(screen.getByTestId("signup-agreement"));
     expect(screen.getByRole("link", { name: "Continue with WeChat" }).getAttribute("href")).toBe(`${AUTH}/wechat/authorize?next=%2F`);
     cleanup();
     render(<PhoneLoginForm sms={false} wechat={false} />);
     expect(screen.queryByRole("button", { name: "Continue with WeChat" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign in with a text message code" })).toBeNull();
   });
 
   it("已登录直接回 next；为敏感操作重新登录时留在登录页", async () => {
@@ -157,7 +202,6 @@ describe("RegisterForm", () => {
   const toProfile = async () => {
     render(<RegisterForm />);
     type(/Mobile number/, "13800138001");
-    expect(disabled("Get a code")).toBe(true);
     fireEvent.click(screen.getByTestId("signup-agreement"));
     click("Get a code");
     fireEvent.change(await screen.findByLabelText(/Verification code/), { target: { value: "552177" } });
@@ -184,6 +228,24 @@ describe("RegisterForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
     expect(body("PUT", `${AUTH}/password`)).toEqual({ newPassword: "x7k9m2p4" });
     expect(body("PUT", "/api/buyer/v1/account/profile")).toEqual({ nickname: "小明" });
+  });
+
+  it("没勾选协议：先弹窗，取消不发码，同意后接着发码", async () => {
+    routes = ok;
+    render(<RegisterForm />);
+    type(/Mobile number/, "13800138001");
+    click("Get a code");
+    expect(screen.getByRole("dialog", { name: "Please agree to continue" })).toBeTruthy();
+    click("Cancel");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((screen.getByTestId("signup-agreement") as HTMLInputElement).checked).toBe(false);
+    expect(calls.some((c) => c.path.includes("/register/otp"))).toBe(false);
+    click("Get a code");
+    click("Agree and continue");
+    await screen.findByLabelText(/Verification code/);
+    type(/Verification code/, "552177");
+    click("Create account");
+    await waitFor(() => expect(body("POST", `${AUTH}/register`)).toMatchObject({ agreementAccepted: true }));
   });
 
   it("可以以后再说，不设密码与昵称", async () => {

@@ -61,10 +61,26 @@ describe("canUseWechatWebLogin", () => {
 });
 
 describe("登录页的微信扫码按钮", () => {
+  it("没勾选协议也能点：弹窗说明，同意后去微信二维码页，取消则不勾选", () => {
+    render(<PhoneLoginForm sms wechat={false} wechatWeb alipay />);
+    click(/WeChat/);
+    const dialog = screen.getByRole("dialog", { name: "Please agree to continue" });
+    expect(dialog.textContent).toMatch(/at least 14 years old/);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((screen.getByTestId("signup-agreement") as HTMLInputElement).checked).toBe(false);
+    click(/Alipay/);
+    const go = screen.getByRole("link", { name: "Agree and continue" });
+    expect(go.getAttribute("href")).toBe(`${AUTH}/alipay/authorize?next=%2F`);
+    go.addEventListener("click", (e) => e.preventDefault());
+    fireEvent.click(go);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((screen.getByTestId("signup-agreement") as HTMLInputElement).checked).toBe(true);
+  });
+
   it("勾选协议后去微信二维码页，带上回跳地址", () => {
     search = new URLSearchParams("next=/cart");
     render(<PhoneLoginForm sms wechat={false} wechatWeb />);
-    expect((screen.getByRole("button", { name: /WeChat/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId("signup-agreement"));
     expect(screen.getByRole("link", { name: /WeChat/ }).getAttribute("href")).toBe(`${AUTH}/wechat/web/authorize?next=%2Fcart`);
   });
@@ -77,10 +93,9 @@ describe("登录页的微信扫码按钮", () => {
 });
 
 describe("登录页的支付宝按钮", () => {
-  it("勾选协议后才能点，带上回跳地址", () => {
+  it("勾选协议后直接跳转，带上回跳地址", () => {
     search = new URLSearchParams("next=/cart");
     render(<PhoneLoginForm sms wechat={false} alipay />);
-    expect((screen.getByRole("button", { name: /Alipay/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId("signup-agreement"));
     expect(screen.getByRole("link", { name: /Alipay/ }).getAttribute("href")).toBe(`${AUTH}/alipay/authorize?next=%2Fcart`);
   });
@@ -94,7 +109,7 @@ describe("登录页的支付宝按钮", () => {
 });
 
 describe("SocialBindForm", () => {
-  it("短信验证码：勾选协议才能收码，验证后登录并回 next", async () => {
+  it("短信验证码：同意协议才发码，验证后登录并回 next", async () => {
     search = new URLSearchParams("alipay=bind&next=/cart");
     replies = {
       [`POST ${AUTH}/otp/send`]: { challengeId: "31", cooldownSeconds: 60 },
@@ -102,9 +117,9 @@ describe("SocialBindForm", () => {
     };
     render(<SocialBindForm provider="alipay" />);
     type(/Mobile number/, "13800138001");
-    expect((screen.getByRole("button", { name: "Get a code" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByTestId("signup-agreement"));
     click("Get a code");
+    expect(calls.some((c) => c.key.includes("/otp/send"))).toBe(false);
+    click("Agree and continue");
     await screen.findByLabelText(/Verification code/);
     expect(body(`POST ${AUTH}/otp/send`)).toMatchObject({ phone: "13800138001", wechatBind: true });
     type(/Verification code/, "123456");

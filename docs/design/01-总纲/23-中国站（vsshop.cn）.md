@@ -265,6 +265,8 @@
 
 **实现（电脑网页微信扫码，cn-#129）**：用微信开放平台“网站应用”，配了 AppID 与密钥才在电脑浏览器显示，配置 `shop.wechat-web-login.*`。接口 `GET /auth/wechat/web/authorize`、`/callback`（登录）与 `/link`（已登录买家绑定，要求 15 分钟内登录过）；没绑过的走 `POST /auth/wechat/bind-phone`，可用短信或已有账号的密码。账号按 unionid 匹配，与小程序共用 `user_identity`（`WECHAT`），所以网站应用与小程序要在同一个开放平台账号下；没有 unionid 按失败处理。解绑微信对各端都生效。
 
+**实现（登录页改版，cn-#143）**：登录、注册、绑定手机号、重置密码共用居中卡片；登录页用“密码登录 / 短信登录”两个页签，微信、支付宝在“其他登录方式”。微信、支付宝与注册、绑定页的“获取验证码”不因没勾选协议而置灰：点了弹出“请先同意协议”，点“同意并继续”才勾选并接着操作，不默认勾选；后端仍按 cn-#63 校验并记录同意。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。
