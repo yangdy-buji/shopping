@@ -62,6 +62,17 @@ afterEach(() => {
 });
 
 describe("同意层配置（后台“同意层”，变更 iteration-5 #531）", () => {
+  it("横幅显示时页面底部留出横幅高度，做完选择后收回（cn-#141）", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(185);
+    renderLayer();
+    expect(document.body.style.paddingBottom).toBe("185px");
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("185px");
+    fireEvent.click(screen.getByRole("button", { name: "Reject non-essential" }));
+    expect(document.body.style.paddingBottom).toBe("");
+    expect(document.documentElement.style.scrollPaddingBottom).toBe("");
+    vi.restoreAllMocks();
+  });
+
   it("后台文案替换内置文案；默认配置与上线时一致", async () => {
     renderLayer({ config: { bannerEnabled: true, title: "Cookies here", body: "Plain text body." } });
     const banner = await screen.findByRole("region", { name: "Cookie consent" });

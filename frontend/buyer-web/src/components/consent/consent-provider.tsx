@@ -2,7 +2,7 @@
 
 import { clearLocalViews } from "@/lib/recent-views";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { discardQueued, setAnalyticsAllowed } from "@/lib/analytics";
 import {
   clearAnalyticsCookies,
@@ -143,6 +143,27 @@ function GpcNotice() {
   );
 }
 
+/** 横幅显示期间在页面底部留出同样高度，键盘聚焦与滚动定位也让开它，免得挡住表单末尾（cn-#141）。 */
+function useReservedBottomSpace(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reserve = () => {
+      const space = `${el.offsetHeight}px`;
+      document.body.style.paddingBottom = space;
+      document.documentElement.style.scrollPaddingBottom = space;
+    };
+    reserve();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reserve);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      document.body.style.paddingBottom = "";
+      document.documentElement.style.scrollPaddingBottom = "";
+    };
+  }, [ref]);
+}
+
 function ConsentBanner({
   gpc,
   legalPages,
@@ -162,12 +183,15 @@ function ConsentBanner({
   const t = useTranslations("consent.consentProvider");
   // 中国站没有 CCPA 收集说明页，链到隐私政策（C5-2b）
   const country = useSiteCountry();
+  const banner = useRef<HTMLElement>(null);
+  useReservedBottomSpace(banner);
   return (
     <section
+      ref={banner}
       aria-label={t("cookieConsent")}
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface shadow-[0_-2px_8px_rgba(0,0,0,0.08)] lg:inset-x-auto lg:bottom-4 lg:left-4 lg:w-72 lg:rounded-lg lg:border"
     >
-      <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
+      <div className="space-y-3 px-4 py-4">
         <h2 className="text-base font-semibold">{title ?? t("yourCookieChoices")}</h2>
         <p className="text-sm">{body ?? t("weUseEssentialCookiesTo")}{legalPages && (
             <>
