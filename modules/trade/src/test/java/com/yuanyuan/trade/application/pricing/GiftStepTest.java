@@ -96,6 +96,55 @@ class GiftStepTest {
         return ctx;
     }
 
+    /** 到店自提（cn-#144）：赠品只在门店发货点预演，与主商品同组，分组仍是自提。 */
+    @Test
+    void giftIsPickedUpFromTheStoreWarehouse() {
+        TradePriceContext ctx = context();
+        ctx.facts().pickup = new com.yuanyuan.trade.domain.TradePricingFacts.Pickup(
+                new com.yuanyuan.fulfillment.api.PickupApi.PickupStore(
+                        7L,
+                        "Store",
+                        "1 Main St",
+                        "Oakland",
+                        "CA",
+                        null,
+                        null,
+                        "94601",
+                        null,
+                        java.util.Map.of(),
+                        java.util.Map.of(),
+                        List.of(),
+                        OAK.id(),
+                        Instant.EPOCH,
+                        true,
+                        Money.usd("500.00"),
+                        null),
+                true,
+                null,
+                List.of());
+        ctx.setGroups(SplitPlanner.split(SplitStep.splitLines(ctx, ctx.facts()), java.util.Map.of(), 10));
+        when(stock.previewSourcing(any()))
+                .thenReturn(new StockApi.PreviewSourcingResult(
+                        List.of(
+                                new StockApi.PreviewAllocation(10L, OAK.id(), true),
+                                new StockApi.PreviewAllocation(20L, OAK.id(), true)),
+                        List.of(OAK),
+                        true,
+                        true,
+                        false));
+
+        step.apply(ctx);
+
+        org.mockito.ArgumentCaptor<StockApi.PreviewSourcingQuery> q =
+                org.mockito.ArgumentCaptor.forClass(StockApi.PreviewSourcingQuery.class);
+        org.mockito.Mockito.verify(stock).previewSourcing(q.capture());
+        assertThat(q.getValue().fixedWarehouseId()).isEqualTo(OAK.id());
+        assertThat(ctx.groups()).singleElement().satisfies(g -> {
+            assertThat(g.shippingMethod()).isEqualTo(SplitPlanner.PICKUP);
+            assertThat(g.lineKeys()).hasSize(2);
+        });
+    }
+
     @Test
     void giftInAnotherWarehouseGetsItsOwnGroup() {
         TradePriceContext ctx = context();

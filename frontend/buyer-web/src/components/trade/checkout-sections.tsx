@@ -121,12 +121,15 @@ export function GroupSection({
   index,
   total,
   apply,
+  pickup = false,
 }: {
   page: PageView;
   group: PageComponent;
   index: number;
   total: number;
   apply: (a: Action[]) => Promise<unknown>;
+  /** 到店自提（cn-#144）：不显示发货方与配送备注 */
+  pickup?: boolean;
 }) {
   const t = useTranslations("trade.checkoutView");
   const d = data<{
@@ -149,10 +152,12 @@ export function GroupSection({
         <h2 className="text-lg font-bold">
           {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("storeName")}
         </h2>
-        <span className="text-sm text-ink-muted">
-          {d.deliveryBy === "SELLER" ? t("shippedBySeller") : t("shippedByVsMall")}
-          {d.warehouseDisplayName ? ` · ${d.warehouseDisplayName}` : ""}
-        </span>
+        {!pickup && (
+          <span className="text-sm text-ink-muted">
+            {d.deliveryBy === "SELLER" ? t("shippedBySeller") : t("shippedByVsMall")}
+            {d.warehouseDisplayName ? ` · ${d.warehouseDisplayName}` : ""}
+          </span>
+        )}
       </div>
       {hints.map((h) => (
         <p key={h.text} className="rounded-[var(--radius-control)] bg-brand-50 px-4 py-2.5 text-sm font-medium" data-testid="shipping-hint">
@@ -168,7 +173,7 @@ export function GroupSection({
       ))}
       {/* 还没有收货地址时运费未算出，不显示 $0.00（买家自测 2026-12-18：汇总写“填地址后计算”，配送方式却显示 $0.00） */}
       {shipping && <ShippingChoice component={shipping} apply={apply} priced={!undeliverable && (!!data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo || !page.components?.["address"])} />}
-      {note && findAction(note, "SET_FIELD") && (
+      {!pickup && note && findAction(note, "SET_FIELD") && (
         <NoteField label={t("deliveryNote")} initial="" onSave={(value) => apply([toAction(findAction(note, "SET_FIELD")!, { value })])} />
       )}
     </section>

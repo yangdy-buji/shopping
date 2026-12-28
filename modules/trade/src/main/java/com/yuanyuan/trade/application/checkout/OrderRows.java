@@ -15,6 +15,7 @@ import com.yuanyuan.trade.domain.BuiltinFlow;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PayStatus;
+import com.yuanyuan.trade.domain.SplitPlanner;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -233,6 +234,11 @@ final class OrderRows {
         boolean provider = g.lineKeys().stream().anyMatch(ctx.facts().providerDelivery::containsKey);
         o.shipMode =
                 o.fulfillmentType == FulfillmentType.PHYSICAL ? (provider ? "PROVIDER_DELIVERY" : "CARRIER") : null;
+        if (SplitPlanner.PICKUP.equals(g.shippingMethod())) {
+            o.shipMode = "PICKUP";
+            o.pickupStoreId = ctx.facts().pickup.store().storeId();
+            o.pickupStoreName = ctx.facts().pickup.store().name();
+        }
         boolean hasInstall = g.lineKeys().stream()
                 .map(k -> ctx.line(k).orElse(null))
                 .filter(Objects::nonNull)

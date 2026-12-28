@@ -17,7 +17,7 @@
 - `StockQueryApi.batchGetStock(offerIds)`：按 offer 汇总各仓；inStock = 任一启用仓 available − safety_stock > 0；无库存行的 offer 不返回
 - `StockApi`（与调用方同一事务，REQUIRED）：
   - `sourceAndLock`：幂等键 parentOrderNo（重放从 order_allocation + sourcing_log.result 还原，含 giftShortages）；有未过期 tombstone 抛 INV_ORDER_ABORTED；SERVICE 行 INV_SERVICE_NOT_STOCKED；主商品不足抛 `StockShortageException`（details.lines）；只缺赠品返回 onlyGiftShort；lowStock = 锁后可售低于阈值
-  - `previewSourcing`（只读，不记日志）、`unlock`（只释放 LOCKED；整父单或从未锁定时写 tombstone 7 天）、`getLockByOrder`（NONE / LOCKED / RELEASED / CONFIRMED）
+  - `previewSourcing`（只读，不记日志）、两者的 `fixedWarehouseId` 非空时只在该发货点分配、不换仓，预演不走缓存（到店自提，cn-#144）、`unlock`（只释放 LOCKED；整父单或从未锁定时写 tombstone 7 天）、`getLockByOrder`（NONE / LOCKED / RELEASED / CONFIRMED）
   - `deduct`（幂等键 orderNo；全部 RELEASED / REALLOCATED 抛 INV_ALLOCATION_STATE）、`ship`（幂等键 deliveryNo + itemId，可分多次出库）、`restore`（分配仍有未出库数量 → 释放 committed；否则退货入仓 available / defective + n，目标仓无行先建；从未出库的分配拒绝 INV_ALLOCATION_STATE）、`deductForReship`（规则链选仓，幂等键 aftersaleNo）、`getAllocations`、`lockedByUnpaid`
 - `StockManageApi`（目标仓无该 offer 的行而其他仓有时，确认调整单先建 0 库存行）：`listStock`（keyword 只匹配 offerId / productId 数字；offerIds 供接口层按商品搜索后传入）、`submitAdjustment`（DRAFT，幂等键 (sellerId, requestId)）、`confirmAdjustment` / `cancelAdjustment`（带 sellerId）、`listAdjustments`、`setSafetyStock`、`listLogs`
 - `WarehouseAdminApi.listWarehouses`

@@ -133,7 +133,78 @@ public interface CheckoutApi {
             List<PriceChange> changes,
             List<ActionPermission> allowedActions,
             List<CheckoutServiceOption> serviceOptions,
-            List<SlotPickerView> slotPickers) {
+            List<SlotPickerView> slotPickers,
+            PickupView pickup) {
+
+        /** 门店自提之前的构造。 */
+        public CheckoutResult(
+                String sid,
+                CheckoutSource source,
+                long version,
+                Instant expireAt,
+                String submitToken,
+                Long addressId,
+                ReceiverSnapshot shipTo,
+                List<SplitGroupView> groups,
+                PriceBreakdownView price,
+                List<CouponOptionView> couponOptions,
+                List<PromoCodeView> promoCodes,
+                List<PriceWarning> warnings,
+                RiskChallenge riskChallenge,
+                long requestSeq,
+                List<PriceChange> changes,
+                List<ActionPermission> allowedActions,
+                List<CheckoutServiceOption> serviceOptions,
+                List<SlotPickerView> slotPickers) {
+            this(
+                    sid,
+                    source,
+                    version,
+                    expireAt,
+                    submitToken,
+                    addressId,
+                    shipTo,
+                    groups,
+                    price,
+                    couponOptions,
+                    promoCodes,
+                    warnings,
+                    riskChallenge,
+                    requestSeq,
+                    changes,
+                    allowedActions,
+                    serviceOptions,
+                    slotPickers,
+                    null);
+        }
+
+        /** 买家当前选了到店自提。 */
+        public boolean pickupSelected() {
+            return pickup != null && pickup.selected();
+        }
+
+        public CheckoutResult withPickup(PickupView next) {
+            return new CheckoutResult(
+                    sid,
+                    source,
+                    version,
+                    expireAt,
+                    submitToken,
+                    addressId,
+                    shipTo,
+                    groups,
+                    price,
+                    couponOptions,
+                    promoCodes,
+                    warnings,
+                    riskChallenge,
+                    requestSeq,
+                    changes,
+                    allowedActions,
+                    serviceOptions,
+                    slotPickers,
+                    next);
+        }
 
         /** 无服务的构造（迭代 6 之前；Redis 旧结果反序列化后两个列表为空）。 */
         public CheckoutResult(
@@ -193,7 +264,30 @@ public interface CheckoutApi {
                     changes,
                     allowedActions,
                     options,
-                    pickers);
+                    pickers,
+                    pickup);
+        }
+    }
+
+    /**
+     * 到店自提（cn-#144）；这一单没有可自提的门店时 CheckoutResult.pickup 为空，页面不出现自提。
+     *
+     * @param store 门店；选过的门店已不可用时为空
+     * @param reason 不可自提的原因码：STORE_UNAVAILABLE / MULTIPLE_SELLERS / SERVICE_ITEMS / ITEM_EXCLUDED / STOCK_SHORT，可自提为空
+     * @param shortLineKeys 造成不可自提的商品行（门店不够或不支持自提）
+     * @param selfService 这一单可以自助扫码取件（门店开启且实付不超过上限）
+     */
+    record PickupView(
+            com.yuanyuan.fulfillment.api.PickupApi.PickupStore store,
+            boolean selected,
+            String reason,
+            List<String> shortLineKeys,
+            boolean selfService,
+            String contactName,
+            String contactPhone) {
+        @Override
+        public String toString() {
+            return "PickupView[selected=" + selected + ", reason=" + reason + "]";
         }
     }
 

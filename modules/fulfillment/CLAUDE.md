@@ -248,3 +248,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `ShippingCosts`：运费成本调整只经 `adjust`（承运商补收与实际运费共用，发 ShippingLabelCharged ADJUSTMENT）；`collect` 由任务 `fulfillment.actual-shipping-cost` 调，同名开关缺省关
 - 只查包裹自己记录的 provider 且 `channel.reportsShippingCost` 为真；差额按“打单运费 + 已有调整”算，`actual_cost_at` 条件更新与事件同一事务，每个包裹只记一次。同一提供方不要既发 ChannelCostAdjustedEvent 又声明 SHIPPING_COST，否则补收会重复算
 - 测试 `ShippingCostsTest`；app `CnSiteIntegrationTest` 顺丰段
+
+## 门店自提（变更 cn-#144）
+- `api/PickupApi`（`application/PickupStores`）：可自提门店、发货点与预计备好时间；总开关 `fulfillment.pickup` 缺省关、只在中国站。库存够不够由交易按发货点预演

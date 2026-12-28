@@ -17,6 +17,7 @@ import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.api.ActionPermission;
 import com.yuanyuan.trade.api.CartApi;
+import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
 import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
@@ -70,8 +71,13 @@ final class CheckoutViews {
         }
         // 有实物行但未选地址：无法选仓、算运费与税，作为阻断警告，提交时映射为 TRADE_ADDRESS_REQUIRED
         boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
-        if (physical && receiver == null) {
+        // 自提不要收货地址，要取货人；门店不可用时已有 PICKUP_UNAVAILABLE
+        boolean pickup = input.activePickup() != null;
+        if (physical && receiver == null && !pickup) {
             warnings.add(PriceWarnings.of(PriceWarnings.ADDRESS_REQUIRED, null));
+        }
+        if (physical && pickup && receiver != null && (blank(receiver.name()) || blank(receiver.phone()))) {
+            warnings.add(PriceWarnings.of(PriceWarnings.PICKUP_CONTACT_REQUIRED, null));
         }
         if (verdict != null && verdict.verdict() == RiskApi.RiskVerdict.BLOCK) {
             warnings.add(PriceWarnings.keyed(PriceWarnings.RISK_BLOCKED, null, null, true));
@@ -249,6 +255,49 @@ final class CheckoutViews {
                 goodsLines > 1
                         ? new ActionPermission("REMOVE_LINE", key, true, null, Map.of())
                         : new ActionPermission("REMOVE_LINE", key, false, "At least one item is required.", Map.of()));
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /** 到店自提视图；自助取件按本次实付金额判断（取件时履约再按同一上限复核）。 */
+    static CheckoutApi.PickupView pickup(
+            TradePricingFacts.Pickup p,
+            CheckoutSession.Input input,
+            ReceiverSnapshot receiver,
+            PriceBreakdownView price) {
+        if (p == null) {
+            return null;
+        }
+        boolean self = p.store() != null
+                && p.store().selfService()
+                && price.payAmount().compareTo(p.store().selfMaxAmount()) <= 0;
+        boolean contact = p.selected() && receiver != null;
+        return new CheckoutApi.PickupView(
+                p.store(),
+                p.selected(),
+                p.reason(),
+                p.shortLineKeys(),
+                self,
+                contact ? receiver.name() : null,
+                contact ? receiver.phone() : null);
+    }
+
+    /** 自提操作：能自提或已选了自提（可切回快递）时可切换；选了自提可改取货人。 */
+    static void pickupActions(TradePricingFacts.Pickup p, List<ActionPermission> actions) {
+        if (p == null) {
+            return;
+        }
+        actions.add(new ActionPermission(
+                "SET_FULFILL_MODE",
+                "fulfillMode",
+                p.selected() || p.reason() == null,
+                p.reason(),
+                Map.of("options", p.reason() == null ? List.of("DELIVERY", "PICKUP") : List.of("DELIVERY"))));
+        if (p.selected()) {
+            actions.add(new ActionPermission("SET_PICKUP_CONTACT", "pickupContact", true, null, Map.of()));
+        }
     }
 
     /** 会话级可执行操作：地址、优惠码、礼品单字段、选券（已选可移除、不可用带原因）、选券模式；迭代 2 未支持的操作明确返回不可用。 */

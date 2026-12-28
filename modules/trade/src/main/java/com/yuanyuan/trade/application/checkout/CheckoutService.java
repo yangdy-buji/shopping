@@ -425,7 +425,8 @@ class CheckoutService implements CheckoutApi {
                 List.of(),
                 r.allowedActions(),
                 r.serviceOptions(),
-                r.slotPickers());
+                r.slotPickers(),
+                r.pickup());
     }
 
     static BizException conflict(CheckoutResult latest) {

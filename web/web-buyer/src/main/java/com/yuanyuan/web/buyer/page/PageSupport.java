@@ -123,6 +123,12 @@ public final class PageSupport {
                     case "SET_SHIPPING" ->
                         inputs.put(
                                 "method", new PageView.ParamSpec("ENUM", null, null, listOf(c.get("options")), true));
+                    case "SET_FULFILL_MODE" ->
+                        inputs.put("mode", new PageView.ParamSpec("ENUM", null, null, listOf(c.get("options")), true));
+                    case "SET_PICKUP_CONTACT" -> {
+                        inputs.put("contactName", new PageView.ParamSpec("STRING", null, 32, null, true));
+                        inputs.put("contactPhone", new PageView.ParamSpec("STRING", null, 20, null, true));
+                    }
                     case "CHANGE_SKU" ->
                         inputs.put("newOfferId", new PageView.ParamSpec("STRING", null, null, null, true));
                     case "SET_ADDRESS" ->

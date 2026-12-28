@@ -77,6 +77,7 @@ class SourcingEngine {
      * @param lock 真实选仓（加行锁）；预演与模拟为 false
      * @param rulesOverride 模拟时试算未发布的规则，可空
      * @param regionCode 中国站收货地址 6 位行政区划代码（NEAREST_PROVINCE 按前两位查仓到省份的时效，cn-#35），美国站为空
+     * @param fixedWarehouseId 只用这个仓（到店自提，cn-#144）；买家自己来取，不看配送区域。为空按规则链选仓
      */
     record Input(
             long sellerId,
@@ -85,7 +86,19 @@ class SourcingEngine {
             List<RuleChainSourcing.Line> lines,
             boolean lock,
             List<RuleConfig> rulesOverride,
-            String regionCode) {
+            String regionCode,
+            Long fixedWarehouseId) {
+
+        Input(
+                long sellerId,
+                String zip,
+                String state,
+                List<RuleChainSourcing.Line> lines,
+                boolean lock,
+                List<RuleConfig> rulesOverride,
+                String regionCode) {
+            this(sellerId, zip, state, lines, lock, rulesOverride, regionCode, null);
+        }
 
         Input(
                 long sellerId,
@@ -94,7 +107,7 @@ class SourcingEngine {
                 List<RuleChainSourcing.Line> lines,
                 boolean lock,
                 List<RuleConfig> rulesOverride) {
-            this(sellerId, zip, state, lines, lock, rulesOverride, null);
+            this(sellerId, zip, state, lines, lock, rulesOverride, null, null);
         }
     }
 
@@ -132,7 +145,11 @@ class SourcingEngine {
         Map<Long, WarehouseRow> byId = new LinkedHashMap<>();
         all.forEach(w -> byId.put(w.id, w));
         List<Map<String, Object>> excluded = new ArrayList<>();
-        List<WarehouseRow> eligible = eligible(all, byId, in.zip(), state, excluded);
+        List<WarehouseRow> eligible = in.fixedWarehouseId() == null
+                ? eligible(all, byId, in.zip(), state, excluded)
+                : all.stream()
+                        .filter(w -> w.id.equals(in.fixedWarehouseId()) && WarehouseStatus.isActive(w.status))
+                        .toList();
         Map<String, StockRow> rows = loadRows(in.sellerId(), offerIds, eligible, in.lock());
         Map<Long, Set<String>> serviceTypes = serviceTypes(eligible, in.zip());
         Map<String, BigDecimal> velocity = velocities(offerIds);

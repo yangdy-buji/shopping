@@ -131,7 +131,8 @@ class StockOrderService implements StockApi {
                 lines,
                 true,
                 null,
-                to == null ? null : to.regionCode()));
+                to == null ? null : to.regionCode(),
+                cmd.fixedWarehouseId()));
         RuleChainSourcing.Plan plan = out.plan();
         if (!plan.goodsShortages().isEmpty()) {
             throw new StockShortageException(plan.goodsShortages().stream()
@@ -241,13 +242,25 @@ class StockOrderService implements StockApi {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         query.lines().forEach(p -> requireWholePositive(p.quantity()));
+        // 锁定发货点（到店自提，cn-#144）不走缓存：门店库存少，缓存里的“有货”会让买家反复提交失败；只查一个仓，代价小
+        if (query.fixedWarehouseId() != null) {
+            return previewResult(
+                    query.lines(),
+                    preview(
+                            query.sellerId(),
+                            query.shipToZip(),
+                            query.shipToRegionCode(),
+                            query.lines(),
+                            null,
+                            query.fixedWarehouseId()));
+        }
         String key = PreviewCache.key(query);
         PreviewSourcingResult cached = previewCache.get(key);
         if (cached != null) {
             return cached;
         }
         SourcingEngine.Outcome out =
-                preview(query.sellerId(), query.shipToZip(), query.shipToRegionCode(), query.lines(), null);
+                preview(query.sellerId(), query.shipToZip(), query.shipToRegionCode(), query.lines(), null, null);
         PreviewSourcingResult result = previewResult(query.lines(), out);
         previewCache.put(query, key, result);
         return result;
@@ -263,7 +276,7 @@ class StockOrderService implements StockApi {
     /** 预演 / 模拟共用：行号即 itemId，赠品的主商品行为同 offer 的第一个非赠品行。 */
     SourcingEngine.Outcome preview(
             long sellerId, String zip, List<PreviewLine> previewLines, List<RuleChainSourcing.RuleConfig> rules) {
-        return preview(sellerId, zip, null, previewLines, rules);
+        return preview(sellerId, zip, null, previewLines, rules, null);
     }
 
     SourcingEngine.Outcome preview(
@@ -271,7 +284,8 @@ class StockOrderService implements StockApi {
             String zip,
             String regionCode,
             List<PreviewLine> previewLines,
-            List<RuleChainSourcing.RuleConfig> rules) {
+            List<RuleChainSourcing.RuleConfig> rules,
+            Long fixedWarehouseId) {
         List<RuleChainSourcing.Line> lines = new ArrayList<>();
         for (int i = 0; i < previewLines.size(); i++) {
             PreviewLine p = previewLines.get(i);
@@ -296,7 +310,8 @@ class StockOrderService implements StockApi {
                     null,
                     p.requiredServiceType()));
         }
-        return engine.run(new SourcingEngine.Input(sellerId, zip, null, lines, false, rules, regionCode));
+        return engine.run(
+                new SourcingEngine.Input(sellerId, zip, null, lines, false, rules, regionCode, fixedWarehouseId));
     }
 
     PreviewSourcingResult previewResult(List<PreviewLine> previewLines, SourcingEngine.Outcome out) {

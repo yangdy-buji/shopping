@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.checkout;
 
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.fulfillment.api.PickupApi;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PriceSnapshot;
@@ -61,6 +62,7 @@ public class CheckoutCalculator {
     private final RiskApi risk;
     private final Clock clock;
     private final CheckoutServices checkoutServices;
+    private final PickupApi pickups;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
 
@@ -70,7 +72,9 @@ public class CheckoutCalculator {
             RiskApi risk,
             Clock clock,
             CheckoutServices checkoutServices,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            PickupApi pickups) {
+        this.pickups = pickups;
         this.extDefinitions = extDefinitions;
         this.checkoutServices = checkoutServices;
         this.pricing = pricing;
@@ -131,7 +135,9 @@ public class CheckoutCalculator {
             long requestSeq,
             long resultVersion,
             String knownVerdict) {
-        ReceiverSnapshot receiver = receiver(s.userId(), input.addressId());
+        ReceiverSnapshot receiver = input.activePickup() == null
+                ? receiver(s.userId(), input.addressId())
+                : pickupReceiver(s.userId(), input);
         PricingService.Priced priced = price(s, input, mode, clientIp, reuse, receiver);
         Map<String, String> inherited = inheritShipping(
                 input.shippingByGroup(),
@@ -174,6 +180,8 @@ public class CheckoutCalculator {
                 now);
         CheckoutServices.Views services = checkoutServices.views(input, receiver);
         result = result.withServices(services.options(), services.pickers());
+        result = result.withPickup(
+                CheckoutViews.pickup(priced.context().facts().pickup, input, receiver, result.price()));
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
 
@@ -231,7 +239,8 @@ public class CheckoutCalculator {
                 input.itemCouponId(),
                 input.shippingCouponId(),
                 servicesByLine(input),
-                input.holds().keySet());
+                input.holds().keySet(),
+                input.activePickup());
         return pricing.price(mode, s.userId(), lines, in);
     }
 
@@ -270,6 +279,47 @@ public class CheckoutCalculator {
                 a.normalizedHash(),
                 d.district(),
                 d.regionCode());
+    }
+
+    /**
+     * 自提单的收货快照：取货人 + 门店地址（cn-#144），计税、落单与履约照常用它。没填取货人时取当前收货地址的姓名和手机号。
+     * 地址哈希为空：它用来识别“同一收货地址”的限购与占单，所有自提单的地址都是门店，不能算成同一个买家。
+     */
+    private ReceiverSnapshot pickupReceiver(long userId, CheckoutSession.Input input) {
+        CheckoutSession.PickupChoice c = input.activePickup();
+        PickupApi.PickupStore store = pickups.stores(c.sellerId(), clock.instant()).stream()
+                .filter(x -> x.storeId() == c.storeId())
+                .findFirst()
+                .orElse(null);
+        if (store == null) {
+            return null;
+        }
+        String name = c.name();
+        String phone = c.phone();
+        if ((name == null || phone == null) && input.addressId() != null) {
+            BuyerApi.Address d =
+                    buyers.addressForOrder(userId, input.addressId()).address();
+            name = name == null ? d.receiverName() : name;
+            phone = phone == null ? d.phone() : phone;
+        }
+        BuyerApi.BuyerView buyer = buyers.getBuyer(userId);
+        return new ReceiverSnapshot(
+                name,
+                phone,
+                buyer == null ? null : buyer.email(),
+                store.line1(),
+                null,
+                store.city(),
+                store.state(),
+                store.zip(),
+                SiteContext.country(),
+                true,
+                false,
+                false,
+                false,
+                null,
+                store.district(),
+                store.regionCode());
     }
 
     /** 默认地址（创建会话时地址为空）。 */
@@ -389,9 +439,13 @@ public class CheckoutCalculator {
         List<SplitGroupView> groups = CheckoutViews.groups(input, r, ctx, actions, defs);
         List<CouponOptionView> couponOptions = CheckoutViews.couponOptions(facts.quoteResult);
         CheckoutViews.sessionActions(input, couponOptions, actions);
+        CheckoutViews.pickupActions(facts.pickup, actions);
         PriceBreakdownView price = CheckoutViews.breakdown(r, ctx);
         List<PromoCodeView> promoCodes = CheckoutViews.promoCodes(input, facts);
-        changes.addAll(CheckoutViews.diff(previous, groups, price));
+        // 买家自己在快递与自提之间切换：分组与运费跟着变是预期结果，不当作“变化”提示
+        if (previous == null || previous.pickupSelected() == (input.activePickup() != null)) {
+            changes.addAll(CheckoutViews.diff(previous, groups, price));
+        }
         RiskChallenge challenge = verdict != null
                         && verdict.verdict() == RiskApi.RiskVerdict.CHALLENGE
                         && verdict.challengeProvider() != null

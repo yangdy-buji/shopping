@@ -3220,6 +3220,8 @@ export interface components {
         ActionRequest: {
             addressId?: string;
             code?: string;
+            contactName?: string;
+            contactPhone?: string;
             couponId?: string;
             extAttrs?: {
                 [key: string]: string;
@@ -3240,6 +3242,7 @@ export interface components {
             serviceOfferId?: string;
             serviceOfferIds?: string[];
             slotId?: string;
+            storeId?: string;
             type?: string;
             value?: string;
         };

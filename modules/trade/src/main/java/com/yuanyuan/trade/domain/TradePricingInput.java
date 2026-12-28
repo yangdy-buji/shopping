@@ -19,6 +19,7 @@ import java.util.Set;
  * @param shippingCouponId 运费券槽位（MANUAL）
  * @param servicesByLine 主行键 → 已勾选的可选服务 offer（迭代 6 切片 6A）；为空没有可选服务，INCLUDED 服务照常展开
  * @param slotLineKeys 已选时段的服务行键（送装一体校验 SLOT_REQUIRED）
+ * @param pickup 买家选了到店自提时的选择（cn-#144），快递为空
  */
 public record TradePricingInput(
         ReceiverSnapshot receiver,
@@ -31,7 +32,36 @@ public record TradePricingInput(
         Long itemCouponId,
         Long shippingCouponId,
         Map<String, List<Long>> servicesByLine,
-        Set<String> slotLineKeys) {
+        Set<String> slotLineKeys,
+        CheckoutSession.PickupChoice pickup) {
+
+    /** 门店自提之前的构造。 */
+    public TradePricingInput(
+            ReceiverSnapshot receiver,
+            Map<String, String> shippingByGroup,
+            String promoCode,
+            String deviceId,
+            String clientIp,
+            TaxReuse reusableTax,
+            CouponMode couponMode,
+            Long itemCouponId,
+            Long shippingCouponId,
+            Map<String, List<Long>> servicesByLine,
+            Set<String> slotLineKeys) {
+        this(
+                receiver,
+                shippingByGroup,
+                promoCode,
+                deviceId,
+                clientIp,
+                reusableTax,
+                couponMode,
+                itemCouponId,
+                shippingCouponId,
+                servicesByLine,
+                slotLineKeys,
+                null);
+    }
 
     /** 迭代 6 之前的构造。 */
     public TradePricingInput(

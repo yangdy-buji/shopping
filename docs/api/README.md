@@ -106,7 +106,8 @@
 结算页是**服务端驱动的组件树**：后端返回地址、商品分组、配送、优惠券、金额明细、提交栏等组件和各自的数据，前端按组件渲染、把买家操作发回去。
 
 1. `POST /checkout/sessions` 创建会话（`FROM_CART` 带勾选的购物车行，或 `BUY_NOW` 带 `offerId` 与数量），返回组件树与 `sid`、`version`。
-2. 买家改地址、选配送、选券：`POST /checkout/sessions/{sid}/actions`，请求体 `{ expectVersion, requestSeq, actions: [{ code, … }] }`。常用 `code`：`SET_ADDRESS`（`addressId`）、`SET_SHIPPING`、`APPLY_COUPON`（`couponId`）、`REMOVE_COUPON`、`SET_COUPON_MODE`。返回新的组件树；409 `CHECKOUT_VERSION_CONFLICT` 时 `details.latest` 就是最新组件树。
+2. 买家改地址、选配送、选券：`POST /checkout/sessions/{sid}/actions`，请求体 `{ expectVersion, requestSeq, actions: [{ type, … }] }`。常用 `type`：`SET_ADDRESS`（`addressId`）、`SET_SHIPPING`、`APPLY_COUPON`（`couponId`）、`REMOVE_COUPON`、`SET_COUPON_MODE`。返回新的组件树；409 `CHECKOUT_VERSION_CONFLICT` 时 `details.latest` 就是最新组件树。
+   - **到店自提**（中国站，总开关打开且有可自提门店时）：组件树多一个 `fulfillMode` 组件，`data` 有 `mode`（`DELIVERY` / `PICKUP`）、`pickupAvailable`、`reasonCode` 与 `reason`（不能自提的原因）、`shortLineKeys`（造成不能自提的结算行：门店不够或不支持自提）、`store`（名称、地址、电话、营业时间、预计备好时间 `readyAt`）、`selfService`、`contactName`、`contactPhone`。切换用 `SET_FULFILL_MODE`（`mode`，可带 `storeId`），填取货人用 `SET_PICKUP_CONTACT`（`contactName`、`contactPhone`）。选了自提后没有 `shipping` 组件，地址组件的 `shipTo` 为 null，运费为 0。没有这个组件就一律按快递处理。
 3. 提交：`POST /checkout/sessions/{sid}/submit`，请求体 `{ submitToken, expectVersion, expectedPayAmount: { amount, currency }, acceptedTermsVersions, paymentMethod: { methodType } }`。`submitToken` 取组件树提交栏的数据（`submitBar.data.submitToken`），它也是幂等键。
    - `methodType`：中国站 `WECHAT_PAY`、`ALIPAY`；美国站银行卡与 `PAYPAL`（银行卡的取值与确认方式见买家站实现）。可用方式查 `GET /payment-methods/options?amount=`。
    - 价格变了返回 `TRADE_PRICE_CHANGED`，`details.latest` 是最新组件树，重新渲染后让买家再确认。

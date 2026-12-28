@@ -300,6 +300,75 @@ final class CheckoutActionHandlers {
         }
     }
 
+    /** SET_FULFILL_MODE（FULL，cn-#144）：选自提须上次计算判定可自提；切回快递保留门店与取货人。 */
+    @Component
+    static class SetFulfillMode implements CheckoutActionHandler<CheckoutAction.SetFulfillMode> {
+        public Class<CheckoutAction.SetFulfillMode> actionType() {
+            return CheckoutAction.SetFulfillMode.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetFulfillMode a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetFulfillMode a, Context ctx) {
+            CheckoutSession.PickupChoice old = in.pickup();
+            if (CheckoutAction.SetFulfillMode.DELIVERY.equals(a.mode())) {
+                return Outcome.of(
+                        old == null
+                                ? in
+                                : in.withPickup(new CheckoutSession.PickupChoice(
+                                        false, old.sellerId(), old.storeId(), old.name(), old.phone())));
+            }
+            CheckoutApi.PickupView p = ctx.last() == null ? null : ctx.last().pickup();
+            boolean known = p != null
+                    && p.store() != null
+                    && p.reason() == null
+                    && (a.storeId() == null || a.storeId() == p.store().storeId());
+            if (!CheckoutAction.SetFulfillMode.PICKUP.equals(a.mode()) || !known) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupUnavailable"));
+            }
+            long seller = ctx.last().groups().stream()
+                    .filter(CheckoutApi.SplitGroupView::needsShipping)
+                    .findFirst()
+                    .orElseThrow(() ->
+                            new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupUnavailable")))
+                    .sellerId();
+            return Outcome.of(in.withPickup(new CheckoutSession.PickupChoice(
+                    true,
+                    seller,
+                    p.store().storeId(),
+                    old == null ? null : old.name(),
+                    old == null ? null : old.phone())));
+        }
+    }
+
+    /** SET_PICKUP_CONTACT（FULL，cn-#144）：取货人姓名 1–32 字、中国大陆手机号。 */
+    @Component
+    static class SetPickupContact implements CheckoutActionHandler<CheckoutAction.SetPickupContact> {
+        public Class<CheckoutAction.SetPickupContact> actionType() {
+            return CheckoutAction.SetPickupContact.class;
+        }
+
+        public RecalcScope scope(CheckoutAction.SetPickupContact a) {
+            return RecalcScope.FULL;
+        }
+
+        public Outcome apply(Input in, CheckoutAction.SetPickupContact a, Context ctx) {
+            CheckoutSession.PickupChoice c = in.activePickup();
+            if (c == null) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupUnavailable"));
+            }
+            String name = a.name() == null ? "" : a.name().strip();
+            String phone = a.phone() == null ? "" : a.phone().replaceAll("[\\s-]", "");
+            if (name.isEmpty() || name.length() > 32 || !phone.matches("(\\+?86)?1\\d{10}")) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupContact"));
+            }
+            return Outcome.of(
+                    in.withPickup(new CheckoutSession.PickupChoice(true, c.sellerId(), c.storeId(), name, phone)));
+        }
+    }
+
     /**
      * 选券的槽位判定（专题 §4.3 APPLY_COUPON：校验券属于本人且未用，按券类型放入商品券或运费券槽位）。券类型取自营销“我的券”
      * （CheckoutOptionView 没有类型字段，不改 trade api，变更 iteration-3 #65）；从 AUTO 切到 MANUAL 时另一槽位沿用上次自动选中的券。

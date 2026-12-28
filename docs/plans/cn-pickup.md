@@ -51,9 +51,11 @@
 
 ## P2 结算与下单
 
+已完成（后端与买家网页同一个 PR）。以实现为准：动作不带 `sellerId`，接口为 `PickupApi.stores(sellerId, paidAt)`，能不能自提由交易 `SplitStep` 判定；订单用 `ship_mode = PICKUP` 加 `pickup_store_id`、`pickup_store_name`。
+
 - `StockApi.PreviewSourcingQuery`、`SourceAndLockCommand` 末尾追加 `Long fixedWarehouseId`；非空时候选仓只剩它，不够即缺货。
 - 履约新接口 `PickupApi.options(PickupOptionsQuery) → PickupOptions`：门店、预计备好时间、能否自助、不可选原因与缺货行；展示和提交校验共用。
-- `offer.fulfill_modes_excluded` 与后台商品页开关。
+- 商品关闭自提：平台标签 `plat.no_pickup`，用现有后台标签页（不加列、不改商品页）。
 - 结算动作 `SetFulfillMode(sellerId, mode, storeId)`、`SetPickupContact(name, phone)`；会话按卖家保存；`SplitPlanner` 分组键加“怎么送到”；自提运费在查询模板之前定为 0，不参与包邮。
 - 订单存 `fulfill_mode`、`store_id`、门店快照与取货人；买家网页结算页的选择控件。
 - 测试：整单有货才可选并列出缺货；换方式后选择不丢；包邮券不消耗；门店没货时提交被拒且不换仓；赠品；旧客户端仍为快递。
