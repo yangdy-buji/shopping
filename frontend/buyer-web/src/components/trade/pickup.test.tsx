@@ -217,4 +217,11 @@ describe("扫包裹标签", () => {
     expect(screen.getByRole("link", { name: "Your orders" }).getAttribute("href")).toBe("/orders");
     expect(screen.queryByText("A-0012")).toBeNull();
   });
+
+  it("标签已失效：不让买家去找别的包裹", async () => {
+    serve({ path: "/api/buyer/v1/pickups/T1", status: 422, body: { code: "FUL_PICKUP_LABEL_INVALID", message: "This parcel label is no longer valid." } });
+    render(<PickupScan token="T1" />);
+    expect(await screen.findByText("This parcel label is no longer valid.")).toBeTruthy();
+    expect(screen.queryByText(/Check the pickup number/)).toBeNull();
+  });
 });

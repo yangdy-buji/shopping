@@ -28,9 +28,9 @@ export function PickupScan({ token }: { token: string }) {
     tradeApi.scanPickup(token).then(setP, setError);
   }, [token, attempt]);
 
-  // 扫错包裹或标签失效：重试没有用，请买家核对取货号
+  // 扫错包裹或标签失效：重试没有用。扫错的请买家核对取货号；标签失效的可能就是自己的包裹，只显示后端的“请找店员”
   if (error instanceof ApiError && (error.code === "FUL_PICKUP_NOT_YOURS" || error.code === "FUL_PICKUP_LABEL_INVALID")) {
-    return <EmptyState title={error.message} description={t("wrongLabelHint")} action={{ label: t("myOrders"), href: "/orders" }} />;
+    return <EmptyState title={error.message} description={error.code === "FUL_PICKUP_NOT_YOURS" ? t("wrongLabelHint") : undefined} action={{ label: t("myOrders"), href: "/orders" }} />;
   }
   if (error) return <ErrorState error={error} onRetry={retry} />;
   if (!p) return <PageSkeleton />;
