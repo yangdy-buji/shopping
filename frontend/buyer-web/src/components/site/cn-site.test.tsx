@@ -8,7 +8,7 @@ import { siteLocale } from "@/i18n/config";
 import { loadMessages, mergeMessages } from "@/i18n/messages";
 import { defaultSiteParams, getSiteSettings } from "@/lib/site";
 import BusinessLicensePage from "@/app/business-license/page";
-import { SiteFooter } from "./site-footer";
+import { SiteFooter, psbQueryUrl } from "./site-footer";
 
 /** 中国站 C1-2（变更 cn-#26）：构建期语言、站点参数与页脚备案号。 */
 const settings = vi.hoisted(() => ({ value: {} as unknown }));
@@ -138,12 +138,18 @@ describe("站点登录方式（cn-#27、cn-#28）", () => {
 });
 
 describe("页脚备案号（中国站）", () => {
-  it("配置了 ICP 备案号时链接工信部备案系统，公安备案号配置了才显示", () => {
+  it("配置了 ICP 备案号时链接工信部备案系统，公安备案号链接公安备案查询页（cn-#137）", () => {
     renderFooter({ icpNo: "浙ICP备2026000000号-1", psbNo: "浙公网安备33010602000000号" });
     const icp = screen.getByRole("link", { name: "ICP filing number 浙ICP备2026000000号-1" });
     expect(icp.getAttribute("href")).toBe("https://beian.miit.gov.cn/");
     expect(icp.getAttribute("rel")).toContain("noopener");
-    expect(screen.getByText("浙公网安备33010602000000号")).toBeTruthy();
+    const psb = screen.getByRole("link", { name: "Public security filing number 浙公网安备33010602000000号" });
+    expect(psb.getAttribute("href")).toBe("https://beian.mps.gov.cn/#/query/webSearch?code=33010602000000");
+    expect(psb.getAttribute("rel")).toContain("noopener");
+    expect(psbQueryUrl("浙公网安备号")).toBe("https://beian.mps.gov.cn/");
+    cleanup();
+    renderFooter({ icpNo: "浙ICP备2026000000号-1" });
+    expect(document.querySelector('a[href*="beian.mps.gov.cn"]')).toBeNull();
   });
 
   it("页脚不显示客服电话与服务时间，只留联系入口与客服邮箱（cn-#103）", () => {

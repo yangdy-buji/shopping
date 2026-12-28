@@ -17,6 +17,12 @@ export function PrivacyChoicesIcon() {
   );
 }
 
+/** 公安备案查询页：编号取备案号里的 14 位数字；取不到时链接到平台首页。 */
+export function psbQueryUrl(psbNo: string): string {
+  const code = /\d{14}/.exec(psbNo)?.[0];
+  return code ? `https://beian.mps.gov.cn/#/query/webSearch?code=${code}` : "https://beian.mps.gov.cn/";
+}
+
 /** 页脚分栏：帮助栏放购物相关政策，底栏放隐私与法律条款（各链接只出现一次）。 */
 const HELP_KEYS = new Set(["shipping", "returns", "contact"]);
 
@@ -25,7 +31,7 @@ const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:unde
 /**
  * 页脚（买家端“页脚”：每页都有；VS Mall 改版 #624：深青绿底、字标与口号、分栏）。法律与政策链接、“Your Privacy Choices” 入口只在开关
  * site.legal-pages 打开后显示（用户决定 #3）；帮助中心、召回公告（安全信息，#72）、“Cookie settings”（撤回同意必须随时可用）始终显示。
- * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号配置了才显示。
+ * 中国站（cn-#26）：配置了 ICP 备案号时链接到工信部备案系统，公安备案号链接到公安备案查询页（cn-#137）；没配置的不显示。
  * 客服电话与服务时间不放页脚，只在联系页（/contact）显示，页脚留“联系我们”入口与客服邮箱（用户 2026-12-24，cn-#103）。
  * 营业执照公示（《电子商务法》第 15 条，cn-#62）：配置了统一社会信用代码或执照公示链接才显示；有链接时“营业执照”链接到它。
  */
@@ -145,7 +151,11 @@ export function SiteFooter({
                 {info.icpNo}
               </a>
             )}
-            {info.psbNo && <span aria-label={`${t("psbNo")} ${info.psbNo}`}>{info.psbNo}</span>}
+            {info.psbNo && (
+              <a href={psbQueryUrl(info.psbNo)} target="_blank" rel="noopener noreferrer" className={LINK} aria-label={`${t("psbNo")} ${info.psbNo}`}>
+                {info.psbNo}
+              </a>
+            )}
             {/* 主体信息在营业执照页完整公示，首页只放链接标识（cn-#114） */}
             {info.businessLicenseCreditCode && (
               <Link href="/business-license" className={LINK} data-testid="business-license">{t("businessLicense")}</Link>

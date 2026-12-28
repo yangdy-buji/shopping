@@ -21,7 +21,7 @@
 | `SITE_BUSINESS_LICENSE_COMPANY_TYPE`、`SITE_BUSINESS_LICENSE_REGISTERED_CAPITAL` | 企业类型、注册资本（照执照原文） | 营业执照页（《网络交易监督管理办法》第十二条，正式上线前必填） | 不显示该项 |
 | `SHOP_SECRET_SITE_LEGAL_REPRESENTATIVE`（部署机的 secrets 文件，不进仓库） | 法定代表人姓名 | 营业执照页（同上，必填） | 不显示该项 |
 | `SITE_ICP_NO` | ICP 备案号 | 页脚，链接工信部备案系统 | 不显示 |
-| `SITE_PSB_NO` | 公安联网备案号 | 页脚 | 不显示 |
+| `SITE_PSB_NO` | 公安联网备案号 | 页脚，链接公安备案查询页（cn-#137） | 不显示 |
 | `SHOP_SECRET_SITE_SERVICE_PHONE`（部署机的 secrets 文件，不进仓库） | 客服电话 | 联系页（页脚不显示，cn-#103） | 不显示 |
 | `SITE_SERVICE_HOURS` | 客服服务时间 | 联系页（页脚不显示，cn-#103） | 显示“随时可以留言” |
 
