@@ -691,8 +691,12 @@ public class OrderPlacementService {
         for (Map.Entry<Long, List<StockApi.LockLine>> e : lockBySeller.entrySet()) {
             StockApi.SourceAndLockResult res;
             try {
-                res = stock.sourceAndLock(
-                        new StockApi.SourceAndLockCommand(parentOrderNo, e.getKey(), shipTo, e.getValue()));
+                res = stock.sourceAndLock(new StockApi.SourceAndLockCommand(
+                        parentOrderNo,
+                        e.getKey(),
+                        shipTo,
+                        e.getValue(),
+                        ctx.facts().pickupWarehouse()));
             } catch (StockShortageException ex) {
                 // 主商品所有仓合计不足：转为交易错误码（details.lines 带各行可分配量，前端提示改数量），整单回滚
                 throw new BizException(

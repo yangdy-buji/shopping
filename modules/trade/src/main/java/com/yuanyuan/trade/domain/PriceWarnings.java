@@ -23,6 +23,10 @@ public final class PriceWarnings {
     public static final String GIFT_UNAVAILABLE = "GIFT_UNAVAILABLE";
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
     public static final String ADDRESS_REQUIRED = "ADDRESS_REQUIRED";
+    /** 选了到店自提但现在不能自提；文案变体为 TradePricingFacts.Pickup 的原因码（cn-#144）。 */
+    public static final String PICKUP_UNAVAILABLE = "PICKUP_UNAVAILABLE";
+    /** 结算页补充：自提没有取货人姓名或手机号。 */
+    public static final String PICKUP_CONTACT_REQUIRED = "PICKUP_CONTACT_REQUIRED";
     /** 结算页补充：行上的买家属性缺必选或已失效（提交时 TRADE_EXT_ATTR_REQUIRED / INVALID，变更 iteration-5 #410）。 */
     public static final String ATTR_REQUIRED = "ATTR_REQUIRED";
     /** 结算页补充：风控 BLOCK / 无人机验证的 CHALLENGE（阻断，但不在下面的计价阻断表里）。 */
@@ -48,6 +52,8 @@ public final class PriceWarnings {
             UNDELIVERABLE,
             ADDRESS_REQUIRED,
             ATTR_REQUIRED,
+            PICKUP_UNAVAILABLE,
+            PICKUP_CONTACT_REQUIRED,
             SERVICE_NOT_AVAILABLE,
             SLOT_REQUIRED,
             "SLOT_TAKEN");

@@ -29,6 +29,8 @@ public class TradeOrderRow {
     public Long warehouseId;
     public DeliveryBy deliveryBy;
     public String shipMode;
+    public Long pickupStoreId;
+    public String pickupStoreName;
     public String shippingMethod;
     public String status;
     public String flowCode;

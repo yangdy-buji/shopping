@@ -149,7 +149,8 @@ public class CheckoutPageAssembler {
                 changes,
                 r.allowedActions(),
                 r.serviceOptions(),
-                r.slotPickers());
+                r.slotPickers(),
+                r.pickup());
     }
 
     /** 文案 key 按 Locale 解析（TRADE_SUBMIT_BLOCKED 的 details.reasonKey 等），缺 key 用 fallback。 */
@@ -210,9 +211,79 @@ public class CheckoutPageAssembler {
         public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("addressId", r.addressId() == null ? null : String.valueOf(r.addressId()));
-            d.put("shipTo", receiver(r.shipTo()));
+            // 自提时收货快照是门店地址，不当作买家的收货地址展示（cn-#144）
+            d.put("shipTo", r.pickupSelected() ? null : receiver(r.shipTo()));
             return List.of(
                     component("address", "address", d, actions(r.allowedActions(), "address", null, "SET_ADDRESS")));
+        }
+    }
+
+    /** 快递配送 / 到店自提（cn-#144）；没有可自提的门店时不出现，旧客户端忽略这个组件，仍为快递。 */
+    @Component
+    static class FulfillMode implements ComponentProvider<CheckoutApi.CheckoutResult> {
+        private final ShopMessages i18n;
+
+        FulfillMode(ShopMessages i18n) {
+            this.i18n = i18n;
+        }
+
+        public String pageCode() {
+            return "CHECKOUT";
+        }
+
+        public int order() {
+            return 5;
+        }
+
+        public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            return r.pickup() != null;
+        }
+
+        public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
+            CheckoutApi.PickupView p = r.pickup();
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("mode", p.selected() ? "PICKUP" : "DELIVERY");
+            d.put("pickupAvailable", p.reason() == null);
+            d.put("reasonCode", p.reason());
+            d.put(
+                    "reason",
+                    p.reason() == null
+                            ? null
+                            : i18n.text(
+                                    "price.warning.PICKUP_UNAVAILABLE." + p.reason(),
+                                    List.of(),
+                                    null,
+                                    ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
+            d.put("shortLineKeys", p.shortLineKeys());
+            d.put("selfService", p.selfService());
+            d.put("contactName", p.contactName());
+            d.put("contactPhone", p.contactPhone());
+            d.put("store", store(p.store()));
+            List<PageView.ComponentAction> acts =
+                    new ArrayList<>(actions(r.allowedActions(), "fulfillMode", null, "SET_FULFILL_MODE"));
+            acts.addAll(actions(r.allowedActions(), "pickupContact", null, "SET_PICKUP_CONTACT"));
+            return List.of(component("fulfillMode", "fulfillMode", d, acts));
+        }
+
+        private static Map<String, Object> store(com.yuanyuan.fulfillment.api.PickupApi.PickupStore s) {
+            if (s == null) {
+                return null;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("storeId", String.valueOf(s.storeId()));
+            m.put("name", s.name());
+            m.put("state", s.state());
+            m.put("city", s.city());
+            m.put("district", s.district());
+            m.put("line1", s.line1());
+            m.put("phone", s.phone());
+            m.put("businessHours", s.businessHours());
+            m.put("staffedHours", s.staffedHours());
+            m.put("closedDates", s.closedDates());
+            m.put("readyAt", String.valueOf(s.readyAt()));
+            m.put("selfMaxAmount", money(s.selfMaxAmount()));
+            m.put("note", s.note());
+            return m;
         }
     }
 
@@ -255,7 +326,7 @@ public class CheckoutPageAssembler {
                 for (CheckoutApi.CheckoutLineView l : g.lines()) {
                     out.add(lineComponent(r, l));
                 }
-                if (g.needsShipping()) {
+                if (g.needsShipping() && !r.pickupSelected()) {
                     out.add(shippingComponent(r, g));
                 }
                 out.add(noteComponent(r, g));

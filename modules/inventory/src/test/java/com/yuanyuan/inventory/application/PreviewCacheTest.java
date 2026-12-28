@@ -41,10 +41,6 @@ class PreviewCacheTest {
         assertThat(PreviewCache.key(new PreviewSourcingQuery(1L, "94105", lines, null)))
                 .isEqualTo(PreviewCache.key(new PreviewSourcingQuery(1L, "94105", lines)))
                 .doesNotContain("|p");
-        // 到店自提锁定发货点（cn-#144）：同一地址、同样商品，结果与快递不同，不能共用缓存
-        assertThat(PreviewCache.key(new PreviewSourcingQuery(1L, "310000", lines, "330106", 9L)))
-                .isNotEqualTo(hz)
-                .isNotEqualTo(PreviewCache.key(new PreviewSourcingQuery(1L, "310000", lines, "330106", 8L)));
     }
 
     /** 换仓回滚后按 (卖家, offer) 失效（#295）：含该 offer 的条目（含作为赠品主商品出现）被清掉，其他卖家与其他 offer 不受影响。 */

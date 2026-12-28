@@ -1575,6 +1575,22 @@
       "qualifiesFreeShipping": "Your order qualifies for free shipping (confirmed at checkout).",
       "qualifiesFreeStandardShipping": "Your order qualifies for free standard shipping (confirmed at checkout)."
     },
+    "fulfillMode": {
+      "title": "Delivery or pickup",
+      "delivery": "Delivery",
+      "pickup": "Store pickup",
+      "freeAt": "Free at {store}",
+      "phone": "Phone",
+      "to": "–",
+      "readyAt": "Order now, ready by {time}",
+      "selfService": "Pick up with your code, on your own or with staff.",
+      "staffOnly": "Show your pickup code to staff.",
+      "staffOnlyOver": "Orders over <money></money> are handed over by staff. Come during staffed hours.",
+      "contactName": "Picked up by",
+      "contactPhone": "Mobile number",
+      "phoneInvalid": "Enter a valid mobile number",
+      "contactHint": "We''ll text this person when the order is ready."
+    },
     "checkoutView": {
       "payment": "Payment",
       "youllApproveThePaymentWith": "You''ll approve the payment with PayPal, then we place your order.",

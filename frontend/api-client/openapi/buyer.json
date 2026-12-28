@@ -6849,6 +6849,12 @@
           "code": {
             "type": "string"
           },
+          "contactName": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
           "couponId": {
             "type": "string"
           },
@@ -6913,6 +6919,9 @@
             }
           },
           "slotId": {
+            "type": "string"
+          },
+          "storeId": {
             "type": "string"
           },
           "type": {

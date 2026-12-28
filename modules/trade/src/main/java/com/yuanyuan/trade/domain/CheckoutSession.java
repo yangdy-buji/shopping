@@ -68,7 +68,34 @@ public record CheckoutSession(
             Map<String, Map<String, String>> groupAttrs,
             Long itemCouponId,
             Long shippingCouponId,
-            Map<String, SlotHold> slotHolds) {
+            Map<String, SlotHold> slotHolds,
+            PickupChoice pickup) {
+
+        /** 门店自提之前的构造；Redis 中的旧会话反序列化后 pickup 为空，即快递。 */
+        public Input(
+                List<LineInput> lines,
+                Long addressId,
+                Map<String, String> shippingByGroup,
+                CouponMode couponMode,
+                List<String> promoCodes,
+                Map<String, String> orderAttrs,
+                Map<String, Map<String, String>> groupAttrs,
+                Long itemCouponId,
+                Long shippingCouponId,
+                Map<String, SlotHold> slotHolds) {
+            this(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId,
+                    slotHolds,
+                    null);
+        }
 
         /** 迭代 6 之前的构造（无时段占用）；Redis 中的旧会话反序列化后 slotHolds 为空。 */
         public Input(
@@ -110,7 +137,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    Map.copyOf(next));
+                    Map.copyOf(next),
+                    pickup);
         }
 
         /** 迭代 2 的构造（无券槽位）；Redis 中的旧会话反序列化后槽位为空。 */
@@ -138,7 +166,8 @@ public record CheckoutSession(
                     groupAttrs,
                     manual ? itemCoupon : null,
                     manual ? shippingCoupon : null,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Optional<LineInput> line(String lineKey) {
@@ -156,7 +185,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Input withAddress(Long next) {
@@ -170,7 +200,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Input withShipping(String groupKey, String method) {
@@ -186,7 +217,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Input withShippingMap(Map<String, String> m) {
@@ -200,7 +232,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Input withPromoCodes(List<String> codes) {
@@ -214,7 +247,8 @@ public record CheckoutSession(
                     groupAttrs,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
         }
 
         public Input withAttrs(Map<String, String> order, Map<String, Map<String, String>> group) {
@@ -228,11 +262,44 @@ public record CheckoutSession(
                     group,
                     itemCouponId,
                     shippingCouponId,
-                    slotHolds);
+                    slotHolds,
+                    pickup);
+        }
+
+        public Input withPickup(PickupChoice next) {
+            return new Input(
+                    lines,
+                    addressId,
+                    shippingByGroup,
+                    couponMode,
+                    promoCodes,
+                    orderAttrs,
+                    groupAttrs,
+                    itemCouponId,
+                    shippingCouponId,
+                    slotHolds,
+                    next);
+        }
+
+        /** 买家当前选了到店自提时的选择，否则为空。 */
+        public PickupChoice activePickup() {
+            return pickup != null && pickup.active() ? pickup : null;
         }
 
         public List<LineInput> mutableLines() {
             return new ArrayList<>(lines);
+        }
+    }
+
+    /**
+     * 到店自提的选择（cn-#144）。按卖家保存而不是按分组：换成自提会换仓、换分组键。切回快递时 active = false，门店与取货人留着，再选自提不用重填。
+     *
+     * @param name 取货人；为空取当前收货地址的
+     */
+    public record PickupChoice(boolean active, long sellerId, long storeId, String name, String phone) {
+        @Override
+        public String toString() {
+            return "PickupChoice[active=" + active + ", sellerId=" + sellerId + ", storeId=" + storeId + "]";
         }
     }
 

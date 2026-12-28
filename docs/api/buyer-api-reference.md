@@ -1828,6 +1828,8 @@ string
   actions?: {
     addressId?: string
     code?: string
+    contactName?: string
+    contactPhone?: string
     couponId?: string
     extAttrs?: { [key: string]: string }
     giftOfferIds?: string[]
@@ -1846,6 +1848,7 @@ string
     serviceOfferId?: string
     serviceOfferIds?: string[]
     slotId?: string
+    storeId?: string
     type?: string
     value?: string
   }[]
@@ -2144,6 +2147,8 @@ string
   actions?: {
     addressId?: string
     code?: string
+    contactName?: string
+    contactPhone?: string
     couponId?: string
     extAttrs?: { [key: string]: string }
     giftOfferIds?: string[]
@@ -2162,6 +2167,7 @@ string
     serviceOfferId?: string
     serviceOfferIds?: string[]
     slotId?: string
+    storeId?: string
     type?: string
     value?: string
   }[]

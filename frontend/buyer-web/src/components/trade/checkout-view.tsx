@@ -72,6 +72,7 @@ import {
   GiftSection,
   isUndeliverable,
 } from "./checkout-sections";
+import { FulfillModeSection } from "./fulfill-mode";
 
 interface Summary {
   itemAmount?: MoneyData;
@@ -197,7 +198,8 @@ export function CheckoutView({ sid }: { sid: string }) {
   };
 
   const summary = data<Summary>(page.components?.["summary"]);
-  const noAddress = !!page.components?.["address"] && !data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo;
+  const pickup = data<{ mode?: string }>(page.components?.["fulfillMode"]).mode === "PICKUP";
+  const noAddress = !pickup && !!page.components?.["address"] && !data<{ shipTo?: unknown }>(page.components?.["address"]).shipTo;
   const undeliverable = country === "CN" && isUndeliverable(page);
   const bar = data<{ submittable?: boolean; submitToken?: string; orderCount?: number; blockReason?: string; payAmount?: MoneyData }>(
     page.components?.["submitBar"],
@@ -369,9 +371,11 @@ export function CheckoutView({ sid }: { sid: string }) {
         )}
         {/* 缺地址的提示已在地址区与付款按钮旁显示，页首不再重复（cn-trial 走查 #10：同一句出现三次） */}
         <Messages messages={messagesFor(page, null).filter((m) => !(m.code === "ADDRESS_REQUIRED" && page.components?.["address"]))} />
-        <AddressSection component={page.components?.["address"]} apply={apply} />
+        <FulfillModeSection component={page.components?.["fulfillMode"]} apply={apply} />
+        {/* 自提不要收货地址 */}
+        {!pickup && <AddressSection component={page.components?.["address"]} apply={apply} />}
         {groups.map((g, i) => (
-          <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} />
+          <GroupSection key={g.id} page={page} group={g} index={i + 1} total={groups.length} apply={apply} pickup={pickup} />
         ))}
         <CheckoutServices component={page.components?.["services"]} apply={apply} />
         <CouponSection component={page.components?.["coupon"]} apply={apply} />

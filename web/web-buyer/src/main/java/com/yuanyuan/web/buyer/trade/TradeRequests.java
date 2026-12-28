@@ -46,7 +46,10 @@ final class TradeRequests {
             List<String> giftOfferIds,
             String serviceOfferId,
             String serviceLineKey,
-            String slotId) {}
+            String slotId,
+            String storeId,
+            String contactName,
+            String contactPhone) {}
 
     record ActionsRequest(Long expectVersion, Long requestSeq, List<ActionRequest> actions) {}
 
@@ -206,6 +209,8 @@ final class TradeRequests {
                 new CheckoutAction.ChangeLineAttrs(a.lineKey(), a.extAttrs() == null ? Map.of() : a.extAttrs());
             case "SET_ADDRESS" -> new CheckoutAction.SetAddress(optionalId(a.addressId(), "addressId"), null);
             case "SET_SHIPPING" -> new CheckoutAction.SetShipping(a.groupKey(), a.method());
+            case "SET_FULFILL_MODE" -> new CheckoutAction.SetFulfillMode(a.mode(), optionalId(a.storeId(), "storeId"));
+            case "SET_PICKUP_CONTACT" -> new CheckoutAction.SetPickupContact(a.contactName(), a.contactPhone());
             case "APPLY_COUPON" -> new CheckoutAction.ApplyCoupon(id(a.couponId(), "couponId"));
             case "REMOVE_COUPON" -> new CheckoutAction.RemoveCoupon(id(a.couponId(), "couponId"));
             case "SET_COUPON_MODE" -> new CheckoutAction.SetCouponMode(couponMode(a.mode()));

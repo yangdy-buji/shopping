@@ -32,6 +32,9 @@ public final class SplitPlanner {
 
     public static final String STANDARD = "STANDARD";
     public static final String EXPEDITED = "EXPEDITED";
+    /** 到店自提（cn-#144）：不是运费模板的服务级别，由会话里的自提选择决定，不能经 SET_SHIPPING 选。 */
+    public static final String PICKUP = "PICKUP";
+
     public static final List<String> PHYSICAL_METHODS = List.of(STANDARD, EXPEDITED);
 
     private SplitPlanner() {}
@@ -60,7 +63,36 @@ public final class SplitPlanner {
             String shipFromZip,
             String shipFromState,
             boolean providerDelivery,
-            String splitTag) {
+            String splitTag,
+            boolean pickup) {
+
+        /** 快递的构造。 */
+        public SplitLine(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long sellerId,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                Long warehouseId,
+                String shipFromZip,
+                String shipFromState,
+                boolean providerDelivery,
+                String splitTag) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    sellerId,
+                    fulfillmentType,
+                    deliveryBy,
+                    warehouseId,
+                    shipFromZip,
+                    shipFromState,
+                    providerDelivery,
+                    splitTag,
+                    false);
+        }
 
         /** 不含按标签分组的构造。 */
         public SplitLine(
@@ -176,7 +208,9 @@ public final class SplitPlanner {
             // 配送方式按分组选择而不是按商品（06-交易“拆单”配送方式）；只有实物分组有配送方式
             if (r.physical()) {
                 String chosen = shippingByGroup == null ? null : shippingByGroup.get(e.getKey());
-                method = chosen != null && physicalMethods().contains(chosen) ? chosen : STANDARD;
+                method = r.pickup()
+                        ? PICKUP
+                        : chosen != null && physicalMethods().contains(chosen) ? chosen : STANDARD;
             }
             groups.add(new SplitGroup(
                     e.getKey(),
@@ -204,7 +238,9 @@ public final class SplitPlanner {
                 // 拆单维度 SHIP_MODE（iteration-5 #123）：只有服务方配送才追加，普通订单的 groupKey 不变
                 + (l.providerDelivery() ? "|SM=PROVIDER_DELIVERY" : "")
                 // 按标签分组（大件单独成组，专题“模型扩展与打标”§6）：只有命中才追加，普通订单的 groupKey 不变
-                + (l.physical() && l.splitTag() != null ? "|TAG=" + l.splitTag() : "");
+                + (l.physical() && l.splitTag() != null ? "|TAG=" + l.splitTag() : "")
+                // 到店自提与快递是两张子单（cn-#144）
+                + (l.physical() && l.pickup() ? "|SM=PICKUP" : "");
         return "G" + Hashes.sha256Hex(dims).substring(0, 12);
     }
 

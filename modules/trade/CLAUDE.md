@@ -319,3 +319,9 @@
 
 ## 微信里的商品描述（变更 cn-#128）
 - `application/order/GoodsText`：微信支付下单 `description`（`CheckoutPayments.goodsDescription`，只对 WECHAT_PAY 与 ALIPAY（cn-#133），失败返回 null 不影响付款）与发货信息 `item_desc`（`WechatShippingListener`）共用；标题 + 规格（标题已含的不重复）+ 数量，≤ 120 码点，超长写“等N种商品”；半角逗号与反引号会替换，否则微信对账单分列错位。测试 `GoodsTextTest`
+
+## 到店自提的结算与落单（变更 cn-#144，迁移 V202612229941、9942）
+- 会话 `CheckoutSession.PickupChoice`（按卖家，切回快递 active = false 但保留）；动作 `SET_FULFILL_MODE`、`SET_PICKUP_CONTACT`；能不能自提只由 `SplitStep.pickup` 判定（展示与提交同一份，`TradePricingFacts.Pickup`），门店来自履约 `PickupApi`
+- 选了自提：所有选仓预演与 `sourceAndLock` 都带 `facts.pickupWarehouse()`，不换仓；分组键带 `|SM=PICKUP`，`shippingMethod` = PICKUP，不查运费模板、不进运费券。新增选仓调用时要一并带上
+- 收货快照 = 取货人 + 门店地址，`normalizedHash` 为空（门店地址不能算作同一买家）；`CheckoutResult.shipTo` 此时是门店地址，web-buyer 不当收货地址展示
+- 测试：中国站整链 `CnSiteIntegrationTest#pickupCheckoutLocksTheStoreWarehouseAndNeedsAContact`

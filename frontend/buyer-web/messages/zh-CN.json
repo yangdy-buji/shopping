@@ -1575,6 +1575,22 @@
       "qualifiesFreeShipping": "已满足包邮条件（以结算为准）。",
       "qualifiesFreeStandardShipping": "已满足标准配送包邮条件（以结算为准）。"
     },
+    "fulfillMode": {
+      "title": "怎么收货",
+      "delivery": "快递配送",
+      "pickup": "到店自提",
+      "freeAt": "免运费，{store}",
+      "phone": "电话",
+      "to": "至",
+      "readyAt": "现在付款，预计 {time} 备好",
+      "selfService": "备好后凭取货码自助取件，也可以找店员。",
+      "staffOnly": "备好后凭取货码找店员取货。",
+      "staffOnlyOver": "实付超过 <money></money> 的订单须由店员交货，请在店员在店时间到店。",
+      "contactName": "取货人",
+      "contactPhone": "取货人手机号",
+      "phoneInvalid": "请填写有效的手机号",
+      "contactHint": "备好后发短信通知取货人。"
+    },
     "checkoutView": {
       "payment": "付款",
       "youllApproveThePaymentWith": "你需要先在 PayPal 确认付款，然后我们再提交订单。",

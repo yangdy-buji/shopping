@@ -74,6 +74,33 @@ public sealed interface CheckoutAction {
         }
     }
 
+    /**
+     * SET_FULFILL_MODE（FULL，cn-#144）：在快递与到店自提之间切换，按卖家选择。
+     *
+     * @param mode DELIVERY / PICKUP
+     * @param storeId 自提门店；为空取页面给出的那一家
+     */
+    record SetFulfillMode(String mode, Long storeId) implements CheckoutAction {
+        public static final String DELIVERY = "DELIVERY";
+        public static final String PICKUP = "PICKUP";
+
+        public String type() {
+            return "SET_FULFILL_MODE";
+        }
+    }
+
+    /** SET_PICKUP_CONTACT（FULL，cn-#144）：取货人姓名与手机号。 */
+    record SetPickupContact(String name, String phone) implements CheckoutAction {
+        public String type() {
+            return "SET_PICKUP_CONTACT";
+        }
+
+        @Override
+        public String toString() {
+            return "SetPickupContact[***]";
+        }
+    }
+
     /** APPLY_COUPON（PRICE，迭代 3）。 */
     record ApplyCoupon(long couponId) implements CheckoutAction {
         public String type() {

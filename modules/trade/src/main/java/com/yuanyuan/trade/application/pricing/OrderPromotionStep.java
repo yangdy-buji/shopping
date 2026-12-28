@@ -22,6 +22,7 @@ import com.yuanyuan.promotion.api.PromotionCalcApi.QuoteRequest;
 import com.yuanyuan.promotion.api.PromotionCalcApi.QuoteResult;
 import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.trade.domain.PriceWarnings;
+import com.yuanyuan.trade.domain.SplitPlanner;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.domain.TradePricingFacts;
 import java.util.ArrayList;
@@ -128,7 +129,9 @@ public class OrderPromotionStep implements PriceStep {
         for (SplitGroup g : t.groups()) {
             // 服务方配送的分组不买面单、不收快递运费，配送费含在服务费内（iteration-5 #123）
             boolean provider = g.lineKeys().stream().anyMatch(t.facts().providerDelivery::containsKey);
-            if (g.fulfillmentType() == FulfillmentType.PHYSICAL && !provider) {
+            // 自提不收运费：不能拿 PICKUP 去查运费模板（会得到“不可配送”），也不进运费券（cn-#144）
+            boolean pickup = SplitPlanner.PICKUP.equals(g.shippingMethod());
+            if (g.fulfillmentType() == FulfillmentType.PHYSICAL && !provider && !pickup) {
                 byQuery.computeIfAbsent(
                                 g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>())
                         .add(g);
@@ -292,7 +295,11 @@ public class OrderPromotionStep implements PriceStep {
         Set<Long> out = new HashSet<>();
         for (Map.Entry<Long, List<StockApi.PreviewLine>> e : bySeller.entrySet()) {
             StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(
-                    e.getKey(), t.shipTo().zip(), e.getValue(), t.shipTo().regionCode()));
+                    e.getKey(),
+                    t.shipTo().zip(),
+                    e.getValue(),
+                    t.shipTo().regionCode(),
+                    t.facts().pickupWarehouse()));
             r.allocations().stream().filter(a -> !a.deliverable()).forEach(a -> out.add(a.offerId()));
         }
         return out;

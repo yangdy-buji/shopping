@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.fulfillment.api.PickupApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.TaxResult;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -36,6 +37,31 @@ public final class TradePricingFacts {
 
     /** 含送装一体 / 送货升级服务的主商品行键 → 服务类型：服务方到仓提货（SHIP_MODE = PROVIDER_DELIVERY，选仓带 requiredServiceCoverage）。 */
     public final Map<String, com.yuanyuan.common.model.ServiceType> providerDelivery = new HashMap<>();
+
+    /** 到店自提（cn-#144）：这一单能不能自提、买家选没选；没有可自提门店时为空。SplitStep 写。 */
+    public Pickup pickup;
+
+    /**
+     * @param store 选中的（没选时为第一家）门店；选过的门店已不可用时为空
+     * @param reason 不可自提的原因（{@link #SERVICE_ITEMS} 等），可自提为空
+     * @param shortLineKeys 造成不可自提的商品行：门店发货点不够，或不支持自提
+     */
+    public record Pickup(PickupApi.PickupStore store, boolean selected, String reason, List<String> shortLineKeys) {
+        public static final String STORE_UNAVAILABLE = "STORE_UNAVAILABLE";
+        public static final String MULTIPLE_SELLERS = "MULTIPLE_SELLERS";
+        public static final String SERVICE_ITEMS = "SERVICE_ITEMS";
+        /** 有商品带“不支持自提”标签 {@code plat.no_pickup}。 */
+        public static final String ITEM_EXCLUDED = "ITEM_EXCLUDED";
+
+        public static final String STOCK_SHORT = "STOCK_SHORT";
+    }
+
+    /** 买家选了自提且门店仍可用：只在它的发货点分配库存；否则为空，按规则链选仓。 */
+    public Long pickupWarehouse() {
+        return pickup != null && pickup.selected() && pickup.store() != null
+                ? pickup.store().warehouseId()
+                : null;
+    }
 
     /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */
     public boolean lowStock;

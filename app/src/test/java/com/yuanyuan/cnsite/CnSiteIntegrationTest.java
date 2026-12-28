@@ -3528,6 +3528,300 @@ class CnSiteIntegrationTest {
         assertThat(cleared.phone()).isNull();
     }
 
+    /**
+     * 到店自提结算与落单（cn-#144）：总开关关时不出现；门店发货点不够不能选；选了以后运费为 0、不要收货地址但要取货人、只在门店发货点锁库存；
+     * 切回快递恢复原样；落单记门店、收货快照是取货人加门店地址且不带地址哈希。
+     */
+    @Test
+    void pickupCheckoutLocksTheStoreWarehouseAndNeedsAContact(
+            @Autowired com.yuanyuan.merchant.api.MerchantApi merchants,
+            @Autowired com.yuanyuan.trade.api.CheckoutApi checkout,
+            @Autowired com.yuanyuan.product.api.CatalogAdminApi catalog,
+            @Autowired com.yuanyuan.product.api.OfferSellerApi offers,
+            @Autowired com.yuanyuan.product.api.PriceSellerApi prices,
+            @Autowired com.yuanyuan.product.api.EntityTagApi tags) {
+        long user = 97_501L;
+        jdbc.sql("INSERT INTO `user` (id, phone, register_source, created_at, updated_at)"
+                        + " VALUES (:u, '+8613800975010', 'SMS', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .param("u", user)
+                .update();
+        var rates = configAdmin.listConfigs().stream()
+                .filter(c -> c.key().equals("tax.cn-inclusive.rates"))
+                .findFirst()
+                .orElseThrow();
+        configAdmin.updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                rates.key(), "1090511010000000000=0.13,SHIPPING=0.09", rates.version(), 1L));
+
+        // 商品：只在默认仓（20 件）与门店发货点（1 件）有货
+        long offer = pickupOffer(catalog, offers, prices);
+        long storeWarehouse = 97_502L;
+        jdbc.sql(
+                        "INSERT INTO warehouse (id, seller_id, code, name, type, operator_type, country, state, city, postal_code,"
+                                + " address_line1, timezone, cutoff_time, handling_days, capabilities, priority, is_default, status,"
+                                + " created_at, updated_at) VALUES (:w, 1, 'YH1', '余杭店', 'SELF_OPERATED', 'PLATFORM', 'CN',"
+                                + " '浙江省', '杭州市', '310000', '文一西路 1 号', 'Asia/Shanghai', '23:59:59', 1, '[]', 1, 0,"
+                                + " 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .param("w", storeWarehouse)
+                .update();
+        jdbc.sql("UPDATE stock SET available = 20, in_stock = 1 WHERE offer_id = :o AND warehouse_id = 1")
+                .param("o", offer)
+                .update();
+        jdbc.sql("INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed,"
+                        + " defective, safety_stock, in_stock, version, created_at, updated_at) SELECT 97503, 1, offer_id,"
+                        + " product_id, :w, 1, 0, 0, 0, 0, 1, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3) FROM stock"
+                        + " WHERE offer_id = :o AND warehouse_id = 1")
+                .param("w", storeWarehouse)
+                .param("o", offer)
+                .update();
+        Map<java.time.DayOfWeek, List<com.yuanyuan.merchant.api.OpeningHours.Range>> week =
+                new java.util.EnumMap<>(java.time.DayOfWeek.class);
+        for (var d : java.time.DayOfWeek.values()) {
+            week.put(
+                    d,
+                    List.of(new com.yuanyuan.merchant.api.OpeningHours.Range(
+                            java.time.LocalTime.of(9, 0), java.time.LocalTime.of(21, 0))));
+        }
+        var store = merchants.saveStore(storeCommand(
+                null,
+                null,
+                "0571-3",
+                new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
+                        new com.yuanyuan.merchant.api.OpeningHours(week, java.util.Set.of()),
+                        null,
+                        storeWarehouse,
+                        true,
+                        true,
+                        30,
+                        null)));
+
+        java.util.function.IntFunction<com.yuanyuan.trade.api.CheckoutApi.CheckoutResult> buy =
+                n -> checkout.createSession(new com.yuanyuan.trade.api.CheckoutApi.CreateSessionCommand(
+                        user,
+                        com.yuanyuan.trade.api.CheckoutSource.BUY_NOW,
+                        List.of(),
+                        List.of(new com.yuanyuan.trade.api.CheckoutApi.BuyNowLine(
+                                offer, null, List.of(), com.yuanyuan.common.Quantity.of(String.valueOf(n)), Map.of())),
+                        null,
+                        null,
+                        "dev-pickup",
+                        "127.0.0.1"));
+        java.util.function.BiFunction<
+                        com.yuanyuan.trade.api.CheckoutApi.CheckoutResult,
+                        com.yuanyuan.trade.api.CheckoutAction,
+                        com.yuanyuan.trade.api.CheckoutApi.CheckoutResult>
+                act = (r, a) -> checkout.applyActions(new com.yuanyuan.trade.api.CheckoutApi.ApplyActionsCommand(
+                user, r.sid(), r.version(), List.of(a), 1, "dev-pickup", "127.0.0.1"));
+        var toPickup = new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("PICKUP", store.id());
+
+        assertThat(buy.apply(1).pickup()).as("flag off").isNull();
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'fulfillment.pickup'")
+                .update();
+        featureFlags.invalidate();
+        try {
+            var two = buy.apply(2);
+            assertThat(two.pickup().reason()).isEqualTo("STOCK_SHORT");
+            assertThat(two.pickup().shortLineKeys()).hasSize(1);
+            assertThatThrownBy(() -> act.apply(two, toPickup))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("CHECKOUT_ACTION_INVALID"));
+
+            var delivery = buy.apply(1);
+            assertThat(delivery.pickup().selected()).isFalse();
+            assertThat(delivery.pickup().reason()).isNull();
+            assertThat(delivery.pickup().selfService()).isTrue();
+            assertThat(delivery.warnings()).anyMatch(w -> w.code().equals("ADDRESS_REQUIRED"));
+
+            // 商品打了“不支持自提”标签：不能选；撤标后恢复
+            tags.tag(new com.yuanyuan.product.api.EntityTagApi.TagCommand(
+                    "OFFER", offer, "plat.no_pickup", "", "OPS", "test", null, 1L));
+            var excluded = buy.apply(1);
+            assertThat(excluded.pickup().reason()).isEqualTo("ITEM_EXCLUDED");
+            assertThat(excluded.pickup().shortLineKeys()).hasSize(1);
+            tags.untag(new com.yuanyuan.product.api.EntityTagApi.UntagCommand("OFFER", offer, "plat.no_pickup", 1L));
+
+            var picked = act.apply(delivery, toPickup);
+            assertThat(picked.groups()).singleElement().satisfies(g -> {
+                assertThat(g.shippingMethod()).isEqualTo("PICKUP");
+                assertThat(g.shippingMethodOptions()).isEmpty();
+                assertThat(g.deliveryEstimate()).isNull();
+            });
+            assertThat(picked.price().freight().isZero()).isTrue();
+            assertThat(picked.warnings())
+                    .extracting(com.yuanyuan.pricing.core.PriceWarning::code)
+                    .contains("PICKUP_CONTACT_REQUIRED")
+                    .doesNotContain("ADDRESS_REQUIRED", "UNDELIVERABLE");
+
+            // 切回快递与原来一样
+            var back = act.apply(picked, new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("DELIVERY", null));
+            assertThat(back.groups().getFirst().shippingMethod()).isEqualTo("STANDARD");
+            assertThat(back.groups().getFirst().groupKey())
+                    .isEqualTo(delivery.groups().getFirst().groupKey());
+
+            var ready = act.apply(
+                    act.apply(back, toPickup),
+                    new com.yuanyuan.trade.api.CheckoutAction.SetPickupContact("李四", "138 0097 5011"));
+            assertThat(ready.pickup().contactName()).isEqualTo("李四");
+            assertThat(ready.warnings()).noneMatch(com.yuanyuan.pricing.core.PriceWarning::blocking);
+            java.util.function.Function<
+                            com.yuanyuan.trade.api.CheckoutApi.CheckoutResult,
+                            com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView>
+                    submit = r -> checkout.submit(new com.yuanyuan.trade.api.CheckoutApi.SubmitOrderCommand(
+                    user,
+                    r.sid(),
+                    r.version(),
+                    r.submitToken(),
+                    r.price().payAmount(),
+                    List.of(),
+                    null,
+                    false,
+                    null,
+                    "dev-pickup",
+                    "127.0.0.1",
+                    null));
+            // 选好以后门店停用：提交被拒，不改成快递发货；恢复后可以下单
+            var stopped = merchants.saveStore(new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(
+                    store.id(),
+                    1L,
+                    "余杭店",
+                    "文一西路 1 号",
+                    "杭州市",
+                    "浙江省",
+                    null,
+                    null,
+                    "DISABLED",
+                    store.version(),
+                    "余杭区",
+                    "330110",
+                    "0571-3",
+                    null));
+            assertThatThrownBy(() -> submit.apply(ready))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isIn("TRADE_SUBMIT_BLOCKED", "TRADE_PRICE_CHANGED"));
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE user_id = :u")
+                            .param("u", user)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            merchants.saveStore(storeCommand(store.id(), stopped.version(), "0571-3", null));
+            var placed = submit.apply(checkout.getSession(user, ready.sid()));
+            Map<String, Object> row = jdbc.sql("SELECT ship_mode, shipping_method, warehouse_id, pickup_store_id,"
+                            + " pickup_store_name, freight_amount, receiver_snapshot FROM trade_order"
+                            + " WHERE parent_order_no = :p")
+                    .param("p", placed.parentOrderNo())
+                    .query()
+                    .singleRow();
+            assertThat(row)
+                    .containsEntry("ship_mode", "PICKUP")
+                    .containsEntry("shipping_method", "PICKUP")
+                    .containsEntry("warehouse_id", storeWarehouse)
+                    .containsEntry("pickup_store_id", store.id())
+                    .containsEntry("pickup_store_name", "余杭店");
+            assertThat(String.valueOf(row.get("receiver_snapshot"))).contains("李四", "文一西路 1 号");
+            assertThat(jdbc.sql("SELECT locked FROM stock WHERE offer_id = :o AND warehouse_id = :w")
+                            .param("o", offer)
+                            .param("w", storeWarehouse)
+                            .query(java.math.BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("1");
+
+            // 门店那一件已被占：默认仓还有货，也不能再自提
+            assertThat(buy.apply(1).pickup().reason()).isEqualTo("STOCK_SHORT");
+        } finally {
+            jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.pickup'")
+                    .update();
+            featureFlags.invalidate();
+        }
+    }
+
+    private long pickupOffer(
+            com.yuanyuan.product.api.CatalogAdminApi catalog,
+            com.yuanyuan.product.api.OfferSellerApi offers,
+            com.yuanyuan.product.api.PriceSellerApi prices) {
+        var returns = new com.yuanyuan.product.api.ReturnPolicy(true, 7, true, "v1");
+        long category = catalog.saveCategory(new com.yuanyuan.product.api.CatalogAdminApi.SaveCategoryCommand(
+                null, 0, "自提测试类目", 0, "1090511010000000000", returns, 1, List.of(), null, null));
+        long family = catalog.saveFamily(new com.yuanyuan.product.api.CatalogAdminApi.SaveFamilyCommand(
+                null, null, category, null, "自提测试商品", null, List.of(), List.of(), 1));
+        long product = catalog.saveProduct(new com.yuanyuan.product.api.CatalogAdminApi.SaveProductCommand(
+                        null,
+                        null,
+                        null,
+                        family,
+                        com.yuanyuan.product.api.ProductType.GOODS,
+                        null,
+                        null,
+                        "PK-1",
+                        "自提测试商品",
+                        List.of(),
+                        List.of(),
+                        "https://static.example.test/pk/1.jpg",
+                        List.of(),
+                        null,
+                        "1090511010000000000",
+                        new java.math.BigDecimal("1"),
+                        null,
+                        null,
+                        null,
+                        com.yuanyuan.product.api.DataSource.PLATFORM,
+                        List.of(),
+                        List.of(),
+                        null,
+                        1))
+                .productId();
+        long offer = offers.saveOffer(
+                        1L,
+                        new com.yuanyuan.product.api.OfferSellerApi.SaveOfferCommand(
+                                "pk-offer",
+                                null,
+                                null,
+                                product,
+                                null,
+                                "PK-1",
+                                com.yuanyuan.product.api.ItemCondition.NEW,
+                                com.yuanyuan.product.api.SaleMode.IN_STOCK,
+                                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                                Map.of(),
+                                List.of(com.yuanyuan.common.model.DeliveryBy.PLATFORM),
+                                null,
+                                1,
+                                null,
+                                returns,
+                                false,
+                                null,
+                                com.yuanyuan.product.api.CreatedVia.FORM,
+                                false,
+                                true))
+                .offerId();
+        catalog.reviewOfferContent(offer, true, null, 2L);
+        prices.changePrices(
+                1L,
+                new com.yuanyuan.product.api.PriceSellerApi.ChangePriceCommand(
+                        "pk-price",
+                        com.yuanyuan.product.api.ChangeSource.FORM,
+                        "test",
+                        List.of(new com.yuanyuan.product.api.PriceSellerApi.PriceItem(
+                                offer,
+                                com.yuanyuan.product.api.PriceType.REGULAR,
+                                com.yuanyuan.common.Money.of("50.00", java.util.Currency.getInstance("CNY")),
+                                null,
+                                null)),
+                        1L));
+        // 库存监听 OfferChanged 在默认仓建 0 库存行
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM stock WHERE offer_id = :o AND warehouse_id = 1")
+                                .param("o", offer)
+                                .query(Long.class)
+                                .single()
+                        > 0);
+        jdbc.sql("UPDATE offer SET status = 'ON_SHELF' WHERE id = :o")
+                .param("o", offer)
+                .update();
+        return offer;
+    }
+
     private static com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand storeCommand(
             Long id, Integer version, String phone, com.yuanyuan.merchant.api.MerchantApi.PickupSettings pickup) {
         return new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(

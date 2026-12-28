@@ -242,18 +242,25 @@ class StockOrderService implements StockApi {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         query.lines().forEach(p -> requireWholePositive(p.quantity()));
+        // 锁定发货点（到店自提，cn-#144）不走缓存：门店库存少，缓存里的“有货”会让买家反复提交失败；只查一个仓，代价小
+        if (query.fixedWarehouseId() != null) {
+            return previewResult(
+                    query.lines(),
+                    preview(
+                            query.sellerId(),
+                            query.shipToZip(),
+                            query.shipToRegionCode(),
+                            query.lines(),
+                            null,
+                            query.fixedWarehouseId()));
+        }
         String key = PreviewCache.key(query);
         PreviewSourcingResult cached = previewCache.get(key);
         if (cached != null) {
             return cached;
         }
-        SourcingEngine.Outcome out = preview(
-                query.sellerId(),
-                query.shipToZip(),
-                query.shipToRegionCode(),
-                query.lines(),
-                null,
-                query.fixedWarehouseId());
+        SourcingEngine.Outcome out =
+                preview(query.sellerId(), query.shipToZip(), query.shipToRegionCode(), query.lines(), null, null);
         PreviewSourcingResult result = previewResult(query.lines(), out);
         previewCache.put(query, key, result);
         return result;
