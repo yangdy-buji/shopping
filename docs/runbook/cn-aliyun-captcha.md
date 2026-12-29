@@ -2,10 +2,16 @@
 
 开启后，中国站网页发短信验证码（注册、短信登录、忘记密码、微信首次绑定手机号）前必须先过人机验证；同一手机号密码连错 5 次后，每次再试也要先过。风控判定需要挑战的下单、领券等同样用它。默认关闭，关闭时行为与以前一样。小程序只用微信登录、不发短信，不受影响。
 
-## 开通（用户待办）
-1. 阿里云账号开通“验证码 2.0”，在控制台“概览”页记下**身份标**（prefix）。
-2. 新建场景：接入方式选 Web / H5，架构选 V3，验证形态建议滑块或一点即过，不要选无痕（页面用弹出式）。记下**场景 ID**。
-3. 建 RAM 子账号并授权 `AliyunYundunAFSFullAccess`，生成 AccessKey，存 Roo 凭证库。
+## 开通
+2026-12-29 已开通，按量付费（每次验证 0.005 元）。不买包年包月和资源包；场景 3 个以内免费；“自定义策略”每天 30 元，保持关闭。
+
+1. 身份标（prefix）在控制台“概览”页，全账号共用一个。
+2. 场景 `vsshop_web`：接入方式 Web / H5，滑块验证，策略状态正式。不要选无痕（页面用弹出式）。
+3. RAM 子账号 `shop-cn-captcha`，只用于接口调用，不能登录控制台。自定义策略 `shop-cn-captcha-verify` 只放行校验接口：
+   ```json
+   {"Version":"1","Statement":[{"Effect":"Allow","Action":["yundun-afs:VerifyIntelligentCaptcha","yundun-afs:VerifyCaptcha"],"Resource":"*"}]}
+   ```
+   校验返回 403 时先核对这个策略，再考虑系统策略 `AliyunYundunAFSFullAccess`（权限大得多）。AccessKey 由用户本人生成，写进部署机的 secrets 文件；正式站另生成一对。
 
 ## 配置
 | 变量 | 放哪里 | 含义 |
@@ -14,6 +20,8 @@
 | `ALIYUN_CAPTCHA_PREFIX`、`ALIYUN_CAPTCHA_SCENE_ID` | 同上 | 身份标、场景 ID（公开值，会下发给浏览器） |
 | `ALIYUN_CAPTCHA_ACCESS_KEY_ID`、`ALIYUN_CAPTCHA_ACCESS_KEY_SECRET` | 仓库外的 secrets 文件 | RAM 子账号密钥 |
 | `CHALLENGE_PROVIDER` | 部署环境文件 | 设 `aliyun`：结算与支付页的 CSP 改放行阿里云验证码 |
+
+测试站实际生效的站点文件是 m6 的 `~/.config/yuanyuan/cn-staging.site-live.env`，仓库 `cn-staging.site.env` 里的这几项要同样写进去（见 `docs/runbook/cn-wechatpay.md`）。
 
 ## 首次开启后核对
 代码只对本地桩服务验证过，没有对真实服务联调。拿到密钥后先在中国站 staging 逐项核对：
