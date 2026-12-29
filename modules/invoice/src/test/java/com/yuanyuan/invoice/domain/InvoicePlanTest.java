@@ -137,4 +137,17 @@ class InvoicePlanTest {
         assertThat(d.reason()).isEqualTo(InvoicePlan.FREIGHT_TAX_CODE_MISSING);
         assertThat(InvoicePlan.decide(true, false, null, 1, broken).step()).isEqualTo(Step.FAIL);
     }
+
+    @Test
+    void sellerInvoicesNeedNoTaxCodeAndSkipRefundedLines() {
+        Target t = InvoicePlan.sellerTarget(
+                List.of(
+                        new SourceLine("茶壶", null, new BigDecimal("2"), BigDecimal.ONE, new BigDecimal("20.00"), null),
+                        line("0.00", "1", "0")),
+                new BigDecimal("8.00"));
+        assertThat(t.problem()).isNull();
+        assertThat(t.total()).isEqualByComparingTo("28.00");
+        assertThat(t.lines()).extracting(InvoicePlan.Line::name).containsExactly("茶壶", InvoicePlan.FREIGHT_NAME);
+        assertThat(t.lines().getFirst().quantity()).isEqualByComparingTo("1");
+    }
 }

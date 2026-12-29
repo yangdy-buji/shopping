@@ -256,7 +256,8 @@ class ProductPageAssembler {
                             attrChoices(b.extAttrOptions()),
                             b.pickupOnly(),
                             sellers.computeIfAbsent(b.sellerId(), this::sellerInfo)
-                                    .orElse(null));
+                                    .orElse(null),
+                            b.sellerId() == MerchantApi.SELF_SELLER_ID);
                 })
                 .toList();
     }
@@ -264,7 +265,14 @@ class ProductPageAssembler {
     private Optional<SellerInfo> sellerInfo(long sellerId) {
         return sellerId == MerchantApi.SELF_SELLER_ID
                 ? Optional.empty()
-                : onboarding.disclosure(sellerId).map(SellerInfo::of);
+                : onboarding
+                        .disclosure(sellerId)
+                        .map(d -> SellerInfo.of(
+                                d,
+                                onboarding
+                                        .licenseFile(sellerId)
+                                        .map(key -> SellerLicenseController.url(sellerId))
+                                        .orElse(null)));
     }
 
     static List<ProductPageView.AttrChoice> attrChoices(List<com.yuanyuan.product.api.ExtAttrOption> options) {

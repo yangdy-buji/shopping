@@ -1,5 +1,6 @@
 "use client";
 
+import { SelfOperatedTag } from "@/components/product/self-operated-tag";
 import Link from "next/link";
 import { lineAttrText } from "@/lib/trade";
 import { useEffect, useState } from "react";
@@ -134,6 +135,7 @@ export function GroupSection({
   const t = useTranslations("trade.checkoutView");
   const d = data<{
     shopName?: string;
+    selfOperated?: boolean;
     warehouseDisplayName?: string;
     deliveryBy?: string;
     groupKey: string;
@@ -150,7 +152,7 @@ export function GroupSection({
     <section className="space-y-3 vs-card p-4 md:p-6" aria-label={t("shipmentOf", { index: String(index), total: String(total) })}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-bold">
-          {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("storeName")}
+          {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("storeName")} <SelfOperatedTag show={d.selfOperated} />
         </h2>
         {!pickup && (
           <span className="text-sm text-ink-muted">

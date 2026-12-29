@@ -353,6 +353,7 @@ public class CheckoutPageAssembler {
             d.put("index", index);
             d.put("sellerId", String.valueOf(g.sellerId()));
             d.put("shopName", g.shopName() != null ? g.shopName() : name);
+            d.put("selfOperated", g.sellerId() == MerchantApi.SELF_SELLER_ID);
             d.put("fulfillmentType", g.fulfillmentType());
             d.put("deliveryBy", g.deliveryBy());
             // 发货地按请求语言（中国站“浙江省发货”，美国站“Ships from NJ”；cn-#55），没有仓库州省时沿用交易给的英文兜底

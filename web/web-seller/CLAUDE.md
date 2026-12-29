@@ -16,3 +16,4 @@
 - 守护 app `SellerIdentityGuardTest`（请求里不得有商家 id、不得写死自营商家）；整链与两商家隔离 app `SellerConsoleIntegrationTest`。新增按编号取数据的接口时在隔离用例里加一条。
 - OpenAPI schema 名全局合并，返回体用 `SellerXxxJson` 命名，避免与 web-admin 重名。
 - 开通微信支付收款 `SellerApplymentController`（iteration-5 #1072，只给中国站入驻商家）：执照名称和号码取审核通过的资料；请求体全是证件信息，不要记进日志或审计。
+- 开票 `SellerInvoiceController`（iteration-5 #1073，只给中国站入驻商家）：返回体带买家抬头，不要记进日志或审计；上传的对象键必须在本商家前缀下。

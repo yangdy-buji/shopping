@@ -15,10 +15,10 @@ public interface InvoiceRequestMapper {
 
     @Insert(
             "INSERT INTO invoice_request (order_no, parent_order_no, user_id, biz_code, special, title_type, title_name, tax_no,"
-                    + " address, phone, bank_name, bank_account, mobile, email, title_rev, title_changes, status, created_at, updated_at, version)"
+                    + " address, phone, bank_name, bank_account, mobile, email, title_rev, title_changes, status, seller_id, created_at, updated_at, version)"
                     + " VALUES (#{r.orderNo}, #{r.parentOrderNo}, #{r.userId}, #{r.bizCode}, #{r.special}, #{r.titleType}, #{r.titleName},"
                     + " #{r.taxNo}, #{r.address}, #{r.phone}, #{r.bankName}, #{r.bankAccount}, #{r.mobile}, #{r.email}, 1, 0, #{r.status},"
-                    + " #{r.createdAt}, #{r.updatedAt}, 0)")
+                    + " #{r.sellerId}, #{r.createdAt}, #{r.updatedAt}, 0)")
     @Options(useGeneratedKeys = true, keyProperty = "r.id", keyColumn = "id")
     int insert(@Param("r") InvoiceRequestRow r);
 
@@ -38,6 +38,24 @@ public interface InvoiceRequestMapper {
             + "</where> ORDER BY updated_at DESC, id DESC LIMIT #{limit}</script>")
     List<InvoiceRequestRow> list(
             @Param("status") String status, @Param("orderNo") String orderNo, @Param("limit") int limit);
+
+    String SELLER_FILTER = " FROM invoice_request WHERE seller_id = #{sellerId}"
+            + "<if test='todo'> AND status IN ('ISSUING', 'RED_MANUAL')</if>"
+            + "<if test='orderNo != null'> AND order_no = #{orderNo}</if>";
+
+    /** 商家待办：早申请的在前；全部：最近更新的在前。 */
+    @Select("<script>SELECT *" + SELLER_FILTER
+            + " ORDER BY <choose><when test='todo'>updated_at, id</when><otherwise>updated_at DESC, id DESC</otherwise></choose>"
+            + " LIMIT #{size} OFFSET #{offset}</script>")
+    List<InvoiceRequestRow> listBySeller(
+            @Param("sellerId") long sellerId,
+            @Param("todo") boolean todo,
+            @Param("orderNo") String orderNo,
+            @Param("size") int size,
+            @Param("offset") long offset);
+
+    @Select("<script>SELECT COUNT(*)" + SELLER_FILTER + "</script>")
+    long countBySeller(@Param("sellerId") long sellerId, @Param("todo") boolean todo, @Param("orderNo") String orderNo);
 
     @Update(
             "UPDATE invoice_request SET special = #{r.special}, title_type = #{r.titleType}, title_name = #{r.titleName},"

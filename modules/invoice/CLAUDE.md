@@ -25,3 +25,8 @@
 
 ## 设计分页
 - 23-中国站（vsshop.cn）§5.8；系统交互 §5 事件目录；超时与定时任务（invoice.issue）；变更 `docs/design-changes/cn-site.md` cn-#39；runbook `docs/runbook/cn-tax-invoice.md`。
+
+## 商家开票（变更 iteration-5 #1073）
+- 平台入驻商家的子单 `invoice_request.seller_id` 有值：不调服务商，记录停在 `SELLER_TODO` / `RED_MANUAL` 等商家处理，`InvoiceProcessor` 不碰这些记录；运营的重试和回填也不适用。
+- `SellerInvoiceApi`（只给 web-seller）：每个方法都带 sellerId 校验归属；`issue` 对已开具的记录是更正。`pdf_url` 存的是对象键，出参时换成 1 小时有效的地址。
+- 测试：`InvoicePlanTest`；app `CnSiteIntegrationTest`。

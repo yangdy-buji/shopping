@@ -9,6 +9,8 @@ import { ProductUnavailable } from "./product-unavailable";
 import { VariantSelector } from "./variant-selector";
 import { variantGroups } from "@/lib/product";
 import { lineAttrText } from "@/lib/trade";
+import { SiteParamsProvider } from "@/components/site/site-params";
+import { DEFAULT_SITE_PARAMS } from "@/lib/site";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
@@ -458,6 +460,18 @@ describe("第三方商家公示（#1069）", () => {
     expect(screen.queryByTestId("seller-report-phone")).toBeNull();
     rerender(<ProductDetail page={pageFixture()} />);
     expect(screen.queryByTestId("seller-info")).toBeNull();
+  });
+  it("中国站可查看营业执照；自营商品有自营标识，商家商品没有（#1073）", () => {
+    const inChina = (offer: ReturnType<typeof offerFixture>) => (
+      <SiteParamsProvider value={{ ...DEFAULT_SITE_PARAMS, country: "CN" }}>
+        <ProductDetail page={pageFixture({ offers: [offer] })} />
+      </SiteParamsProvider>
+    );
+    const { rerender } = render(inChina(offerFixture({ seller: { ...seller, licenseUrl: "/api/buyer/v1/sellers/9/license" } })));
+    expect(within(screen.getByTestId("seller-info")).getByRole("link", { name: "View" }).getAttribute("href")).toBe("/api/buyer/v1/sellers/9/license");
+    expect(screen.queryByText("Sold by us")).toBeNull();
+    rerender(inChina(offerFixture({ selfOperated: true })));
+    expect(screen.getByText("Sold by us")).toBeTruthy();
   });
 });
 

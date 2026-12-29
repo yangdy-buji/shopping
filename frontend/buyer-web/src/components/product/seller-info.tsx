@@ -13,6 +13,12 @@ export function SellerInfoCard({ seller, offerId, servicePhone, className, title
     [t("legalName"), seller.legalName],
     [t("registrationNo"), seller.registrationNo],
     [
+      t("license"),
+      seller.licenseUrl && (
+        <a className="font-semibold text-brand-600 underline" href={seller.licenseUrl} target="_blank" rel="noopener noreferrer">{t("viewLicense")}</a>
+      ),
+    ],
+    [
       t("address"),
       seller.address && (
         <>

@@ -24330,6 +24330,58 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/sellers/tax-report/identities": {
+      "post": {
+        "operationId": "sellerIdentityReport",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "导出平台入驻商家身份信息 CSV（含联系人明文，记审计）",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/tax-report/incomes": {
+      "post": {
+        "operationId": "sellerIncomeReport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerIncomeReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "导出平台入驻商家一个季度的收入信息 CSV（记审计）",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/sellers/{sellerId}/adjustments": {
       "post": {
         "operationId": "sellerAdjustmentCreate",
@@ -40036,6 +40088,9 @@
               "$ref": "#/components/schemas/RecordView"
             }
           },
+          "sellerId": {
+            "type": "string"
+          },
           "special": {
             "type": "boolean"
           },
@@ -49690,6 +49745,19 @@
           },
           "sellerName": {
             "type": "string"
+          }
+        }
+      },
+      "SellerIncomeReportRequest": {
+        "type": "object",
+        "properties": {
+          "quarter": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

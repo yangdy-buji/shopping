@@ -114,6 +114,7 @@ public record ProductPageView(
      * @param virtualTerms 服务券 / 数字凭证的购买前条款（总次数、有效期、门店范围、退款策略；凭证查看后不可无理由退），实物为空
      *     （迭代 5 切片 5A）
      * @param pickupOnly 只能到店自提，不能走快递（生鲜，cn-#147）
+     * @param selfOperated 平台自营；中国站页面标“自营”（iteration-5 #1073）
      */
     public record Offer(
             String offerId,
@@ -132,13 +133,15 @@ public record ProductPageView(
             Map<String, Object> virtualTerms,
             List<AttrChoice> attrChoices,
             boolean pickupOnly,
-            @Schema(nullable = true) SellerInfo seller) {}
+            @Schema(nullable = true) SellerInfo seller,
+            boolean selfOperated) {}
 
     /**
      * 第三方商家的公示信息（iteration-5 #1069）；自营商品没有。
      *
      * @param homeAddress 商家在住宅经营，只公示省州与国家
      * @param registrationNo 统一社会信用代码；美国站为空
+     * @param licenseUrl 查看营业执照的地址；美国站为空（#1073）
      */
     public record SellerInfo(
             String shopName,
@@ -147,9 +150,10 @@ public record ProductPageView(
             boolean homeAddress,
             String phone,
             String email,
-            @Schema(nullable = true) String registrationNo) {
+            @Schema(nullable = true) String registrationNo,
+            @Schema(nullable = true) String licenseUrl) {
 
-        static SellerInfo of(SellerOnboardingApi.SellerDisclosure d) {
+        static SellerInfo of(SellerOnboardingApi.SellerDisclosure d, String licenseUrl) {
             return new SellerInfo(
                     d.shopName(),
                     d.legalName(),
@@ -157,7 +161,8 @@ public record ProductPageView(
                     d.homeAddress(),
                     d.phone(),
                     d.email(),
-                    d.registrationNo());
+                    d.registrationNo(),
+                    licenseUrl);
         }
     }
 

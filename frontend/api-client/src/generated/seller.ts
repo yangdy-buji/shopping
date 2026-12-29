@@ -293,6 +293,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/seller/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家的开票申请；todo=true 只看等我处理的 */
+        get: operations["sellerInvoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/invoices/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发票 PDF 的直传地址，10 MB 以内 */
+        post: operations["sellerInvoiceUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/invoices/{recordNo}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记已开具的发票；对已登记的再提交即更正号码与文件 */
+        post: operations["sellerInvoiceIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/invoices/{recordNo}/red": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记红字发票；还有应开金额时随即给出新的待开发票 */
+        post: operations["sellerInvoiceRed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/offers": {
         parameters: {
             query?: never;
@@ -927,6 +995,10 @@ export interface components {
             /** @enum {string} */
             role?: "OWNER" | "PRODUCT" | "SERVICE" | "WAREHOUSE";
         };
+        IssueSellerInvoiceRequest: {
+            fileKey?: string;
+            invoiceNo?: string;
+        };
         OnboardingState: {
             application?: components["schemas"]["SellerApplicationJson"];
             review?: components["schemas"]["ProfileReview"];
@@ -960,6 +1032,15 @@ export interface components {
         };
         PageResultSellerEntryJson: {
             items?: components["schemas"]["SellerEntryJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerInvoiceJson: {
+            items?: components["schemas"]["SellerInvoiceJson"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -1001,6 +1082,9 @@ export interface components {
             dueAt?: string;
             dueSoon?: boolean;
             suspended?: boolean;
+        };
+        RedSellerInvoiceRequest: {
+            redInvoiceNo?: string;
         };
         SellerAddress: {
             city?: string;
@@ -1274,6 +1358,8 @@ export interface components {
             /** Format: int64 */
             aftersaleToReview?: number;
             /** Format: int64 */
+            invoicesToIssue?: number;
+            /** Format: int64 */
             onShelf?: number;
             /** Format: int64 */
             overdue?: number;
@@ -1301,6 +1387,46 @@ export interface components {
             remark?: string;
             restockItemIds?: string[];
             result?: string;
+        };
+        SellerInvoiceJson: {
+            issued?: components["schemas"]["SellerIssuedInvoiceJson"];
+            orderNo?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED";
+            task?: components["schemas"]["SellerInvoiceTaskJson"];
+            title?: components["schemas"]["SellerInvoiceTitle"];
+        };
+        SellerInvoiceLineJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            name?: string;
+            quantity?: string;
+        };
+        SellerInvoiceTaskJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            lines?: components["schemas"]["SellerInvoiceLineJson"][];
+            recordNo?: string;
+            red?: boolean;
+        };
+        SellerInvoiceTitle: {
+            address?: string;
+            bankAccount?: string;
+            bankName?: string;
+            company?: boolean;
+            email?: string;
+            name?: string;
+            phone?: string;
+            special?: boolean;
+            taxNo?: string;
+        };
+        SellerIssuedInvoiceJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            fileUrl?: string;
+            invoiceNo?: string;
+            /** Format: date-time */
+            issuedAt?: string;
+            recordNo?: string;
         };
         SellerItemAmountJson: {
             amount?: components["schemas"]["SellerMoneyJson"];
@@ -2114,6 +2240,108 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerHomeJson"];
+                };
+            };
+        };
+    };
+    sellerInvoices: {
+        parameters: {
+            query?: {
+                todo?: boolean;
+                orderNo?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerInvoiceJson"];
+                };
+            };
+        };
+    };
+    sellerInvoiceUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DocumentUploadTicket"];
+                };
+            };
+        };
+    };
+    sellerInvoiceIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueSellerInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerInvoiceJson"];
+                };
+            };
+        };
+    };
+    sellerInvoiceRed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedSellerInvoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerInvoiceJson"];
                 };
             };
         };

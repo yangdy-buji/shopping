@@ -171,7 +171,7 @@ function ProfileForm({ profile, readOnly }: { profile?: Profile; readOnly: boole
         </Form.Item>
       </Card>
       <Card title={FIELD.documents} style={{ marginBottom: 16 }}>
-        <p className="muted" style={{ marginTop: 0 }}>{china ? t("必须有营业执照。支持 PDF 和图片，每个 10 MB 以内。") : t("请上传公司登记文件或身份证明。支持 PDF 和图片，每个 10 MB 以内。")}</p>
+        <p className="muted" style={{ marginTop: 0 }}>{china ? t("必须有营业执照，审核通过后会按规定向买家公示。支持 PDF 和图片，每个 10 MB 以内。") : t("请上传公司登记文件或身份证明。支持 PDF 和图片，每个 10 MB 以内。")}</p>
         <Form.Item name="documents" rules={[{ type: "array", min: 1, message: t("请至少上传一份材料") }]}>
           <Documents readOnly={readOnly} />
         </Form.Item>

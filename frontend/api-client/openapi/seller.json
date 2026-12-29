@@ -668,6 +668,180 @@
         ]
       }
     },
+    "/api/seller/v1/invoices": {
+      "get": {
+        "operationId": "sellerInvoices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "todo",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerInvoiceJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "买家的开票申请；todo=true 只看等我处理的",
+        "tags": [
+          "seller-invoice"
+        ]
+      }
+    },
+    "/api/seller/v1/invoices/files": {
+      "post": {
+        "operationId": "sellerInvoiceUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUploadTicket"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发票 PDF 的直传地址，10 MB 以内",
+        "tags": [
+          "seller-invoice"
+        ]
+      }
+    },
+    "/api/seller/v1/invoices/{recordNo}/issue": {
+      "post": {
+        "operationId": "sellerInvoiceIssue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recordNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueSellerInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerInvoiceJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记已开具的发票；对已登记的再提交即更正号码与文件",
+        "tags": [
+          "seller-invoice"
+        ]
+      }
+    },
+    "/api/seller/v1/invoices/{recordNo}/red": {
+      "post": {
+        "operationId": "sellerInvoiceRed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recordNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedSellerInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerInvoiceJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记红字发票；还有应开金额时随即给出新的待开发票",
+        "tags": [
+          "seller-invoice"
+        ]
+      }
+    },
     "/api/seller/v1/offers": {
       "get": {
         "operationId": "sellerOfferList",
@@ -2194,6 +2368,17 @@
           }
         }
       },
+      "IssueSellerInvoiceRequest": {
+        "type": "object",
+        "properties": {
+          "fileKey": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          }
+        }
+      },
       "OnboardingState": {
         "type": "object",
         "properties": {
@@ -2299,6 +2484,29 @@
           }
         }
       },
+      "PageResultSellerInvoiceJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerInvoiceJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PageResultSellerOfferRowJson": {
         "type": "object",
         "properties": {
@@ -2384,6 +2592,14 @@
           },
           "suspended": {
             "type": "boolean"
+          }
+        }
+      },
+      "RedSellerInvoiceRequest": {
+        "type": "object",
+        "properties": {
+          "redInvoiceNo": {
+            "type": "string"
           }
         }
       },
@@ -3204,6 +3420,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "invoicesToIssue": {
+            "type": "integer",
+            "format": "int64"
+          },
           "onShelf": {
             "type": "integer",
             "format": "int64"
@@ -3277,6 +3497,127 @@
             }
           },
           "result": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerInvoiceJson": {
+        "type": "object",
+        "properties": {
+          "issued": {
+            "type": "null",
+            "$ref": "#/components/schemas/SellerIssuedInvoiceJson"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ISSUING",
+              "ISSUED",
+              "RED_MANUAL",
+              "FAILED",
+              "CANCELED"
+            ]
+          },
+          "task": {
+            "type": "null",
+            "$ref": "#/components/schemas/SellerInvoiceTaskJson"
+          },
+          "title": {
+            "$ref": "#/components/schemas/SellerInvoiceTitle"
+          }
+        }
+      },
+      "SellerInvoiceLineJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerInvoiceTaskJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerInvoiceLineJson"
+            }
+          },
+          "recordNo": {
+            "type": "string"
+          },
+          "red": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SellerInvoiceTitle": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "bankAccount": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "company": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "special": {
+            "type": "boolean"
+          },
+          "taxNo": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerIssuedInvoiceJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "fileUrl": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordNo": {
             "type": "string"
           }
         }

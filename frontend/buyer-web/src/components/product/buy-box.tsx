@@ -1,4 +1,5 @@
 import { StockAlertButton } from "@/components/assets/product-asset-buttons";
+import { SelfOperatedTag } from "./self-operated-tag";
 import { Button } from "@/components/ui/button";
 import { PurchaseWithServices } from "./add-to-cart";
 import { DeliveryEstimateBox } from "./buy-box-estimates";
@@ -96,7 +97,7 @@ export function BuyBox({
           </Assurance>
           {offer.shopName && (
             <Assurance icon={TRUST_ICONS.shield} term={tr("soldBy")}>
-              {offer.shopName}
+              {offer.shopName} <SelfOperatedTag show={offer.selfOperated} />
             </Assurance>
           )}
           {showShipsFrom && !offer.seller && offer.fulfillmentType === "PHYSICAL" && (

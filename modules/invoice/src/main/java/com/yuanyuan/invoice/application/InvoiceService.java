@@ -4,8 +4,11 @@ import com.yuanyuan.channel.tax.api.InvoiceChannelApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.events.invoice.InvoiceIssued;
 import com.yuanyuan.events.invoice.InvoiceReversed;
 import com.yuanyuan.invoice.api.InvoiceAdminApi;
@@ -14,6 +17,8 @@ import com.yuanyuan.invoice.api.InvoiceError;
 import com.yuanyuan.invoice.api.InvoiceStatus;
 import com.yuanyuan.invoice.api.InvoiceTitleInput;
 import com.yuanyuan.invoice.api.InvoiceView;
+import com.yuanyuan.invoice.api.SellerInvoiceApi;
+import com.yuanyuan.invoice.api.SellerInvoiceApi.SellerInvoiceView;
 import com.yuanyuan.invoice.domain.InvoicePlan;
 import com.yuanyuan.invoice.infrastructure.InvoiceRecordMapper;
 import com.yuanyuan.invoice.infrastructure.InvoiceRecordRow;
@@ -21,7 +26,9 @@ import com.yuanyuan.invoice.infrastructure.InvoiceRequestMapper;
 import com.yuanyuan.invoice.infrastructure.InvoiceRequestRow;
 import com.yuanyuan.trade.api.InvoiceSourceApi;
 import com.yuanyuan.trade.api.OrderStatus;
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -29,10 +36,12 @@ import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -42,10 +51,15 @@ import tools.jackson.databind.json.JsonMapper;
  * {@link InvoiceProcessor} 在事务外进行。同一申请同时最多一张在途记录（current_record_no），在途记录结束后再对账一次，退款与改抬头不会丢。
  */
 @Service
-class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
+class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi, SellerInvoiceApi {
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceService.class);
     static final JsonMapper JSON = JsonMapper.builder().build();
+
+    static final String SELLER_TODO = "SELLER_TODO";
+    private static final String VOID = "VOID";
+    /** 买家页面打开后可能过一阵才点下载。 */
+    private static final Duration FILE_TTL = Duration.ofHours(1);
 
     private final InvoiceRequestMapper requests;
     private final InvoiceRecordMapper records;
@@ -55,6 +69,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final IdGenerator ids;
+    private final ObjectProvider<ObjectStorage> storage;
 
     InvoiceService(
             InvoiceRequestMapper requests,
@@ -64,7 +79,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
             InvoiceSettings settings,
             ApplicationEventPublisher events,
             Clock clock,
-            IdGenerator ids) {
+            IdGenerator ids,
+            ObjectProvider<ObjectStorage> storage) {
         this.requests = requests;
         this.records = records;
         this.trade = trade;
@@ -73,6 +89,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         this.events = events;
         this.clock = clock;
         this.ids = ids;
+        this.storage = storage;
     }
 
     // ---------------------------------------------------------------- 买家
@@ -100,6 +117,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
             r.parentOrderNo = src.parentOrderNo();
             r.userId = src.userId();
             r.bizCode = src.bizCode();
+            r.sellerId = src.sellerIssues() ? src.sellerId() : null;
             fill(r, t);
             r.status = InvoiceStatus.PENDING.name();
             r.createdAt = now;
@@ -120,7 +138,9 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
 
     private void changeTitle(InvoiceRequestRow r, InvoiceTitles.Normalized t, LocalDateTime now) {
         InvoiceStatus st = InvoiceStatus.valueOf(r.status);
-        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL || pendingAtProvider(r)) {
+        // 商家还没开票时可以改抬头：随后的对账会换一条新的待开记录
+        boolean busy = st == InvoiceStatus.ISSUING && sellerTodo(r) == null;
+        if (busy || st == InvoiceStatus.RED_MANUAL || pendingAtProvider(r)) {
             throw new BizException(InvoiceError.INVOICE_BUSY);
         }
         if (InvoiceTitles.same(r, t)) {
@@ -227,10 +247,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     @Override
     @Transactional
     public InvoiceView confirmManualRed(String recordNo, String redInvoiceNo, long operatorId) {
-        String no = redInvoiceNo == null ? "" : redInvoiceNo.strip();
-        if (!no.matches("[0-9A-Za-z]{8,32}")) {
-            throw new BizException(InvoiceError.INVOICE_RED_NO_INVALID);
-        }
+        String no = invoiceNo(redInvoiceNo, InvoiceError.INVOICE_RED_NO_INVALID);
         InvoiceRecordRow red = records.find(recordNo);
         if (red == null) {
             throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
@@ -255,6 +272,156 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
         return view(requests.findByOrder(red.orderNo), true);
     }
 
+    // ---------------------------------------------------------------- 商家开票（#1073）
+
+    @Override
+    public PageResult<SellerInvoiceView> list(long sellerId, boolean todo, String orderNo, PageQuery page) {
+        requireEnabled();
+        String no = orderNo == null || orderNo.isBlank() ? null : orderNo.strip();
+        return PageResult.of(
+                requests.listBySeller(sellerId, todo, no, page.size(), page.offset()).stream()
+                        .map(this::sellerView)
+                        .toList(),
+                requests.countBySeller(sellerId, todo, no),
+                page);
+    }
+
+    @Override
+    @Transactional
+    public SellerInvoiceView issue(long sellerId, String recordNo, String invoiceNo, String fileKey, long staffId) {
+        String no = invoiceNo(invoiceNo, InvoiceError.INVOICE_NO_INVALID);
+        ObjectStorage st = storage.getIfAvailable();
+        String prefix = SellerInvoiceApi.filePrefix(sellerId);
+        if (fileKey == null
+                || !fileKey.startsWith(prefix)
+                || !fileKey.substring(prefix.length()).matches("[0-9a-f]{32}\\.pdf")
+                || st == null
+                || !st.exists(fileKey)) {
+            throw new BizException(InvoiceError.INVOICE_FILE_INVALID);
+        }
+        InvoiceRequestRow r = lockSellerRequest(sellerId, recordNo);
+        InvoiceRecordRow rec = records.find(recordNo);
+        boolean first = SELLER_TODO.equals(rec.status);
+        // 已开具的可以更正传错的文件或号码
+        if (!rec.blue() || (!first && !"ISSUED".equals(rec.status))) {
+            throw new BizException(InvoiceError.INVOICE_SELLER_TASK_CHANGED);
+        }
+        LocalDateTime now = now();
+        rec.status = "ISSUED";
+        rec.invoiceNo = no;
+        rec.pdfUrl = fileKey;
+        rec.issuedAt = first ? now : rec.issuedAt;
+        rec.operatorId = staffId;
+        rec.updatedAt = now;
+        updateOrFail(rec);
+        if (first) {
+            blueIssued(r, rec, now);
+        }
+        return sellerView(requests.findByOrder(r.orderNo));
+    }
+
+    @Override
+    @Transactional
+    public SellerInvoiceView confirmRed(long sellerId, String recordNo, String redInvoiceNo, long staffId) {
+        lockSellerRequest(sellerId, recordNo);
+        confirmManualRed(recordNo, redInvoiceNo, staffId);
+        return sellerView(requests.findByOrder(records.find(recordNo).orderNo));
+    }
+
+    /** 别的商家的记录按不存在处理。 */
+    private InvoiceRequestRow lockSellerRequest(long sellerId, String recordNo) {
+        requireEnabled();
+        InvoiceRecordRow rec = records.find(recordNo);
+        InvoiceRequestRow r = rec == null ? null : requests.lockByOrder(rec.orderNo);
+        if (r == null || !Objects.equals(r.sellerId, sellerId)) {
+            throw new BizException(InvoiceError.INVOICE_NOT_FOUND);
+        }
+        return r;
+    }
+
+    private static String invoiceNo(String raw, InvoiceError error) {
+        String no = raw == null ? "" : raw.strip();
+        if (!no.matches("[0-9A-Za-z]{8,32}")) {
+            throw new BizException(error);
+        }
+        return no;
+    }
+
+    private void updateOrFail(InvoiceRecordRow rec) {
+        if (records.update(rec) == 0) {
+            throw new IllegalStateException("invoice record changed concurrently: " + rec.recordNo);
+        }
+    }
+
+    /** 等商家开票的记录；没有为空。 */
+    private InvoiceRecordRow sellerTodo(InvoiceRequestRow r) {
+        if (r.sellerId == null || r.currentRecordNo == null) {
+            return null;
+        }
+        InvoiceRecordRow rec = records.find(r.currentRecordNo);
+        return rec != null && SELLER_TODO.equals(rec.status) ? rec : null;
+    }
+
+    private SellerInvoiceView sellerView(InvoiceRequestRow r) {
+        List<InvoiceRecordRow> all = records.byRequest(r.id);
+        InvoiceRecordRow task = all.stream()
+                .filter(x -> SELLER_TODO.equals(x.status) || "RED_MANUAL".equals(x.status))
+                .findFirst()
+                .orElse(null);
+        InvoiceRecordRow blue = all.stream()
+                .filter(x -> x.blue() && "ISSUED".equals(x.status))
+                .findFirst()
+                .orElse(null);
+        List<InvoicePlan.Line> lines = task == null || !task.blue()
+                ? List.of()
+                : JSON.readValue(task.linesJson, new TypeReference<List<InvoicePlan.Line>>() {});
+        return new SellerInvoiceView(
+                r.orderNo,
+                InvoiceStatus.valueOf(r.status),
+                new SellerInvoiceApi.SellerInvoiceTitle(
+                        r.company(),
+                        Boolean.TRUE.equals(r.special),
+                        r.titleName,
+                        r.taxNo,
+                        r.address,
+                        r.phone,
+                        r.bankName,
+                        r.bankAccount,
+                        r.email),
+                task == null
+                        ? null
+                        : new SellerInvoiceApi.SellerInvoiceTask(
+                                task.recordNo,
+                                !task.blue(),
+                                money(task.amount, task.currency),
+                                lines.stream()
+                                        .map(l -> new SellerInvoiceApi.SellerInvoiceLine(
+                                                l.name(), l.quantity(), money(l.amount(), task.currency)))
+                                        .toList()),
+                blue == null
+                        ? null
+                        : new SellerInvoiceApi.IssuedSellerInvoice(
+                                blue.recordNo,
+                                blue.invoiceNo,
+                                money(blue.amount, blue.currency),
+                                fileUrl(blue.pdfUrl),
+                                instant(blue.issuedAt)),
+                instant(r.createdAt));
+    }
+
+    private static Money money(BigDecimal amount, String currency) {
+        return Money.of(amount, java.util.Currency.getInstance(currency));
+    }
+
+    /** 商家上传的发票存的是对象存储键，看的时候换成限时地址；服务商的本来就是地址。 */
+    private String fileUrl(String pdf) {
+        if (pdf == null || !pdf.startsWith(SellerInvoiceApi.FILE_ROOT)) {
+            return pdf;
+        }
+        ObjectStorage st = storage.getIfAvailable();
+        return st == null ? null : st.presignGet(pdf, FILE_TTL).url();
+    }
+
     // ---------------------------------------------------------------- 对账
 
     /** 子单完成、退款、在途记录结束后调用；没有申请时什么也不做。须在事务里。 */
@@ -273,24 +440,27 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
     /** 已持有申请行锁。 */
     void reconcileLocked(InvoiceRequestRow r) {
         InvoiceStatus st = InvoiceStatus.valueOf(r.status);
-        if (st == InvoiceStatus.ISSUING || st == InvoiceStatus.RED_MANUAL || st == InvoiceStatus.FAILED) {
+        InvoiceRecordRow todo = st == InvoiceStatus.ISSUING ? sellerTodo(r) : null;
+        if ((st == InvoiceStatus.ISSUING && todo == null)
+                || st == InvoiceStatus.RED_MANUAL
+                || st == InvoiceStatus.FAILED) {
             // 在途记录结束、运营回填或重试后会再对账
             return;
         }
         InvoiceSourceApi.InvoiceSource src = trade.source(r.orderNo);
-        InvoicePlan.Target target = InvoicePlan.target(
-                src.lines().stream()
-                        .map(l -> new InvoicePlan.SourceLine(
-                                l.title(),
-                                l.taxCode(),
-                                l.quantity(),
-                                l.remainingQuantity(),
-                                l.net().amount(),
-                                l.taxRate()))
-                        .toList(),
-                src.freightNet().amount(),
-                src.freightTaxRate(),
-                settings.freightTaxCode());
+        boolean bySeller = r.sellerId != null;
+        List<InvoicePlan.SourceLine> lines = src.lines().stream()
+                .map(l -> new InvoicePlan.SourceLine(
+                        l.title(),
+                        l.taxCode(),
+                        l.quantity(),
+                        l.remainingQuantity(),
+                        l.net().amount(),
+                        l.taxRate()))
+                .toList();
+        InvoicePlan.Target target = bySeller
+                ? InvoicePlan.sellerTarget(lines, src.freightNet().amount())
+                : InvoicePlan.target(lines, src.freightNet().amount(), src.freightTaxRate(), settings.freightTaxCode());
         InvoiceRecordRow blue = records.activeBlue(r.id);
         InvoicePlan.Decision d = InvoicePlan.decide(
                 src.status() == OrderStatus.COMPLETED,
@@ -299,6 +469,17 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
                 r.titleRev,
                 target);
         LocalDateTime now = now();
+        if (todo != null) {
+            if (d.step() == InvoicePlan.Step.ISSUE
+                    && todo.amount.compareTo(target.total()) == 0
+                    && todo.titleRev.equals(r.titleRev)) {
+                return;
+            }
+            // 商家开票前又退了款或改了抬头：旧的作废，按最新内容重来
+            todo.status = VOID;
+            todo.updatedAt = now;
+            updateOrFail(todo);
+        }
         switch (d.step()) {
             case WAIT -> moveTo(r, InvoiceStatus.PENDING, null, null, now);
             case MATCHED -> moveTo(r, InvoiceStatus.ISSUED, null, null, now);
@@ -313,8 +494,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
                 rec.taxAmount = target.totalTax();
                 rec.linesJson = JSON.writeValueAsString(target.lines());
                 rec.titleRev = r.titleRev;
-                rec.status = "SUBMITTING";
-                rec.nextRetryAt = now;
+                rec.status = bySeller ? SELLER_TODO : "SUBMITTING";
+                rec.nextRetryAt = bySeller ? null : now;
                 records.insert(rec);
                 moveTo(r, InvoiceStatus.ISSUING, rec.recordNo, null, now);
             }
@@ -327,7 +508,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
                 rec.titleRev = blue.titleRev;
                 rec.amount = blue.amount;
                 rec.taxAmount = blue.taxAmount;
-                boolean auto = channel.redSupported();
+                boolean auto = !bySeller && channel.redSupported();
                 rec.status = auto ? "SUBMITTING" : "RED_MANUAL";
                 rec.nextRetryAt = auto ? now : null;
                 records.insert(rec);
@@ -454,7 +635,7 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
                         Money.of(x.taxAmount, java.util.Currency.getInstance(x.currency)),
                         x.invoiceNo,
                         instant(x.issuedAt),
-                        x.pdfUrl,
+                        fileUrl(x.pdfUrl),
                         x.ofdUrl,
                         admin ? x.reasonCode : null,
                         admin ? x.attempts : 0,
@@ -471,7 +652,8 @@ class InvoiceService implements InvoiceBuyerApi, InvoiceAdminApi {
                 r.titleChanges,
                 admin ? r.failReason : null,
                 instant(r.createdAt),
-                recs);
+                recs,
+                r.sellerId == null ? "" : String.valueOf(r.sellerId));
     }
 
     // ---------------------------------------------------------------- 工具

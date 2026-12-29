@@ -13,6 +13,7 @@
             "trade :: api",
             "aftersale :: api",
             "settlement :: api",
-            "payment :: api"
+            "payment :: api",
+            "invoice :: api"
         })
 package com.yuanyuan.web.seller;

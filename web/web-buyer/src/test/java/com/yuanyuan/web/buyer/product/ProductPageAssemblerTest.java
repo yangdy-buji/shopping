@@ -384,7 +384,9 @@ class ProductPageAssemblerTest {
     @Test
     void ownProductsCarryNoSellerDisclosure() {
         briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
-        assertThat(assembler.page(77L, null, null).offers().getFirst().seller()).isNull();
+        ProductPageView.Offer o = assembler.page(77L, null, null).offers().getFirst();
+        assertThat(o.seller()).isNull();
+        assertThat(o.selfOperated()).isTrue();
         org.mockito.Mockito.verifyNoInteractions(onboarding);
     }
 

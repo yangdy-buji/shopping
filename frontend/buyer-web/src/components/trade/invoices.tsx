@@ -96,6 +96,7 @@ export function InvoicePanel({
         {t("title")}
       </h2>
       {view && <InvoiceSummary view={view} />}
+      {view?.sellerId && <p className="text-sm text-ink-muted">{t("issuedBySeller")}</p>}
       {editing ? (
         <InvoiceTitleForm
           initial={view}

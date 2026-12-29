@@ -1,5 +1,6 @@
 "use client";
 
+import { SelfOperatedTag } from "@/components/product/self-operated-tag";
 import { serviceStatusText } from "@/lib/services";
 import { useSiteCountry, useSiteParams } from "@/components/site/site-params";
 import { InvoicePanel } from "./invoices";
@@ -274,7 +275,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
       <div>
         {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
         <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : pickupTitle ? tp(pickupTitle) : order.statusText}</h1>
-        <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })}</p>
+        <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })} <SelfOperatedTag show={order.selfOperated} /></p>
         {/* 进行中的取消 / 退款（后端判定，变更 iteration-5 #743）优先于副标题 */}
         {order.progress ? (
           <p className="text-sm font-medium" data-testid="order-progress">{codeText(tr, "progress", order.progress, order.subText)}</p>

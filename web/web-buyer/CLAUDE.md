@@ -235,3 +235,7 @@
 - `auth/WechatWebLoginController`（`/auth/wechat/web/authorize`、`/link`、`/callback`；绑定令牌与公众号共用会话属性，绑手机号仍是 `/auth/wechat/bind-phone`，多一种 `password`）、`WechatWebLoginClient`、`WechatWebLoginConfiguration`（`shop.wechat-web-login.*`）；`WechatWebLogin.available()` 是站点设置 `wechatWebLogin` 与接口拒绝的同一判定
 - 前端只在电脑浏览器显示（`lib/device.ts` 的 `canUseWechatWebLogin`）；支付宝、微信的绑定表单共用 `social-bind-form.tsx`
 - 测试 `WechatWebLoginControllerTest`、`SiteSettingsControllerTest`、buyer-web `social-login.test.tsx`
+
+## 商家执照与自营标识（变更 iteration-5 #1073）
+- `product/SellerLicenseController`：公开接口，只跳转到审核通过的营业执照，其他情况一律 404
+- `selfOperated`：商品报价、购物车与结算分组、订单详情都带；只有平台自营为 true，联营也是 false

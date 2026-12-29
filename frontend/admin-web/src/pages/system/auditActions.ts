@@ -252,6 +252,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   "service:workorder:record": t("服务工单：代录进度"),
   "service:workorder:schedule": t("服务工单：代约或改约"),
   // 结算、系统、税务
+  "seller:tax-report:identity": t("商家结算：导出商家身份信息"),
+  "seller:tax-report:income": t("商家结算：导出商家收入信息"),
   "settlement:adjustment:create": t("商家结算：发起调账"),
   "settlement:adjustment:review": t("商家结算：复核调账"),
   "settlement:bill:create": t("商家结算：出账"),

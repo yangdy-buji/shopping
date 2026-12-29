@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.trade;
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
+import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -237,7 +238,8 @@ final class OrderResponses {
             String bizCode,
             int parentOrderCount,
             TradeMoney parentPayAmount,
-            PickupResponses.PickupInfoResponse pickup) {
+            PickupResponses.PickupInfoResponse pickup,
+            boolean selfOperated) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
             return of(d, reasons, java.util.Optional.empty(), List.of(), null);
         }
@@ -279,7 +281,8 @@ final class OrderResponses {
                     d.bizCode(),
                     d.parentOrderCount(),
                     TradeMoney.of(d.parentPayAmount()),
-                    pickup);
+                    pickup,
+                    d.sellerId() == MerchantApi.SELF_SELLER_ID);
         }
     }
 

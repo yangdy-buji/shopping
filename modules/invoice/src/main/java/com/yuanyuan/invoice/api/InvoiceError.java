@@ -24,7 +24,14 @@ public enum InvoiceError implements ErrorCode {
     /** 只有待人工红冲的红票记录能回填。 */
     INVOICE_NOT_MANUAL_RED(ErrorCategory.CONFLICT, "This record is not waiting for a manual reversal."),
     /** 回填的红票号码不合法。 */
-    INVOICE_RED_NO_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter the red invoice number issued by the provider.");
+    INVOICE_RED_NO_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter the red invoice number issued by the provider."),
+    /** 商家开票时，待开记录已被新的替换（退款或改了抬头）或已处理。 */
+    INVOICE_SELLER_TASK_CHANGED(
+            ErrorCategory.CONFLICT, "The amount or invoice title has changed. Refresh and use the latest details."),
+    /** 商家填写的发票号码不合法。 */
+    INVOICE_NO_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter a valid invoice number."),
+    /** 商家没有上传发票文件，或文件不是本商家上传的 PDF。 */
+    INVOICE_FILE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Upload the invoice as a PDF file.");
 
     private final ErrorCategory category;
     private final String message;

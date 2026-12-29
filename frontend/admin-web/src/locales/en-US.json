@@ -1222,5 +1222,18 @@
   "微信支付二级商户号": "WeChat Pay sub-merchant ID",
   "微信支付的说明": "Notes from WeChat Pay",
   "把 {{amount}} 结算给商家？": "Settle {{amount}} to the seller?",
-  "平台分走服务费，其余货款解冻到商家的微信支付账户，立即执行，不能撤回。": "The platform takes its fee and the rest is released to the seller's WeChat Pay account right away. This cannot be undone."
+  "平台分走服务费，其余货款解冻到商家的微信支付账户，立即执行，不能撤回。": "The platform takes its fee and the rest is released to the seller's WeChat Pay account right away. This cannot be undone.",
+  "只包含平台入驻商家；联营商家是平台的供货商，不用报送。导出会记审计，文件里有联系人信息，请妥善保管。": "Marketplace sellers only. Consignment sellers are suppliers and are not reported. Exports are audited and include contact details, so keep the files safe.",
+  "商家身份信息": "Seller identities",
+  "每个季度结束后的次月报税务部门；每年 1 月和 7 月报市场监管部门。": "Report to the tax authority in the month after each quarter, and to the market regulator every January and July.",
+  "导出身份信息": "Export identities",
+  "商家收入信息": "Seller income",
+  "每个季度结束后的次月报税务部门。销售按付款日、退款按退款日统计；全额退款的订单不计入订单数。": "Report to the tax authority in the month after each quarter. Sales count on the payment date and refunds on the refund date. Fully refunded orders are not counted.",
+  "季度": "Quarter",
+  "导出收入信息": "Export income",
+  "报送数据": "Reporting",
+  "开票方": "Issued by",
+  "商家结算：导出商家身份信息": "Seller settlement: export seller identities",
+  "商家结算：导出商家收入信息": "Seller settlement: export seller income",
+  "平台": "Platform"
 }

@@ -9,6 +9,7 @@ import com.yuanyuan.common.web.auth.StaffOnly;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.DeliveryOrderQuery;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.invoice.api.SellerInvoiceApi;
 import com.yuanyuan.merchant.api.SellerAccountApi.StaffSession;
 import com.yuanyuan.merchant.api.SellerPermissions;
 import com.yuanyuan.product.api.CatalogAdminApi.OfferQuery;
@@ -34,26 +35,30 @@ class SellerHomeController {
     private final AftersaleSellerApi aftersales;
     private final OfferSellerApi offers;
     private final WarehouseAdminApi warehouses;
+    private final SellerInvoiceApi invoices;
 
     SellerHomeController(
             SellerFulfillmentApi fulfillment,
             AftersaleSellerApi aftersales,
             OfferSellerApi offers,
-            WarehouseAdminApi warehouses) {
+            WarehouseAdminApi warehouses,
+            SellerInvoiceApi invoices) {
         this.fulfillment = fulfillment;
         this.aftersales = aftersales;
         this.offers = offers;
         this.warehouses = warehouses;
+        this.invoices = invoices;
     }
 
-    /** 员工没有权限看的为空。 */
+    /** 员工没有权限看的为空；本站不开发票时 invoicesToIssue 为空。 */
     record SellerHomeJson(
             Long toShip,
             Long overdue,
             Long aftersaleToReview,
             Long returnsToInspect,
             Long onShelf,
-            Boolean shippingReady) {}
+            Boolean shippingReady,
+            Long invoicesToIssue) {}
 
     @Operation(operationId = "sellerHome", summary = "待发货、待处理售后等数量")
     @GetMapping
@@ -73,7 +78,10 @@ class SellerHomeController {
                         ? offers.listOffers(id, new OfferQuery(OfferStatus.ON_SHELF, null, null, null, null, id), ONE)
                                 .total()
                         : null,
-                ship || product ? SellerShippingController.warehouse(warehouses, id) != null : null);
+                ship || product ? SellerShippingController.warehouse(warehouses, id) != null : null,
+                me.permissions().contains(SellerPermissions.SETTLEMENT) && invoices.enabled()
+                        ? invoices.list(id, true, null, ONE).total()
+                        : null);
     }
 
     private long deliveries(long sellerId, String tab) {

@@ -212,6 +212,7 @@ public class CartPageAssembler {
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("sellerId", String.valueOf(g.sellerId()));
                 data.put("shopName", g.shopName() != null ? g.shopName() : name);
+                data.put("selfOperated", g.sellerId() == MerchantApi.SELF_SELLER_ID);
                 data.put("promotionHints", CartPageAssembler.hints(g, ctx, i18n));
                 Map<String, String> attrs = r.sellerAttrs().get(g.sellerId());
                 data.put("deliveryNote", attrs == null ? null : attrs.get("plat.delivery_note"));

@@ -87,6 +87,37 @@ public interface ClearingMapper {
             @Param("settleAt") LocalDateTime settleAt,
             @Param("now") LocalDateTime now);
 
+    String MARKETPLACE_ENTRIES = " FROM settle_entry e JOIN ledger_revenue_recognition l ON l.order_no = e.order_no"
+            + " AND l.cooperation_mode = 'MARKETPLACE'";
+
+    /** 平台入驻商家一段时间的收入（#1073）；调账不关联订单，不在内。 */
+    @Select("SELECT e.seller_id, e.currency,"
+            + " SUM(IF(e.entry_type = 'SALE', e.seller_income, 0)) AS sales,"
+            + " -SUM(IF(e.entry_type IN ('REFUND', 'DISPUTE'), e.seller_income, 0)) AS refunds,"
+            + " SUM(e.commission + IF(e.entry_type = 'FEE', e.other_fee, 0)) AS platform_fees,"
+            + " COUNT(DISTINCT IF(e.entry_type = 'SALE', e.order_no, NULL)) AS orders"
+            + MARKETPLACE_ENTRIES
+            + " WHERE e.created_at >= #{from} AND e.created_at < #{to}"
+            + " GROUP BY e.seller_id, e.currency ORDER BY e.seller_id")
+    List<IncomeRow> income(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /** 这段时间里退完全部金额的子单数，按商家。 */
+    @Select("SELECT t.seller_id, COUNT(*) AS orders FROM (SELECT e.seller_id, e.order_no" + MARKETPLACE_ENTRIES
+            + " WHERE e.created_at < #{to} AND e.entry_type IN ('SALE', 'REFUND', 'DISPUTE')"
+            + " AND e.order_no IN (SELECT r.order_no FROM settle_entry r WHERE r.entry_type IN ('REFUND', 'DISPUTE')"
+            + " AND r.created_at >= #{from} AND r.created_at < #{to})"
+            + " GROUP BY e.seller_id, e.order_no HAVING SUM(e.seller_income) = 0) t GROUP BY t.seller_id")
+    List<IncomeRow> fullyRefunded(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    class IncomeRow {
+        public Long sellerId;
+        public String currency;
+        public BigDecimal sales;
+        public BigDecimal refunds;
+        public BigDecimal platformFees;
+        public Long orders;
+    }
+
     class RuleRow {
         public Long id;
         public String scopeType;

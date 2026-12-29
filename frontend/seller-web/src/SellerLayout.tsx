@@ -7,13 +7,14 @@ import i18n, { switchLocale, t } from "./i18n";
 import { PERM, useSession } from "./session";
 import { Button } from "./ui/async";
 
-const MENU: { path: string; label: string; need?: string }[] = [
+const MENU: { path: string; label: string; need?: string; china?: boolean }[] = [
   { path: "/", label: t("首页") },
   { path: "/products", label: t("商品管理"), need: PERM.PRODUCT },
   { path: "/deliveries", label: t("发货"), need: PERM.ORDER_SHIP },
   { path: "/orders", label: t("订单"), need: PERM.ORDER_READ },
   { path: "/aftersales", label: t("售后"), need: PERM.AFTERSALE },
   { path: "/settlement", label: t("货款与账单"), need: PERM.SETTLEMENT },
+  { path: "/invoices", label: t("开票"), need: PERM.SETTLEMENT, china: true },
   { path: "/shipping", label: t("发货设置"), need: PERM.ORDER_SHIP },
   { path: "/staff", label: t("员工"), need: PERM.STAFF },
   { path: "/profile", label: t("店铺资料"), need: PERM.PROFILE },
@@ -40,7 +41,7 @@ export function SellerLayout() {
     return <Result status="warning" title={t("暂时打不开，请稍后重试")} extra={<Button onClick={() => session.refetch()}>{t("重试")}</Button>} />;
   }
   const me = session.data;
-  const items = MENU.filter((m) => !m.need || me.permissions?.includes(m.need));
+  const items = MENU.filter((m) => (!m.need || me.permissions?.includes(m.need)) && (!m.china || me.siteCountry === "CN"));
   const active = items.filter((m) => m.path !== "/" && pathname.startsWith(m.path)).at(-1)?.path ?? "/";
   return (
     <Layout style={{ minHeight: "100vh" }}>

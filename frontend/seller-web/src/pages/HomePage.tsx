@@ -20,6 +20,7 @@ export function HomePage() {
     [t("已超过发货时限"), d?.overdue, "/deliveries?tab=OVERDUE"],
     [t("待处理的售后"), d?.aftersaleToReview, "/aftersales"],
     [t("待验收的退货"), d?.returnsToInspect, "/aftersales?view=inspect"],
+    [t("待开票"), d?.invoicesToIssue, "/invoices"],
     [t("在售商品"), d?.onShelf, "/products?status=ON_SHELF"],
   ];
   return (

@@ -24,6 +24,9 @@ public class InvoiceRequestRow {
     public String status;
     public String currentRecordNo;
     public String failReason;
+    /** 由入驻商家开票时的商家编号；为空由平台开具。 */
+    public Long sellerId;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public Integer version;
