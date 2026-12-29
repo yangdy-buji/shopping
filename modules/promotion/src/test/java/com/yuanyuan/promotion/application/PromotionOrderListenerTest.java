@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
@@ -161,6 +162,7 @@ class PromotionOrderListenerTest {
                 true,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c");
         listener.on(paid);
         verify(calc).markUsed("P1");
@@ -191,6 +193,7 @@ class PromotionOrderListenerTest {
                 true,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c"));
         verify(calc).markUsed("P1");
 

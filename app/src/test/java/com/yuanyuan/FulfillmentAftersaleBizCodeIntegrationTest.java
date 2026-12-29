@@ -13,6 +13,7 @@ import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
@@ -1207,6 +1208,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                             false,
                             1,
                             false,
+                            CooperationMode.SELF,
                             // 事件上的身份与订单行不同：交易取订单行（重投的旧事件为空串），履约以行上的值为准
                             ""));
         } catch (ReflectiveOperationException e) {

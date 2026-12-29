@@ -49,8 +49,8 @@ public record OrderPaid(
         boolean isFirstPaidOrderOfAccount,
         int buyerPaidOrderCount,
         Boolean testOrder,
-        String bizCode,
-        CooperationMode cooperationMode)
+        CooperationMode cooperationMode,
+        String bizCode)
         implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
@@ -58,62 +58,6 @@ public record OrderPaid(
         bizCode = bizCode == null ? "" : bizCode;
         testOrder = Boolean.TRUE.equals(testOrder);
         cooperationMode = CooperationMode.orSelf(cooperationMode);
-    }
-
-    /** 自营订单的形状（多商家之前）。 */
-    public OrderPaid(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String parentOrderNo,
-            int orderCountInParent,
-            long userId,
-            long sellerId,
-            FulfillmentType fulfillmentType,
-            String payNo,
-            String channelChargeId,
-            Money payAmount,
-            Instant paidAt,
-            List<AmountDetailBrief> details,
-            List<OrderLineBrief> lines,
-            Money itemAmount,
-            Money discountAmount,
-            Money freightAmount,
-            Money taxAmount,
-            Money regulatoryFeeAmount,
-            boolean taxEstimated,
-            boolean isFirstPaidOrder,
-            boolean isFirstPaidOrderOfAccount,
-            int buyerPaidOrderCount,
-            Boolean testOrder,
-            String bizCode) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                parentOrderNo,
-                orderCountInParent,
-                userId,
-                sellerId,
-                fulfillmentType,
-                payNo,
-                channelChargeId,
-                payAmount,
-                paidAt,
-                details,
-                lines,
-                itemAmount,
-                discountAmount,
-                freightAmount,
-                taxAmount,
-                regulatoryFeeAmount,
-                taxEstimated,
-                isFirstPaidOrder,
-                isFirstPaidOrderOfAccount,
-                buyerPaidOrderCount,
-                testOrder,
-                bizCode,
-                CooperationMode.SELF);
     }
 
     /**

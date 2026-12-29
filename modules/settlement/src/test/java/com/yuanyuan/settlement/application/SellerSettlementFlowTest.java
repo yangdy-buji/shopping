@@ -174,8 +174,8 @@ class SellerSettlementFlowTest {
                 false,
                 0,
                 false,
-                "",
-                mode);
+                mode,
+                "self.vsmall.2c");
     }
 
     /** 设计示例：A 72.73、B 27.27（已扣商家满减），运费 6.99，税 7.60，平台券 5.00，实付 109.59。 */
@@ -226,7 +226,7 @@ class SellerSettlementFlowTest {
                 false,
                 null,
                 false,
-                "");
+                "self.vsmall.2c");
     }
 
     /** 无理由退 1 个滤网：买家承担 3.00 面单费，实退 10.99。 */
@@ -245,11 +245,22 @@ class SellerSettlementFlowTest {
 
     void ship() {
         listener.on(new OrderShipped(
-                "e-ship", "S1", PAID, "S1", "P1", 42L, SELLER, List.of("D1"), PAID, true, DeliveryBy.PLATFORM, ""));
+                "e-ship",
+                "S1",
+                PAID,
+                "S1",
+                "P1",
+                42L,
+                SELLER,
+                List.of("D1"),
+                PAID,
+                true,
+                DeliveryBy.PLATFORM,
+                "self.vsmall.2c"));
     }
 
     void deliver() {
-        listener.on(new OrderDelivered("e-del", "S1", PAID, "S1", "P1", 42L, SELLER, PAID, "", null));
+        listener.on(new OrderDelivered("e-del", "S1", PAID, "S1", "P1", 42L, SELLER, PAID, "self.vsmall.2c", null));
     }
 
     void assertBalance(String account, String debit) {
@@ -390,7 +401,18 @@ class SellerSettlementFlowTest {
     void labelFeeAndFreightAdjustmentReduceWhatTheSellerGets() {
         ledger.on(paid(CooperationMode.MARKETPLACE, "109.59", example()));
         listener.on(new ShippingLabelCharged(
-                "e-l", "PK1", PAID, "PK1", "S1", null, SELLER, "X", "PURCHASE", Money.usd("5.00"), Money.zero(), ""));
+                "e-l",
+                "PK1",
+                PAID,
+                "PK1",
+                "S1",
+                null,
+                SELLER,
+                "X",
+                "PURCHASE",
+                Money.usd("5.00"),
+                Money.zero(),
+                "self.vsmall.2c"));
         assertBalance("SELLER_PENDING:9", "-91.29");
         assertBalance("LOGISTICS_PAYABLE", "-5.00");
         listener.on(new OrderAdjustmentRefunded(
@@ -403,7 +425,7 @@ class SellerSettlementFlowTest {
                 "AD1",
                 "R9",
                 List.of(new AdjustmentSplit("FREIGHT", "", null, Money.usd("2.00"))),
-                ""));
+                "self.vsmall.2c"));
         assertBalance("SELLER_PENDING:9", "-89.49");
         assertBalance("COMMISSION_INCOME", "-10.50");
         assertThat(entryTotal()).isEqualByComparingTo("89.49");
@@ -424,7 +446,8 @@ class SellerSettlementFlowTest {
     void disputeLostBeforeShippingTakesBackWhatTheSellerWouldGet() {
         ledger.on(paid(CooperationMode.MARKETPLACE, "109.59", example()));
         new DisputeLedgerListener(ledger, recognitions, mock(DisputeLossQueryApi.class), clock, clearing)
-                .on(new OrderClosed("e-c", "S1", PAID, "P1", 42L, SELLER, "DISPUTE_LOST", true, List.of(), ""));
+                .on(new OrderClosed(
+                        "e-c", "S1", PAID, "P1", 42L, SELLER, "DISPUTE_LOST", true, List.of(), "self.vsmall.2c"));
         assertBalance("SELLER_PENDING:9", "0");
         assertBalance("COMMISSION_INCOME", "0");
         assertBalance("MARKETING_EXPENSE", "0");

@@ -5,7 +5,6 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
-import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
@@ -41,11 +40,12 @@ final class OrderEvents {
         return out;
     }
 
-    private static Long categoryId(String productSnapshot) {
-        return productSnapshot == null
-                ? null
-                : TradeJson.read(productSnapshot, OrderSnapshots.ProductSnapshot.class)
-                        .categoryId();
+    /** 只读快照里的类目：旧快照字段不全时也不能影响发事件。 */
+    private record SnapshotCategory(Long categoryId) {}
+
+    static Long categoryId(String productSnapshot) {
+        SnapshotCategory s = TradeJson.read(productSnapshot, SnapshotCategory.class);
+        return s == null ? null : s.categoryId();
     }
 
     static List<OrderPaid.AmountDetailBrief> details(List<AmountDetailRow> rows) {

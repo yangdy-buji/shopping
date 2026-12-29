@@ -146,8 +146,8 @@ class SellerClearingIntegrationTest {
                 false,
                 0,
                 false,
-                "self.vsmall.2c",
-                mode);
+                mode,
+                "self.vsmall.2c");
     }
 
     static AftersaleRefunded refund(String orderNo, long seller) {
