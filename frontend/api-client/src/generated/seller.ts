@@ -4,6 +4,142 @@
  */
 
 export interface paths {
+    "/api/seller/v1/aftersales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自己的售后单；queue = WAIT_INSPECT 等见售后队列 */
+        get: operations["sellerAftersaleList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 缺货等发不了货时主动退款；只能退没发出的 */
+        post: operations["sellerRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 售后详情与协商记录 */
+        get: operations["sellerAftersaleDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 同意；可按行改金额、追加退运费 */
+        post: operations["sellerAftersaleApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 收到退货后验收；MISMATCH = 寄回的不是原物 */
+        post: operations["sellerAftersaleInspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}/negotiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 给买家留言，可提出新的退款金额 */
+        post: operations["sellerAftersaleNegotiate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}/refund-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退款试算：不写入；valid = false 时看 violations */
+        post: operations["sellerRefundPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/aftersales/{aftersaleNo}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 拒绝；理由会给买家看 */
+        post: operations["sellerAftersaleReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/auth/code": {
         parameters: {
             query?: never;
@@ -72,6 +208,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/seller/v1/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可选的承运商 */
+        get: operations["sellerCarriers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货单；tab = TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / ALL */
+        get: operations["sellerDeliveryList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/deliveries/{deliveryNo}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 填运单号发货；可分多个包裹、分多次发 */
+        post: operations["sellerShip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/geo/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下级行政区划（parent 为空取省级） */
+        get: operations["sellerGeoRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待发货、待处理售后等数量 */
+        get: operations["sellerHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自己的商品列表，含当前售价与库存 */
+        get: operations["sellerOfferList"];
+        put?: never;
+        /** 对产品库里已有的产品建自己的报价（草稿） */
+        post: operations["sellerOfferCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量删除没在售的报价 */
+        post: operations["sellerOfferDelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/off-shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量下架；已有订单照常履约 */
+        post: operations["sellerOfferOffShelf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/on-shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量上架；没满足条件的在 failed 里说明原因 */
+        post: operations["sellerOfferOnShelf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品详情；blockers 为还差什么才能上架 */
+        get: operations["sellerOfferDetail"];
+        /** 改商家货号、备货天数与退货政策；只影响之后的订单 */
+        put: operations["sellerOfferUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/{offerId}/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改日常售价；须带 Idempotency-Key */
+        put: operations["sellerOfferPrice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/offers/{offerId}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 按实际在库数量改库存；可售数 = 在库 − 已下单未发走 */
+        put: operations["sellerOfferStock"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/onboarding": {
         parameters: {
             query?: never;
@@ -102,6 +444,330 @@ export interface paths {
         put?: never;
         /** 资质材料的直传地址（PDF 或图片，10 MB 以内） */
         post: operations["sellerDocumentUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自己的订单 */
+        get: operations["sellerOrderList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/orders/{orderNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 订单详情，含发货单与包裹 */
+        get: operations["sellerOrderDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/packages/{packageNo}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改错填的运单号 */
+        put: operations["sellerTrackingUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 平台品牌库 */
+        get: operations["sellerBrands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可发布的类目树；需要额外资质的类目不返回 */
+        get: operations["sellerCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/categories/{categoryId}/attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 类目要填的属性；type = VARIANT 的可作规格 */
+        get: operations["sellerCategoryAttributes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取图片上传地址；上传后把 publicUrl 填进商品 */
+        post: operations["sellerImageUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 在产品库里找同款；listed = 已经有自己的报价 */
+        get: operations["sellerProductMatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自己提交的新产品与修改建议 */
+        get: operations["sellerSubmissions"];
+        put?: never;
+        /** 提交新产品，同时按每个规格建草稿报价；平台审核通过后可上架 */
+        post: operations["sellerProductSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/submissions/{submissionId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤回待审核的提交；对应的草稿报价一并删除 */
+        post: operations["sellerSubmissionWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/products/{productId}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 修改产品资料：产品库是共享的，改动由平台审核后生效 */
+        post: operations["sellerProductSuggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 货款汇总 */
+        get: operations["sellerBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 月度结算单 */
+        get: operations["sellerBills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/bills/{billNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一张结算单；明细按 billNo 查清分明细 */
+        get: operations["sellerBill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 每笔订单、退款的清分明细 */
+        get: operations["sellerEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 暂停结算的订单与原因 */
+        get: operations["sellerHolds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/shipping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发货仓与运费设置；没设置过的为空 */
+        get: operations["sellerShipping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/shipping/freight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存运费；只影响之后的订单 */
+        put: operations["sellerFreightSave"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/shipping/ship-from": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存发货仓地址、截单时间与备货天数 */
+        put: operations["sellerShipFromSave"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -171,6 +837,69 @@ export interface components {
         OnboardingState: {
             application?: components["schemas"]["SellerApplicationJson"];
         };
+        PageResultSellerAftersaleRowJson: {
+            items?: components["schemas"]["SellerAftersaleRowJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerBillJson: {
+            items?: components["schemas"]["SellerBillJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerDeliveryRowJson: {
+            items?: components["schemas"]["SellerDeliveryRowJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerEntryJson: {
+            items?: components["schemas"]["SellerEntryJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerOfferRowJson: {
+            items?: components["schemas"]["SellerOfferRowJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerOrderRowJson: {
+            items?: components["schemas"]["SellerOrderRowJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerSubmissionJson: {
+            items?: components["schemas"]["SellerSubmissionJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         SellerAddress: {
             city?: string;
             contactName?: string;
@@ -180,6 +909,60 @@ export interface components {
             phone?: string;
             postalCode?: string;
             region?: string;
+        };
+        SellerAftersaleDetailJson: {
+            actions?: string[];
+            description?: string;
+            items?: components["schemas"]["SellerAftersaleItemJson"][];
+            refundFreight?: components["schemas"]["SellerMoneyJson"];
+            responsibility?: string;
+            returnLabelFee?: components["schemas"]["SellerMoneyJson"];
+            returnShipment?: components["schemas"]["SellerReturnJson"];
+            summary?: components["schemas"]["SellerAftersaleRowJson"];
+            timeline?: components["schemas"]["SellerAftersaleLogJson"][];
+        };
+        SellerAftersaleItemJson: {
+            applyAmount?: components["schemas"]["SellerMoneyJson"];
+            approvedAmount?: components["schemas"]["SellerMoneyJson"];
+            image?: string;
+            itemId?: string;
+            maxRefundable?: components["schemas"]["SellerMoneyJson"];
+            quantity?: string;
+            title?: string;
+        };
+        SellerAftersaleLogJson: {
+            action?: string;
+            actor?: string;
+            /** Format: date-time */
+            at?: string;
+            content?: string;
+            evidenceUrls?: string[];
+            proposedAmount?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerAftersaleResultJson: {
+            actions?: string[];
+            aftersaleNo?: string;
+            /** Format: date-time */
+            deadline?: string;
+            /** @enum {string} */
+            status?: "INTERCEPTING" | "WAIT_SELLER_AUDIT" | "WAIT_BUYER_RETURN" | "WAIT_SELLER_RECEIVE" | "REJECTED" | "INTERVENING" | "REFUNDING" | "REFUNDED" | "RESHIPPING" | "RESHIPPED" | "CLOSED";
+        };
+        SellerAftersaleRowJson: {
+            aftersaleNo?: string;
+            applyAmount?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            deadline?: string;
+            initiator?: string;
+            orderNo?: string;
+            reasonCode?: string;
+            refundTotal?: components["schemas"]["SellerMoneyJson"];
+            /** @enum {string} */
+            status?: "INTERCEPTING" | "WAIT_SELLER_AUDIT" | "WAIT_BUYER_RETURN" | "WAIT_SELLER_RECEIVE" | "REJECTED" | "INTERVENING" | "REFUNDING" | "REFUNDED" | "RESHIPPING" | "RESHIPPED" | "CLOSED";
+            title?: string;
+            /** @enum {string} */
+            type?: "REFUND_ONLY_UNSHIPPED" | "REFUND_ONLY_SHIPPED" | "RETURN_REFUND" | "RESHIP";
         };
         SellerApplicationJson: {
             applicationId?: string;
@@ -192,6 +975,80 @@ export interface components {
             /** Format: date-time */
             submittedAt?: string;
         };
+        SellerApproveRequest: {
+            items?: components["schemas"]["SellerItemAmountJson"][];
+            refundFreight?: components["schemas"]["SellerMoneyJson"];
+            returnMethod?: string;
+        };
+        SellerAttrJson: {
+            attributeId?: string;
+            /** @enum {string} */
+            inputType?: "SINGLE" | "MULTI" | "TEXT" | "NUMBER";
+            name?: string;
+            required?: boolean;
+            /** @enum {string} */
+            type?: "KEY" | "VARIANT" | "NORMAL";
+            unit?: string;
+            values?: components["schemas"]["SellerAttrValueJson"][];
+        };
+        SellerAttrValueJson: {
+            value?: string;
+            valueId?: string;
+        };
+        SellerBalanceJson: {
+            billed?: components["schemas"]["SellerMoneyJson"];
+            due?: components["schemas"]["SellerMoneyJson"];
+            held?: components["schemas"]["SellerMoneyJson"];
+            pending?: components["schemas"]["SellerMoneyJson"];
+            settled?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerBatchFailureJson: {
+            offerId?: string;
+            reason?: string;
+        };
+        SellerBatchJson: {
+            failed?: components["schemas"]["SellerBatchFailureJson"][];
+            succeeded?: string[];
+        };
+        SellerBillJson: {
+            adjustment?: components["schemas"]["SellerMoneyJson"];
+            billNo?: string;
+            commission?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            entryCount?: number;
+            /** Format: int32 */
+            heldOrders?: number;
+            netAmount?: components["schemas"]["SellerMoneyJson"];
+            otherFee?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date */
+            paidOn?: string;
+            payReference?: string;
+            /** Format: date */
+            periodEnd?: string;
+            /** Format: date */
+            periodStart?: string;
+            refundAmount?: components["schemas"]["SellerMoneyJson"];
+            saleAmount?: components["schemas"]["SellerMoneyJson"];
+            status?: string;
+        };
+        SellerBrandJson: {
+            brandId?: string;
+            name?: string;
+        };
+        SellerCarrierJson: {
+            carrierCode?: string;
+            name?: string;
+            nameAndUrlRequired?: boolean;
+            trackingPattern?: string;
+        };
+        SellerCategoryJson: {
+            categoryId?: string;
+            children?: components["schemas"]["SellerCategoryJson"][];
+            leaf?: boolean;
+            name?: string;
+        };
         SellerCodeRequest: {
             challengeToken?: string;
             email?: string;
@@ -201,21 +1058,327 @@ export interface components {
             /** Format: int32 */
             cooldownSeconds?: number;
         };
+        SellerDeliveryItemJson: {
+            itemId?: string;
+            quantity?: string;
+            shippedQuantity?: string;
+        };
+        SellerDeliveryJson: {
+            /** Format: int32 */
+            addressVersion?: number;
+            deliveryNo?: string;
+            items?: components["schemas"]["SellerDeliveryItemJson"][];
+            onHold?: boolean;
+            /** Format: date-time */
+            shipBy?: string;
+            status?: string;
+        };
+        SellerDeliveryRowJson: {
+            addressChanged?: boolean;
+            /** Format: int32 */
+            addressVersion?: number;
+            deliveryNo?: string;
+            destination?: string;
+            items?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            shipBy?: string;
+            status?: string;
+            trackingNo?: string;
+        };
         SellerDocument: {
             fileName?: string;
             key?: string;
             type?: string;
+        };
+        SellerEntryJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            billNo?: string;
+            bizNo?: string;
+            commission?: components["schemas"]["SellerMoneyJson"];
+            commissionRate?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            entryNo?: string;
+            income?: components["schemas"]["SellerMoneyJson"];
+            orderNo?: string;
+            otherFee?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date-time */
+            settleAt?: string;
+            status?: string;
+            type?: string;
+        };
+        SellerFreightJson: {
+            additionalFee?: components["schemas"]["SellerMoneyJson"];
+            chargeMode?: string;
+            firstFee?: components["schemas"]["SellerMoneyJson"];
+            regions?: components["schemas"]["SellerFreightRegionJson"][];
+            /** Format: int32 */
+            version?: number;
+        };
+        SellerFreightRegionJson: {
+            additionalFee?: components["schemas"]["SellerMoneyJson"];
+            firstFee?: components["schemas"]["SellerMoneyJson"];
+            regionCodes?: string[];
+            undeliverable?: boolean;
+        };
+        SellerGeoRegionJson: {
+            code?: string;
+            leaf?: boolean;
+            /** Format: int32 */
+            level?: number;
+            name?: string;
+        };
+        SellerHoldJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date-time */
+            heldAt?: string;
+            orderNo?: string;
+            refNo?: string;
+            type?: string;
+        };
+        SellerHomeJson: {
+            /** Format: int64 */
+            aftersaleToReview?: number;
+            /** Format: int64 */
+            onShelf?: number;
+            /** Format: int64 */
+            overdue?: number;
+            /** Format: int64 */
+            returnsToInspect?: number;
+            shippingReady?: boolean;
+            /** Format: int64 */
+            toShip?: number;
+        };
+        SellerImageUploadJson: {
+            contentType?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            publicUrl?: string;
+            putUrl?: string;
+        };
+        SellerImageUploadRequest: {
+            contentType?: string;
+            fileName?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+        };
+        SellerInspectRequest: {
+            amounts?: components["schemas"]["SellerItemAmountJson"][];
+            remark?: string;
+            restockItemIds?: string[];
+            result?: string;
+        };
+        SellerItemAmountJson: {
+            amount?: components["schemas"]["SellerMoneyJson"];
+            itemId?: string;
         };
         SellerLoginRequest: {
             challengeId?: string;
             code?: string;
             email?: string;
         };
+        SellerMoneyJson: {
+            amount?: string;
+            currency?: string;
+        };
+        SellerNegotiateRequest: {
+            message?: string;
+            proposedAmount?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerOfferCreateRequest: {
+            productId?: string;
+            sellerSku?: string;
+            terms?: components["schemas"]["SellerOfferTermsJson"];
+        };
+        SellerOfferDetailJson: {
+            banReason?: string;
+            blockers?: components["schemas"]["SellerOfferIssueJson"][];
+            mainImage?: string;
+            offerId?: string;
+            price?: components["schemas"]["SellerMoneyJson"];
+            productId?: string;
+            /** @enum {string} */
+            productStatus?: "DRAFT" | "ACTIVE" | "RETIRED" | "BLOCKED";
+            reviewNote?: string;
+            /** @enum {string} */
+            reviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            sellerSku?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+            stock?: components["schemas"]["SellerStockJson"];
+            submissionId?: string;
+            terms?: components["schemas"]["SellerOfferTermsJson"];
+            title?: string;
+            variants?: string[];
+            /** Format: int32 */
+            version?: number;
+        };
+        SellerOfferIdsRequest: {
+            offerIds?: string[];
+        };
+        SellerOfferIssueJson: {
+            code?: string;
+            field?: string;
+            message?: string;
+        };
+        SellerOfferRowJson: {
+            banReason?: string;
+            mainImage?: string;
+            offerId?: string;
+            price?: components["schemas"]["SellerMoneyJson"];
+            productId?: string;
+            reviewNote?: string;
+            /** @enum {string} */
+            reviewStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            sellerSku?: string;
+            /** @enum {string} */
+            status?: "DRAFT" | "ON_SHELF" | "OFF_SHELF" | "BANNED";
+            stock?: components["schemas"]["SellerStockJson"];
+            submissionId?: string;
+            title?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SellerOfferSaveJson: {
+            issues?: components["schemas"]["SellerOfferIssueJson"][];
+            offerId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SellerOfferTermsJson: {
+            buyerPaysReturnShipping?: boolean;
+            /** Format: int32 */
+            handlingDays?: number;
+            /** Format: int32 */
+            returnDays?: number;
+            returnable?: boolean;
+        };
+        SellerOfferUpdateRequest: {
+            sellerSku?: string;
+            terms?: components["schemas"]["SellerOfferTermsJson"];
+            /** Format: int32 */
+            version?: number;
+        };
+        SellerOrderAmountsJson: {
+            coupon?: components["schemas"]["SellerMoneyJson"];
+            discount?: components["schemas"]["SellerMoneyJson"];
+            freight?: components["schemas"]["SellerMoneyJson"];
+            items?: components["schemas"]["SellerMoneyJson"];
+            paid?: components["schemas"]["SellerMoneyJson"];
+            tax?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerOrderDetailJson: {
+            amounts?: components["schemas"]["SellerOrderAmountsJson"];
+            cancelRequested?: boolean;
+            closeReason?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            deliveries?: components["schemas"]["SellerDeliveryJson"][];
+            lines?: components["schemas"]["SellerOrderLineJson"][];
+            orderNo?: string;
+            packages?: components["schemas"]["SellerPackageJson"][];
+            /** Format: date-time */
+            paidAt?: string;
+            receiver?: components["schemas"]["SellerReceiverJson"];
+            refundedAmount?: components["schemas"]["SellerMoneyJson"];
+            /** @enum {string} */
+            status?: "WAIT_PAY" | "WAIT_SHIP" | "SHIPPED" | "COMPLETED" | "CLOSED";
+        };
+        SellerOrderLineJson: {
+            image?: string;
+            itemId?: string;
+            offerId?: string;
+            options?: string[];
+            payAmount?: components["schemas"]["SellerMoneyJson"];
+            quantity?: string;
+            refundedQuantity?: string;
+            title?: string;
+            unitPrice?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerOrderRowJson: {
+            buyer?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            itemCount?: number;
+            itemSummary?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            paidAt?: string;
+            payAmount?: components["schemas"]["SellerMoneyJson"];
+            /** Format: date-time */
+            shipBy?: string;
+            /** @enum {string} */
+            status?: "WAIT_PAY" | "WAIT_SHIP" | "SHIPPED" | "COMPLETED" | "CLOSED";
+        };
+        SellerPackageJson: {
+            carrierCode?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            deliveryNo?: string;
+            items?: components["schemas"]["SellerDeliveryItemJson"][];
+            latestEvent?: string;
+            packageNo?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            trackStatus?: string;
+            trackingNo?: string;
+        };
         SellerPayout: {
             accountHolder?: string;
             accountNo?: string;
             bankCode?: string;
             bankName?: string;
+        };
+        SellerPriceRequest: {
+            confirm?: boolean;
+            price?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerPriceResultJson: {
+            hits?: ("BELOW_MIN" | "ABOVE_MAX" | "DROP_OVER_LIMIT" | "RISE_OVER_LIMIT" | "BELOW_COST" | "MARGIN_TOO_LOW")[];
+            /** @enum {string} */
+            status?: "APPLIED" | "NEED_CONFIRM" | "PENDING_APPROVAL" | "REJECTED" | "CANCELED";
+        };
+        SellerProductAttrJson: {
+            attributeId?: string;
+            number?: string;
+            text?: string;
+            valueIds?: string[];
+        };
+        SellerProductEditRequest: {
+            bulletPoints?: string[];
+            description?: string;
+            mainImage?: string;
+            title?: string;
+            weight?: string;
+        };
+        SellerProductMatchJson: {
+            gtin?: string;
+            listed?: boolean;
+            mainImage?: string;
+            productId?: string;
+            title?: string;
+            variants?: string[];
+        };
+        SellerProductSubmitRequest: {
+            attributes?: components["schemas"]["SellerProductAttrJson"][];
+            brandId?: string;
+            bulletPoints?: string[];
+            categoryId: string;
+            description?: string;
+            images?: string[];
+            modelNumber?: string;
+            terms?: components["schemas"]["SellerOfferTermsJson"];
+            title: string;
+            variants?: components["schemas"]["SellerProductVariantJson"][];
+        };
+        SellerProductVariantJson: {
+            gtin?: string;
+            mainImage?: string;
+            options?: components["schemas"]["SellerVariantOptionJson"][];
+            sellerSku?: string;
+            weight?: string;
         };
         SellerProfile: {
             businessAddress?: components["schemas"]["SellerAddress"];
@@ -230,6 +1393,55 @@ export interface components {
             returnAddress?: components["schemas"]["SellerAddress"];
             shopName?: string;
         };
+        SellerReceiverJson: {
+            city?: string;
+            district?: string;
+            line1?: string;
+            line2?: string;
+            masked?: boolean;
+            name?: string;
+            phone?: string;
+            state?: string;
+            zip?: string;
+        };
+        SellerRefundItemJson: {
+            itemId?: string;
+            quantity?: string;
+        };
+        SellerRefundPreviewJson: {
+            freightBalance?: components["schemas"]["SellerMoneyJson"];
+            refundFreight?: components["schemas"]["SellerMoneyJson"];
+            refundTotal?: components["schemas"]["SellerMoneyJson"];
+            returnLabelFee?: components["schemas"]["SellerMoneyJson"];
+            valid?: boolean;
+            violations?: string[];
+        };
+        SellerRefundPreviewRequest: {
+            items?: components["schemas"]["SellerItemAmountJson"][];
+            refundFreight?: components["schemas"]["SellerMoneyJson"];
+        };
+        SellerRefundRequest: {
+            description?: string;
+            items?: components["schemas"]["SellerRefundItemJson"][];
+            orderNo?: string;
+            reasonCode?: string;
+        };
+        SellerRejectRequest: {
+            reason?: string;
+        };
+        SellerReturnJson: {
+            carrierCode?: string;
+            inspectRemark?: string;
+            inspectResult?: string;
+            method?: string;
+            /** Format: date-time */
+            shipBy?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            signedAt?: string;
+            trackingNo?: string;
+        };
         SellerSessionJson: {
             name?: string;
             permissions?: string[];
@@ -238,7 +1450,52 @@ export interface components {
             sellerId?: string;
             sellerName?: string;
             sellerStatus?: string;
+            siteBusinessZone?: string;
+            siteCountry?: string;
             staffId?: string;
+        };
+        SellerShipFromJson: {
+            city?: string;
+            contactName?: string;
+            /** Format: time-local */
+            cutoffTime?: string;
+            district?: string;
+            /** Format: int32 */
+            handlingDays?: number;
+            line1?: string;
+            line2?: string;
+            phone?: string;
+            postalCode?: string;
+            regionCode?: string;
+            state?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SellerShipItemJson: {
+            itemId?: string;
+            quantity?: string;
+        };
+        SellerShipPackageJson: {
+            carrierCode?: string;
+            carrierName?: string;
+            items?: components["schemas"]["SellerShipItemJson"][];
+            trackingNo?: string;
+            trackingUrl?: string;
+        };
+        SellerShipRequest: {
+            /** Format: int32 */
+            addressVersion?: number;
+            packages?: components["schemas"]["SellerShipPackageJson"][];
+        };
+        SellerShipResultJson: {
+            allShipped?: boolean;
+            deliveryNo?: string;
+            packageNos?: string[];
+            status?: string;
+        };
+        SellerShippingJson: {
+            freight?: components["schemas"]["SellerFreightJson"];
+            shipFrom?: components["schemas"]["SellerShipFromJson"];
         };
         SellerStaffJson: {
             /** Format: date-time */
@@ -253,6 +1510,39 @@ export interface components {
             status?: string;
             /** Format: int32 */
             version?: number;
+        };
+        SellerStockJson: {
+            available?: string;
+            reserved?: string;
+        };
+        SellerStockRequest: {
+            onHand?: string;
+        };
+        SellerSubmissionJson: {
+            /** Format: date-time */
+            createdAt?: string;
+            offerIds?: string[];
+            productId?: string;
+            reviewNote?: string;
+            /** @enum {string} */
+            status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            submissionId?: string;
+            type?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SellerSubmissionResultJson: {
+            offerIds?: string[];
+            submissionId?: string;
+        };
+        SellerTrackingRequest: {
+            carrierCode?: string;
+            trackingNo?: string;
+        };
+        SellerVariantOptionJson: {
+            attributeId?: string;
+            value?: string;
+            valueId?: string;
         };
         UpdateStaff: {
             enabled?: boolean;
@@ -271,6 +1561,220 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    sellerAftersaleList: {
+        parameters: {
+            query?: {
+                queue?: string;
+                status?: string;
+                orderNo?: string;
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerAftersaleRowJson"];
+                };
+            };
+        };
+    };
+    sellerRefund: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerRefundRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleResultJson"];
+                };
+            };
+        };
+    };
+    sellerAftersaleDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleDetailJson"];
+                };
+            };
+        };
+    };
+    sellerAftersaleApprove: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleResultJson"];
+                };
+            };
+        };
+    };
+    sellerAftersaleInspect: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerInspectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleResultJson"];
+                };
+            };
+        };
+    };
+    sellerAftersaleNegotiate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerNegotiateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleResultJson"];
+                };
+            };
+        };
+    };
+    sellerRefundPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerRefundPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerRefundPreviewJson"];
+                };
+            };
+        };
+    };
+    sellerAftersaleReject: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                aftersaleNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAftersaleResultJson"];
+                };
+            };
+        };
+    };
     sellerSendCode: {
         parameters: {
             query?: never;
@@ -353,6 +1857,348 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerSessionJson"];
+                };
+            };
+        };
+    };
+    sellerCarriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerCarrierJson"][];
+                };
+            };
+        };
+    };
+    sellerDeliveryList: {
+        parameters: {
+            query?: {
+                tab?: string;
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerDeliveryRowJson"];
+                };
+            };
+        };
+    };
+    sellerShip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerShipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerShipResultJson"];
+                };
+            };
+        };
+    };
+    sellerGeoRegions: {
+        parameters: {
+            query?: {
+                parent?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerGeoRegionJson"][];
+                };
+            };
+        };
+    };
+    sellerHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerHomeJson"];
+                };
+            };
+        };
+    };
+    sellerOfferList: {
+        parameters: {
+            query?: {
+                status?: string;
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerOfferRowJson"];
+                };
+            };
+        };
+    };
+    sellerOfferCreate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOfferCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOfferSaveJson"];
+                };
+            };
+        };
+    };
+    sellerOfferDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBatchJson"];
+                };
+            };
+        };
+    };
+    sellerOfferOffShelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBatchJson"];
+                };
+            };
+        };
+    };
+    sellerOfferOnShelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOfferIdsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBatchJson"];
+                };
+            };
+        };
+    };
+    sellerOfferDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOfferDetailJson"];
+                };
+            };
+        };
+    };
+    sellerOfferUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerOfferUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOfferSaveJson"];
+                };
+            };
+        };
+    };
+    sellerOfferPrice: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerPriceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPriceResultJson"];
+                };
+            };
+        };
+    };
+    sellerOfferStock: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerStockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerStockJson"];
                 };
             };
         };
@@ -443,6 +2289,470 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DocumentUploadTicket"];
+                };
+            };
+        };
+    };
+    sellerOrderList: {
+        parameters: {
+            query?: {
+                status?: string;
+                keyword?: string;
+                createdFrom?: string;
+                createdTo?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerOrderRowJson"];
+                };
+            };
+        };
+    };
+    sellerOrderDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOrderDetailJson"];
+                };
+            };
+        };
+    };
+    sellerTrackingUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packageNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerTrackingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sellerBrands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBrandJson"][];
+                };
+            };
+        };
+    };
+    sellerCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerCategoryJson"][];
+                };
+            };
+        };
+    };
+    sellerCategoryAttributes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAttrJson"][];
+                };
+            };
+        };
+    };
+    sellerImageUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerImageUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerImageUploadJson"];
+                };
+            };
+        };
+    };
+    sellerProductMatch: {
+        parameters: {
+            query?: {
+                gtin?: string;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerProductMatchJson"][];
+                };
+            };
+        };
+    };
+    sellerSubmissions: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerSubmissionJson"];
+                };
+            };
+        };
+    };
+    sellerProductSubmit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerProductSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSubmissionResultJson"];
+                };
+            };
+        };
+    };
+    sellerSubmissionWithdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sellerProductSuggest: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerProductEditRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerSubmissionResultJson"];
+                };
+            };
+        };
+    };
+    sellerBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBalanceJson"];
+                };
+            };
+        };
+    };
+    sellerBills: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerBillJson"];
+                };
+            };
+        };
+    };
+    sellerBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBillJson"];
+                };
+            };
+        };
+    };
+    sellerEntries: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+                billNo?: string;
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerEntryJson"];
+                };
+            };
+        };
+    };
+    sellerHolds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerHoldJson"][];
+                };
+            };
+        };
+    };
+    sellerShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerShippingJson"];
+                };
+            };
+        };
+    };
+    sellerFreightSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerFreightJson"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerShippingJson"];
+                };
+            };
+        };
+    };
+    sellerShipFromSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerShipFromJson"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerShippingJson"];
                 };
             };
         };

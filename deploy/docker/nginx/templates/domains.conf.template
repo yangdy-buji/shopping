@@ -78,6 +78,31 @@ server {
     location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
 }
 
+# 商家后台（#1066）：静态资源（在 admin-web 镜像里，端口 8081）+ 同源 /api/seller；商家在公网登录，加路径护栏
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_SELLER};
+    include /etc/nginx/conf.d/path-guard.inc;
+    client_max_body_size 10m;
+    proxy_read_timeout 30s;
+    set $web       web$shop_sfx:8080;
+    set $seller_web admin-web$shop_sfx:8081;
+    set $seller_web_prev admin-web$shop_prev_sfx:8081;
+    add_header Strict-Transport-Security $shop_hsts always;
+    add_header X-Content-Type-Options $shop_nosniff always;
+    add_header X-Frame-Options $shop_frame_options always;
+
+    location /api/seller/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /api/       { return 404; }
+    location /webhooks/  { return 404; }
+    location /open/      { return 404; }
+    location /skills/    { return 404; }
+    location /v3/        { return 404; }
+    location /assets/    { proxy_pass http://$seller_web; include /etc/nginx/conf.d/proxy.inc; proxy_intercept_errors on; error_page 404 = @seller_prev_static; }
+    location @seller_prev_static { proxy_pass http://$seller_web_prev; include /etc/nginx/conf.d/proxy.inc; }
+    location /           { proxy_pass http://$seller_web; include /etc/nginx/conf.d/proxy.inc; }
+}
+
 # 开放平台：发品协议 /open/*、发品 MCP（/mcp，设计“公网访问与发布”；变更 iteration-5 #60）、技能包、Agent 发现入口、llms.txt、开放接口 OpenAPI
 server {
     listen ${GW_LISTEN};

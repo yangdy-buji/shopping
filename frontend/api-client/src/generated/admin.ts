@@ -5603,7 +5603,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 暂停、恢复商家，或取消还没通过审核的邀请 */
+        /** 暂停（同时下架全部商品）、恢复商家，或取消还没通过审核的邀请 */
         post: operations["merchantSellerStatus"];
         delete?: never;
         options?: never;

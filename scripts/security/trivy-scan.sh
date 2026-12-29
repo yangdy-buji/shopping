@@ -40,7 +40,7 @@ case "$MODE" in
       -v "$ROOT":/repo:ro -v "$ROOT/$OUT":/out -v "$CACHE":/root/.cache/trivy -w /repo \
       "$TRIVY_IMAGE" fs --scanners vuln,misconfig "${common[@]}" \
       --skip-dirs 'frontend/node_modules' --skip-dirs 'frontend/buyer-web/node_modules' \
-      --skip-dirs 'frontend/admin-web/node_modules' --skip-dirs 'frontend/api-client/node_modules' \
+      --skip-dirs 'frontend/admin-web/node_modules' --skip-dirs 'frontend/seller-web/node_modules' --skip-dirs 'frontend/api-client/node_modules' \
       --skip-dirs 'frontend/buyer-web/.next' --skip-dirs 'infra' \
       --skip-files 'compose.yaml' \
       --format table --output /out/trivy-fs.txt .

@@ -1,0 +1,176 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Guard } from "../Guard";
+import { SellerLayout } from "../SellerLayout";
+import { PERM } from "../session";
+import { calls, lastCall, lastDialog, renderPage, serve, session } from "../test-utils";
+import { HomePage } from "./HomePage";
+import { LoginPage } from "./LoginPage";
+import { ProfilePage } from "./ProfilePage";
+import { StaffPage } from "./StaffPage";
+
+const api = "/api/seller/v1";
+const type = (label: string | RegExp, value: string, root: HTMLElement = document.body) => fireEvent.change(within(root).getByLabelText(label), { target: { value } });
+
+beforeEach(() => {
+  calls.length = 0;
+});
+
+describe("登录", () => {
+  it("先取验证码再登录，成功后进首页", async () => {
+    serve({ method: "POST", path: `${api}/auth/code`, body: { challengeId: "77", cooldownSeconds: 60 } }, { method: "POST", path: `${api}/auth/login`, body: { staffId: "1" } });
+    renderPage(<LoginPage />, "/login", { "/": "首页到了" });
+    type("邮箱", "ann@example.com");
+    type("验证码", "123456");
+    fireEvent.click(screen.getByRole("button", { name: /登\s*录/ }));
+    expect(await screen.findByText("请先获取验证码")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
+    expect(await screen.findByRole("button", { name: /秒后重发/ })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: /登\s*录/ }));
+    expect(await screen.findByText("首页到了")).toBeTruthy();
+    expect(lastCall("POST", "/auth/login")?.body).toEqual({ challengeId: "77", email: "ann@example.com", code: "123456" });
+  });
+
+  it("验证码不对时提示后端给的原因", async () => {
+    serve({ method: "POST", path: `${api}/auth/code`, body: { challengeId: "77", cooldownSeconds: 60 } }, { method: "POST", path: `${api}/auth/login`, status: 400, body: { code: "X", message: "验证码不正确" } });
+    renderPage(<LoginPage />, "/login");
+    type("邮箱", "ann@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
+    await screen.findByRole("button", { name: /秒后重发/ });
+    type("验证码", "000000");
+    fireEvent.click(screen.getByRole("button", { name: /登\s*录/ }));
+    expect(await screen.findByText("验证码不正确")).toBeTruthy();
+  });
+});
+
+describe("外框与权限", () => {
+  it("菜单只列有权限的；暂停时有提示；退出回登录页", async () => {
+    serve(session({ sellerStatus: "SUSPENDED", permissions: [PERM.ORDER_READ] }), { method: "POST", path: `${api}/auth/logout`, status: 204 });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    renderPage(<SellerLayout />, "/orders");
+    expect(await screen.findByRole("link", { name: "订单" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "员工" })).toBeNull();
+    expect(screen.getByText("店铺已被平台暂停，商品已全部下架")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /退\s*出/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+    vi.unstubAllGlobals();
+  });
+
+  it("没登录去登录页，后端出错可以重试", async () => {
+    serve({ path: `${api}/auth/session`, status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "x" } });
+    renderPage(<SellerLayout />, "/orders", { "/login": "登录页" });
+    expect(await screen.findByText("登录页")).toBeTruthy();
+  });
+
+  it("没有权限的页面不渲染内容", async () => {
+    serve(session({ permissions: [] }));
+    renderPage(<Guard need={PERM.STAFF}>内容</Guard>);
+    expect(await screen.findByText("你的账号暂时不能使用这一页")).toBeTruthy();
+    expect(screen.queryByText("内容")).toBeNull();
+  });
+});
+
+describe("首页", () => {
+  it("列出待办数量，没有权限看的不显示；没设发货地址时提醒", async () => {
+    serve(session(), { path: `${api}/home`, body: { toShip: 3, overdue: 1, onShelf: 0, shippingReady: false } });
+    renderPage(<HomePage />);
+    const card = await screen.findByRole("link", { name: /待发货/ });
+    expect(card.textContent).toContain("3");
+    expect(screen.queryByText("待验收的退货")).toBeNull();
+    expect((await screen.findByRole("link", { name: "去设置" })).getAttribute("href")).toBe("/shipping");
+  });
+
+  it("入驻还没通过时只引导填资料", async () => {
+    serve(session({ sellerStatus: "ONBOARDING", permissions: [PERM.PROFILE] }), { path: `${api}/home`, body: {} });
+    renderPage(<HomePage />);
+    expect(await screen.findByRole("link", { name: "去填写资料或查看审核结果" })).toBeTruthy();
+  });
+});
+
+describe("员工", () => {
+  const staff = [
+    { staffId: "1", name: "Ann", email: "a@x.com", role: "OWNER", status: "ACTIVE", version: 0 },
+    { staffId: "2", name: "Bob", email: "b@x.com", role: "SERVICE", status: "INVITED", version: 4 },
+  ];
+  it("邀请、修改；自己的角色改不了", async () => {
+    serve(session(), { path: `${api}/staff`, body: staff }, { method: "POST", path: `${api}/staff`, body: {} }, { method: "PUT", path: `${api}/staff/2`, body: {} });
+    renderPage(<StaffPage />);
+    await screen.findByText("b@x.com");
+    fireEvent.click(screen.getByRole("button", { name: "邀请员工" }));
+    let d = await lastDialog();
+    type("邮箱", "c@x.com", d);
+    type("姓名", "Cat", d);
+    fireEvent.click(within(d).getByRole("button", { name: "发送邀请" }));
+    await waitFor(() => expect(lastCall("POST", "/staff")?.body).toEqual({ email: "c@x.com", name: "Cat", role: "SERVICE" }));
+
+    fireEvent.click(screen.getAllByRole("button", { name: /修\s*改/ })[1]);
+    d = await lastDialog();
+    fireEvent.click(within(d).getByRole("switch"));
+    fireEvent.click(within(d).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(lastCall("PUT", "/staff/2")?.body).toEqual({ name: "Bob", role: "SERVICE", enabled: false, expectedVersion: 4 }));
+
+    fireEvent.click(screen.getAllByRole("button", { name: /修\s*改/ })[0]);
+    await waitFor(async () => expect(within(await lastDialog()).getByRole("switch")).toHaveProperty("disabled", true));
+  });
+});
+
+describe("店铺资料", () => {
+  const address = { contactName: "Ann", phone: "4155550100", line1: "1 Main St", city: "Austin", region: "TX", postalCode: "78701", country: "US" };
+  const profile = {
+    businessType: "COMPANY",
+    legalName: "Acme LLC",
+    shopName: "Acme",
+    registrationNo: "12-3456789",
+    categories: "Kitchen",
+    contactName: "Ann",
+    contactPhone: "4155550100",
+    businessAddress: address,
+    returnAddress: { ...address, line1: "2 Side St" },
+    documents: [{ type: "BUSINESS_LICENSE", key: "seller-docs/9/a.pdf", fileName: "license.pdf" }],
+  };
+  it("退回后按原因修改再提交；不填收款账户就不带", async () => {
+    serve(
+      session(),
+      { path: `${api}/onboarding/documents`, body: { url: "https://files.test/a.pdf" } },
+      { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "REJECTED", reviewNote: "执照不清楚", profile } } },
+      { method: "POST", path: `${api}/onboarding`, status: 400, body: { code: "MERCHANT_APPLICATION_INVALID", message: "资料不完整", details: { field: "documents" } } },
+    );
+    renderPage(<ProfilePage />);
+    expect(await screen.findByText(/执照不清楚/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "与经营地址相同" }));
+    const w = { location: { href: "" }, close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(w as unknown as Window);
+    fireEvent.click(screen.getByRole("button", { name: "license.pdf" }));
+    await waitFor(() => expect(w.location.href).toBe("https://files.test/a.pdf"));
+    fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+    expect(await screen.findByText("请检查：资质材料")).toBeTruthy();
+    const body = lastCall("POST", "/onboarding")?.body as Record<string, unknown>;
+    expect(body.returnAddress).toMatchObject({ line1: "1 Main St", country: "US" });
+    expect(body).not.toHaveProperty("payout");
+  });
+
+  it("审核中只能看", async () => {
+    serve(session(), { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "SUBMITTED", profile } } });
+    renderPage(<ProfilePage />);
+    await screen.findByText(/平台正在审核/);
+    expect(screen.queryByRole("button", { name: "提交审核" })).toBeNull();
+    expect(screen.getByLabelText("店铺名称")).toHaveProperty("disabled", true);
+  });
+
+  it("上传材料：先取票据再直传", async () => {
+    serve(
+      session(),
+      { path: `${api}/onboarding`, body: {} },
+      { method: "POST", path: `${api}/onboarding/documents`, body: { key: "seller-docs/9/b.pdf", url: "https://files.test/put" } },
+    );
+    const real = globalThis.fetch;
+    const put = vi.fn();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url.startsWith("https://files.test") ? (put(init?.method), Promise.resolve(new Response(null, { status: 200 }))) : real(url, init)));
+    renderPage(<ProfilePage />);
+    await screen.findByRole("button", { name: "上传材料" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "ein.pdf", { type: "application/pdf" })] } });
+    expect(await screen.findByRole("button", { name: "ein.pdf" })).toBeTruthy();
+    expect(put).toHaveBeenCalledWith("PUT");
+  });
+});

@@ -115,3 +115,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 ## 后台验收 2026-12-18 D2（库存预警口径统一，用户同意）
 - `application/LowStockAlert`：工作台待办 STOCK_LOW 与库存列表“只看低库存”共用一套 SQL 条件——可分配量（可售 − 安全库存）≤ 阈值（行上 low_stock_threshold，否则默认），只算启用仓，排除从未入过库的行（四个数量为 0 且除 INIT 外没有流水）；待办按 offer 去重计数，列表按行。列表行的 `lowStock` 用 `StockLevels.needsRestock`（同口径）。选仓 lowStock 与 StockLow 事件仍按 `isLow`（可售低于阈值），不变
 - 测试 `domain/InventoryDomainTest`（needsRestock）；app `InventoryFlowIntegrationTest` Order 4 末尾（从未入库的 0 库存行不算）
+
+## 第三方商家的发货仓（变更 iteration-5 #1066）
+- `WarehouseMapper.findDefault` 平台仓优先：第三方商家也会建仓，不能让它的仓成为自营的缺省仓

@@ -5,6 +5,391 @@
     "version": "v0"
   },
   "paths": {
+    "/api/seller/v1/aftersales": {
+      "get": {
+        "operationId": "sellerAftersaleList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "queue",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerAftersaleRowJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自己的售后单；queue = WAIT_INSPECT 等见售后队列",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/refunds": {
+      "post": {
+        "operationId": "sellerRefund",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "缺货等发不了货时主动退款；只能退没发出的",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}": {
+      "get": {
+        "operationId": "sellerAftersaleDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "售后详情与协商记录",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}/approve": {
+      "post": {
+        "operationId": "sellerAftersaleApprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "同意；可按行改金额、追加退运费",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}/inspect": {
+      "post": {
+        "operationId": "sellerAftersaleInspect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerInspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "收到退货后验收；MISMATCH = 寄回的不是原物",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}/negotiate": {
+      "post": {
+        "operationId": "sellerAftersaleNegotiate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerNegotiateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "给买家留言，可提出新的退款金额",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}/refund-preview": {
+      "post": {
+        "operationId": "sellerRefundPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerRefundPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerRefundPreviewJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "退款试算：不写入；valid = false 时看 violations",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
+    "/api/seller/v1/aftersales/{aftersaleNo}/reject": {
+      "post": {
+        "operationId": "sellerAftersaleReject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "aftersaleNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAftersaleResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "拒绝；理由会给买家看",
+        "tags": [
+          "seller-aftersale"
+        ]
+      }
+    },
     "/api/seller/v1/auth/code": {
       "post": {
         "operationId": "sellerSendCode",
@@ -99,6 +484,547 @@
         "summary": "当前登录的员工与商家",
         "tags": [
           "seller-auth"
+        ]
+      }
+    },
+    "/api/seller/v1/carriers": {
+      "get": {
+        "operationId": "sellerCarriers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerCarrierJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "可选的承运商",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/deliveries": {
+      "get": {
+        "operationId": "sellerDeliveryList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "TO_SHIP"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerDeliveryRowJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发货单；tab = TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / ALL",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/deliveries/{deliveryNo}/ship": {
+      "post": {
+        "operationId": "sellerShip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerShipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerShipResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "填运单号发货；可分多个包裹、分多次发",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/geo/regions": {
+      "get": {
+        "operationId": "sellerGeoRegions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "parent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerGeoRegionJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "下级行政区划（parent 为空取省级）",
+        "tags": [
+          "seller-geo"
+        ]
+      }
+    },
+    "/api/seller/v1/home": {
+      "get": {
+        "operationId": "sellerHome",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerHomeJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "待发货、待处理售后等数量",
+        "tags": [
+          "seller-home"
+        ]
+      }
+    },
+    "/api/seller/v1/offers": {
+      "get": {
+        "operationId": "sellerOfferList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerOfferRowJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自己的商品列表，含当前售价与库存",
+        "tags": [
+          "seller-offer"
+        ]
+      },
+      "post": {
+        "operationId": "sellerOfferCreate",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerOfferCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerOfferSaveJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "对产品库里已有的产品建自己的报价（草稿）",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/delete": {
+      "post": {
+        "operationId": "sellerOfferDelete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerOfferIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBatchJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批量删除没在售的报价",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/off-shelf": {
+      "post": {
+        "operationId": "sellerOfferOffShelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerOfferIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBatchJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批量下架；已有订单照常履约",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/on-shelf": {
+      "post": {
+        "operationId": "sellerOfferOnShelf",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerOfferIdsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBatchJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批量上架；没满足条件的在 failed 里说明原因",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/{offerId}": {
+      "get": {
+        "operationId": "sellerOfferDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerOfferDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商品详情；blockers 为还差什么才能上架",
+        "tags": [
+          "seller-offer"
+        ]
+      },
+      "put": {
+        "operationId": "sellerOfferUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerOfferUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerOfferSaveJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改商家货号、备货天数与退货政策；只影响之后的订单",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/{offerId}/price": {
+      "put": {
+        "operationId": "sellerOfferPrice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerPriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPriceResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改日常售价；须带 Idempotency-Key",
+        "tags": [
+          "seller-offer"
+        ]
+      }
+    },
+    "/api/seller/v1/offers/{offerId}/stock": {
+      "put": {
+        "operationId": "sellerOfferStock",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerStockJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按实际在库数量改库存；可售数 = 在库 − 已下单未发走",
+        "tags": [
+          "seller-offer"
         ]
       }
     },
@@ -209,6 +1135,747 @@
         "summary": "资质材料的直传地址（PDF 或图片，10 MB 以内）",
         "tags": [
           "seller-onboarding"
+        ]
+      }
+    },
+    "/api/seller/v1/orders": {
+      "get": {
+        "operationId": "sellerOrderList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdFrom",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createdTo",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerOrderRowJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自己的订单",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/orders/{orderNo}": {
+      "get": {
+        "operationId": "sellerOrderDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerOrderDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "订单详情，含发货单与包裹",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/packages/{packageNo}/tracking": {
+      "put": {
+        "operationId": "sellerTrackingUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "packageNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerTrackingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "改错填的运单号",
+        "tags": [
+          "seller-order"
+        ]
+      }
+    },
+    "/api/seller/v1/products/brands": {
+      "get": {
+        "operationId": "sellerBrands",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerBrandJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "平台品牌库",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/categories": {
+      "get": {
+        "operationId": "sellerCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerCategoryJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "可发布的类目树；需要额外资质的类目不返回",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/categories/{categoryId}/attributes": {
+      "get": {
+        "operationId": "sellerCategoryAttributes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerAttrJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "类目要填的属性；type = VARIANT 的可作规格",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/images": {
+      "post": {
+        "operationId": "sellerImageUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerImageUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerImageUploadJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "取图片上传地址；上传后把 publicUrl 填进商品",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/match": {
+      "get": {
+        "operationId": "sellerProductMatch",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "gtin",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerProductMatchJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "在产品库里找同款；listed = 已经有自己的报价",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/submissions": {
+      "get": {
+        "operationId": "sellerSubmissions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerSubmissionJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自己提交的新产品与修改建议",
+        "tags": [
+          "seller-product"
+        ]
+      },
+      "post": {
+        "operationId": "sellerProductSubmit",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerProductSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerSubmissionResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交新产品，同时按每个规格建草稿报价；平台审核通过后可上架",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/submissions/{submissionId}/withdraw": {
+      "post": {
+        "operationId": "sellerSubmissionWithdraw",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submissionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "撤回待审核的提交；对应的草稿报价一并删除",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/products/{productId}/suggestions": {
+      "post": {
+        "operationId": "sellerProductSuggest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerProductEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerSubmissionResultJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改产品资料：产品库是共享的，改动由平台审核后生效",
+        "tags": [
+          "seller-product"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/balance": {
+      "get": {
+        "operationId": "sellerBalance",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBalanceJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "货款汇总",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/bills": {
+      "get": {
+        "operationId": "sellerBills",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "月度结算单",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/bills/{billNo}": {
+      "get": {
+        "operationId": "sellerBill",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "billNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "一张结算单；明细按 billNo 查清分明细",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/entries": {
+      "get": {
+        "operationId": "sellerEntries",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "orderNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerEntryJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "每笔订单、退款的清分明细",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/holds": {
+      "get": {
+        "operationId": "sellerHolds",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerHoldJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "暂停结算的订单与原因",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/shipping": {
+      "get": {
+        "operationId": "sellerShipping",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerShippingJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发货仓与运费设置；没设置过的为空",
+        "tags": [
+          "seller-shipping"
+        ]
+      }
+    },
+    "/api/seller/v1/shipping/freight": {
+      "put": {
+        "operationId": "sellerFreightSave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerFreightJson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerShippingJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "保存运费；只影响之后的订单",
+        "tags": [
+          "seller-shipping"
+        ]
+      }
+    },
+    "/api/seller/v1/shipping/ship-from": {
+      "put": {
+        "operationId": "sellerShipFromSave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerShipFromJson"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerShippingJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "保存发货仓地址、截单时间与备货天数",
+        "tags": [
+          "seller-shipping"
         ]
       }
     },
@@ -375,6 +2042,167 @@
           }
         }
       },
+      "PageResultSellerAftersaleRowJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerAftersaleRowJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerBillJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerBillJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerDeliveryRowJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerDeliveryRowJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerEntryJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerEntryJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerOfferRowJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOfferRowJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerOrderRowJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOrderRowJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerSubmissionJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerSubmissionJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SellerAddress": {
         "type": "object",
         "properties": {
@@ -401,6 +2229,193 @@
           },
           "region": {
             "type": "string"
+          }
+        }
+      },
+      "SellerAftersaleDetailJson": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerAftersaleItemJson"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "responsibility": {
+            "type": "string"
+          },
+          "returnLabelFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "returnShipment": {
+            "$ref": "#/components/schemas/SellerReturnJson"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SellerAftersaleRowJson"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerAftersaleLogJson"
+            }
+          }
+        }
+      },
+      "SellerAftersaleItemJson": {
+        "type": "object",
+        "properties": {
+          "applyAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "approvedAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "image": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "maxRefundable": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerAftersaleLogJson": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proposedAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerAftersaleResultJson": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INTERCEPTING",
+              "WAIT_SELLER_AUDIT",
+              "WAIT_BUYER_RETURN",
+              "WAIT_SELLER_RECEIVE",
+              "REJECTED",
+              "INTERVENING",
+              "REFUNDING",
+              "REFUNDED",
+              "RESHIPPING",
+              "RESHIPPED",
+              "CLOSED"
+            ]
+          }
+        }
+      },
+      "SellerAftersaleRowJson": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "applyAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "initiator": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "refundTotal": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INTERCEPTING",
+              "WAIT_SELLER_AUDIT",
+              "WAIT_BUYER_RETURN",
+              "WAIT_SELLER_RECEIVE",
+              "REJECTED",
+              "INTERVENING",
+              "REFUNDING",
+              "REFUNDED",
+              "RESHIPPING",
+              "RESHIPPED",
+              "CLOSED"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "REFUND_ONLY_UNSHIPPED",
+              "REFUND_ONLY_SHIPPED",
+              "RETURN_REFUND",
+              "RESHIP"
+            ]
           }
         }
       },
@@ -432,6 +2447,226 @@
           }
         }
       },
+      "SellerApproveRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerItemAmountJson"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "returnMethod": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerAttrJson": {
+        "type": "object",
+        "properties": {
+          "attributeId": {
+            "type": "string"
+          },
+          "inputType": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTI",
+              "TEXT",
+              "NUMBER"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "KEY",
+              "VARIANT",
+              "NORMAL"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerAttrValueJson"
+            }
+          }
+        }
+      },
+      "SellerAttrValueJson": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "valueId": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerBalanceJson": {
+        "type": "object",
+        "properties": {
+          "billed": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "due": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "held": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "settled": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerBatchFailureJson": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerBatchJson": {
+        "type": "object",
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerBatchFailureJson"
+            }
+          },
+          "succeeded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SellerBillJson": {
+        "type": "object",
+        "properties": {
+          "adjustment": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "billNo": {
+            "type": "string"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heldOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "netAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "otherFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "payReference": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "saleAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerBrandJson": {
+        "type": "object",
+        "properties": {
+          "brandId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerCarrierJson": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameAndUrlRequired": {
+            "type": "boolean"
+          },
+          "trackingPattern": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerCategoryJson": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerCategoryJson"
+            }
+          },
+          "leaf": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SellerCodeRequest": {
         "type": "object",
         "properties": {
@@ -455,6 +2690,82 @@
           }
         }
       },
+      "SellerDeliveryItemJson": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "shippedQuantity": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerDeliveryJson": {
+        "type": "object",
+        "properties": {
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerDeliveryItemJson"
+            }
+          },
+          "onHold": {
+            "type": "boolean"
+          },
+          "shipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerDeliveryRowJson": {
+        "type": "object",
+        "properties": {
+          "addressChanged": {
+            "type": "boolean"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "items": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "shipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
       "SellerDocument": {
         "type": "object",
         "properties": {
@@ -465,6 +2776,230 @@
             "type": "string"
           },
           "type": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerEntryJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "billNo": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "commissionRate": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryNo": {
+            "type": "string"
+          },
+          "income": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "otherFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "settleAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerFreightJson": {
+        "type": "object",
+        "properties": {
+          "additionalFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "chargeMode": {
+            "type": "string"
+          },
+          "firstFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerFreightRegionJson"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SellerFreightRegionJson": {
+        "type": "object",
+        "properties": {
+          "additionalFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "firstFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "regionCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "undeliverable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SellerGeoRegionJson": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "leaf": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerHoldJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "heldAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "refNo": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerHomeJson": {
+        "type": "object",
+        "properties": {
+          "aftersaleToReview": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "onShelf": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "returnsToInspect": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "shippingReady": {
+            "type": "boolean"
+          },
+          "toShip": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SellerImageUploadJson": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "putUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerImageUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SellerInspectRequest": {
+        "type": "object",
+        "properties": {
+          "amounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerItemAmountJson"
+            }
+          },
+          "remark": {
+            "type": "string"
+          },
+          "restockItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerItemAmountJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "itemId": {
             "type": "string"
           }
         }
@@ -483,6 +3018,452 @@
           }
         }
       },
+      "SellerMoneyJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerNegotiateRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "proposedAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerOfferCreateRequest": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellerOfferTermsJson"
+          }
+        }
+      },
+      "SellerOfferDetailJson": {
+        "type": "object",
+        "properties": {
+          "banReason": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOfferIssueJson"
+            }
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "RETIRED",
+              "BLOCKED"
+            ]
+          },
+          "reviewNote": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ON_SHELF",
+              "OFF_SHELF",
+              "BANNED"
+            ]
+          },
+          "stock": {
+            "$ref": "#/components/schemas/SellerStockJson"
+          },
+          "submissionId": {
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellerOfferTermsJson"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SellerOfferIdsRequest": {
+        "type": "object",
+        "properties": {
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SellerOfferIssueJson": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerOfferRowJson": {
+        "type": "object",
+        "properties": {
+          "banReason": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ON_SHELF",
+              "OFF_SHELF",
+              "BANNED"
+            ]
+          },
+          "stock": {
+            "$ref": "#/components/schemas/SellerStockJson"
+          },
+          "submissionId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SellerOfferSaveJson": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOfferIssueJson"
+            }
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SellerOfferTermsJson": {
+        "type": "object",
+        "properties": {
+          "buyerPaysReturnShipping": {
+            "type": "boolean"
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "returnDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "returnable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SellerOfferUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "sellerSku": {
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellerOfferTermsJson"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SellerOrderAmountsJson": {
+        "type": "object",
+        "properties": {
+          "coupon": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "freight": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "items": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "tax": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerOrderDetailJson": {
+        "type": "object",
+        "properties": {
+          "amounts": {
+            "$ref": "#/components/schemas/SellerOrderAmountsJson"
+          },
+          "cancelRequested": {
+            "type": "boolean"
+          },
+          "closeReason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerDeliveryJson"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerOrderLineJson"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerPackageJson"
+            }
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receiver": {
+            "$ref": "#/components/schemas/SellerReceiverJson"
+          },
+          "refundedAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "WAIT_PAY",
+              "WAIT_SHIP",
+              "SHIPPED",
+              "COMPLETED",
+              "CLOSED"
+            ]
+          }
+        }
+      },
+      "SellerOrderLineJson": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "refundedQuantity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerOrderRowJson": {
+        "type": "object",
+        "properties": {
+          "buyer": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemSummary": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payAmount": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "shipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "WAIT_PAY",
+              "WAIT_SHIP",
+              "SHIPPED",
+              "COMPLETED",
+              "CLOSED"
+            ]
+          }
+        }
+      },
+      "SellerPackageJson": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerDeliveryItemJson"
+            }
+          },
+          "latestEvent": {
+            "type": "string"
+          },
+          "packageNo": {
+            "type": "string"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trackStatus": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
       "SellerPayout": {
         "type": "object",
         "properties": {
@@ -496,6 +3477,189 @@
             "type": "string"
           },
           "bankName": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerPriceRequest": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          },
+          "price": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerPriceResultJson": {
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BELOW_MIN",
+                "ABOVE_MAX",
+                "DROP_OVER_LIMIT",
+                "RISE_OVER_LIMIT",
+                "BELOW_COST",
+                "MARGIN_TOO_LOW"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPLIED",
+              "NEED_CONFIRM",
+              "PENDING_APPROVAL",
+              "REJECTED",
+              "CANCELED"
+            ]
+          }
+        }
+      },
+      "SellerProductAttrJson": {
+        "type": "object",
+        "properties": {
+          "attributeId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "valueIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SellerProductEditRequest": {
+        "type": "object",
+        "properties": {
+          "bulletPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerProductMatchJson": {
+        "type": "object",
+        "properties": {
+          "gtin": {
+            "type": "string"
+          },
+          "listed": {
+            "type": "boolean"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SellerProductSubmitRequest": {
+        "type": "object",
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerProductAttrJson"
+            }
+          },
+          "brandId": {
+            "type": "string"
+          },
+          "bulletPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modelNumber": {
+            "type": "string"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SellerOfferTermsJson"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerProductVariantJson"
+            }
+          }
+        },
+        "required": [
+          "categoryId",
+          "title"
+        ]
+      },
+      "SellerProductVariantJson": {
+        "type": "object",
+        "properties": {
+          "gtin": {
+            "type": "string"
+          },
+          "mainImage": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerVariantOptionJson"
+            }
+          },
+          "sellerSku": {
+            "type": "string"
+          },
+          "weight": {
             "type": "string"
           }
         }
@@ -541,6 +3705,149 @@
           }
         }
       },
+      "SellerReceiverJson": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "masked": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "zip": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerRefundItemJson": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerRefundPreviewJson": {
+        "type": "object",
+        "properties": {
+          "freightBalance": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "refundTotal": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "returnLabelFee": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SellerRefundPreviewRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerItemAmountJson"
+            }
+          },
+          "refundFreight": {
+            "$ref": "#/components/schemas/SellerMoneyJson"
+          }
+        }
+      },
+      "SellerRefundRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerRefundItemJson"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerRejectRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerReturnJson": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "inspectRemark": {
+            "type": "string"
+          },
+          "inspectResult": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "shipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
       "SellerSessionJson": {
         "type": "object",
         "properties": {
@@ -571,8 +3878,138 @@
           "sellerStatus": {
             "type": "string"
           },
+          "siteBusinessZone": {
+            "type": "string"
+          },
+          "siteCountry": {
+            "type": "string"
+          },
           "staffId": {
             "type": "string"
+          }
+        }
+      },
+      "SellerShipFromJson": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "cutoffTime": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "district": {
+            "type": "string"
+          },
+          "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "regionCode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SellerShipItemJson": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerShipPackageJson": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerShipItemJson"
+            }
+          },
+          "trackingNo": {
+            "type": "string"
+          },
+          "trackingUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerShipRequest": {
+        "type": "object",
+        "properties": {
+          "addressVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerShipPackageJson"
+            }
+          }
+        }
+      },
+      "SellerShipResultJson": {
+        "type": "object",
+        "properties": {
+          "allShipped": {
+            "type": "boolean"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "packageNos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerShippingJson": {
+        "type": "object",
+        "properties": {
+          "freight": {
+            "$ref": "#/components/schemas/SellerFreightJson"
+          },
+          "shipFrom": {
+            "$ref": "#/components/schemas/SellerShipFromJson"
           }
         }
       },
@@ -611,6 +4048,104 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SellerStockJson": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "string"
+          },
+          "reserved": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerStockRequest": {
+        "type": "object",
+        "properties": {
+          "onHand": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerSubmissionJson": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productId": {
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "WITHDRAWN"
+            ]
+          },
+          "submissionId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SellerSubmissionResultJson": {
+        "type": "object",
+        "properties": {
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "submissionId": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerTrackingRequest": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerVariantOptionJson": {
+        "type": "object",
+        "properties": {
+          "attributeId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "valueId": {
+            "type": "string"
           }
         }
       },

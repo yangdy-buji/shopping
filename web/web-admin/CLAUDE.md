@@ -249,3 +249,6 @@
 
 ## 当前物流提供方（变更 cn-#126）
 - `GET / PUT /api/admin/v1/fulfillment/settings/logistics-provider`（fulfillment:setting）：可选性由履约判定，写 `ConfigAdminApi.updateDedicatedConfig`，与审计 `fulfillment:logistics-provider:switch` 同一事务
+
+## 入驻商家（变更 iteration-5 #1065、#1066）
+- 暂停商家时把它的在售报价全部下架（`SellerAdminController`），恢复后由商家自己重新上架

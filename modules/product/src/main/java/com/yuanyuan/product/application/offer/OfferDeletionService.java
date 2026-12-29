@@ -35,6 +35,8 @@ public class OfferDeletionService {
 
     private static final TypeReference<Map<String, String>> TAGS = new TypeReference<>() {};
 
+    private static final long SELF_SELLER_ID = 1L;
+
     private final OfferMapper offers;
     private final ProductMapper products;
     private final ProductSubmissionMapper submissions;
@@ -57,7 +59,7 @@ public class OfferDeletionService {
         this.support = support;
     }
 
-    /** 逐个删除 offer；产品没有其他 offer 且不供 B2B 站点使用时，产品（与空款）一并删除。 */
+    /** 逐个删除 offer；自营删除时，产品没有其他 offer 且不供 B2B 站点使用的，产品（与空款）一并删除。 */
     @Transactional
     public BatchResult deleteOffers(long sellerId, List<Long> offerIds, long operatorId) {
         OfferShelfService.requireBatchSize(offerIds);
@@ -76,6 +78,10 @@ public class OfferDeletionService {
                     touchedProducts.add(o.productId);
                 }
             }
+        }
+        if (sellerId != SELF_SELLER_ID) {
+            // 产品库是共享的：第三方商家删自己的报价，不连带删产品
+            return new BatchResult(ok, failed);
         }
         for (Long productId : touchedProducts) {
             ProductRow p = products.selectById(productId);

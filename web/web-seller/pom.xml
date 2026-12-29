@@ -37,6 +37,36 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>notification</artifactId>
     </dependency>
+    <!-- product :: api：商品、报价与改价 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
+    <!-- inventory :: api：发货仓与库存 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <!-- fulfillment :: api：运费、发货与包裹 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
+    <!-- trade :: api：订单 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
+    <!-- aftersale :: api：售后处理 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>aftersale</artifactId>
+    </dependency>
+    <!-- settlement :: api：清分明细与结算单 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>settlement</artifactId>
+    </dependency>
     <dependency>
       <groupId>io.swagger.core.v3</groupId>
       <artifactId>swagger-annotations-jakarta</artifactId>

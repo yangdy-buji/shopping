@@ -4,7 +4,7 @@
 # 再把 /etc/nginx/shop-templates 下的模板拼成 /etc/nginx/conf.d/default.conf（docs/runbook/domains.md）。
 #
 # 环境变量（compose.yaml gateway.environment；主机名与开关由 scripts/lib/deploy-common.sh derive_domains 推导）：
-#   GATEWAY_LEGACY_PORTS  1（缺省）= 渲染旧端口方式 8000 / 8001；prod 为 0
+#   GATEWAY_LEGACY_PORTS  1（缺省）= 渲染旧端口方式 8000 / 8001 / 8003；prod 为 0
 #   GATEWAY_DOMAINS       1 = 渲染域名虚拟主机（需要全部 SHOP_HOST_*）
 #   GATEWAY_TLS           1 = 域名虚拟主机监听 443 ssl、80 跳转（需要 /etc/nginx/tls/fullchain.pem 与 privkey.pem）
 #   GATEWAY_REALIP_FROM   可信上游网段，逗号或空格分隔
@@ -93,13 +93,13 @@ export GW_EDGE_KEY_LINE="" GW_EDGE_IP_LINE=""
 render() { # render 模板文件：只替换列出的变量
   envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${GW_GO_RATE} ${GW_GO_LIMIT} ${GW_BROWSE_RATE} ${GW_TRADE_RATE}
     ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${GW_LEGACY_MEDIA} ${GW_IMG_PREFIX} ${GW_IMG_STATIC} ${GW_IMG_LEGACY} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
-    ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
+    ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN} ${SHOP_HOST_SELLER}
     ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_B2B_API} ${GW_EDGE_KEY_LINE} ${GW_EDGE_IP_LINE} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
 }
 
 if [ "$DOMAINS" = 1 ]; then
   hosts=""
-  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API; do
+  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_SELLER SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API; do
     eval "h=\${$v:-}"
     [ -n "$h" ] || fail "域名方式缺少 $v（由 scripts/lib/deploy-common.sh derive_domains 推导）"
     case "$h" in *[!a-z0-9.-]*) fail "$v 不是合法的小写主机名：$h" ;; esac

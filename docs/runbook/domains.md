@@ -16,6 +16,7 @@
 | `www.{base}` | 买家站 | `/api/buyer/*` → 后端 web；`/healthz` → 后端就绪探针；其余 → buyer-web | `/api/*`（非 buyer）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*`、`/.well-known/agent-skills.json`、`/llms.txt` 一律 404 |
 | `{base}`（裸域） | — | 301 → `https://www.{base}` + 原路径与查询串 | — |
 | `admin.{base}` | 管理后台 | `/api/admin/*`（含客服工具侧栏 `/api/admin/v1/cs/tool-sidebar/*`）→ 后端 web；其余 → admin-web | `/api/*`（非 admin）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*` 404 |
+| `seller.{base}` | 商家后台（#1066） | `/api/seller/*` → 后端 web；其余 → 商家后台静态文件（打在 admin-web 镜像里，端口 8081） | 其余 `/api/*`、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*` 404；路径护栏 |
 | `open.{base}` | 开放平台 | `/open/*`（发品协议；MCP 上线后同在 `/open/` 下）、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`、`/v3/api-docs/open` → 后端 web（前四类按 IP 限流，超限 429） | 其余 404（含 `/v3/api-docs` 汇总与 buyer / admin 分组） |
 | `hooks.{base}` | 外部回调 | `/webhooks/*`（Stripe、EasyPost、客服工具）→ 后端 web | 其余 404 |
 | `static.{base}` | 公开商品图与素材库图片 | `GET / HEAD /product/*`、`/assets/*`（G1b，platform-spi #732）→ MinIO `/{桶}/product/*`、`/{桶}/assets/*`（不转发 Cookie / Authorization，缓存 1 天）；`/img/{240\|480\|960\|1600}/{product\|assets}/….webp` → 小图（cn-#135，第 4 节） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
@@ -37,7 +38,7 @@
 | `SHOP_DOMAIN_MODE` | `0`（prod.env 为 `1`） | `1` 开启域名方式；`0` 时什么都不推导，dev / staging 与之前完全相同 |
 | `SHOP_BASE_DOMAIN` | `vsmall.cc` | 基础域名（小写；末尾的点会去掉） |
 | `SHOP_ENV_SUBDOMAIN` | 空（staging.env `staging`、dev.env `dev`） | 环境子域 |
-| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` / `GO` / `B2B_API` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`…、`go.{后缀}`、`b2b-api.{后缀}` | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
+| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `SELLER` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` / `GO` / `B2B_API` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`、`seller.{后缀}`…、`go.{后缀}`、`b2b-api.{后缀}` | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
 | `SHOP_PUBLIC_SCHEME` | `https` | 浏览器看到的协议（Cloudflare 或网关 TLS）；本机不配证书试验时 `http` |
 | `SHOP_PUBLIC_PORT` | 空（staging.env `9443`、dev.env `8443`） | 浏览器看到的端口；443 / 80 自动省略 |
 | `GATEWAY_LEGACY_PORTS` | `1`（prod.env `0`，预检强制） | 旧端口方式 8000 / 8001（不看 Host、全部路径都在）。dev / staging 必须保留：部署冒烟、easypost-mock 轨迹回调（`http://gateway:8000/webhooks/…`）与演示脚本依赖它 |
@@ -57,6 +58,7 @@
 | --- | --- | --- |
 | `PUBLIC_BUYER_URL` | `https://www.{base}` | 后端 `BUYER_BASE_URL`（`shop.buyer.base-url`：订单 / 发货 / 客服邮件链接、会话撤销链接、隐私请求回执、OIDC 回调 `{url}/api/buyer/v1/auth/{google\|apple}/callback`、拒付证据里的退货政策链接）；buyer-web `SITE_URL`（canonical、结构化数据） |
 | `PUBLIC_ADMIN_URL` | `https://admin.{base}` | 后端 `ADMIN_BASE_URL`（运营邮件里的后台链接） |
+| `PUBLIC_SELLER_URL` | `https://seller.{base}` | 后端 `SELLER_BASE_URL`（商家邀请邮件里的开通链接） |
 | `PUBLIC_OPEN_URL` | `https://open.{base}` | 后端 `OPEN_PUBLIC_BASE_URL`（`shop.open.public-base-url`：技能包、`agent-skills.json`、`llms.txt` 里的地址；为空时取请求根地址） |
 | `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节）；另以 `SUPPLY_WEBHOOK_BASE_URL` 传给后端（`shop.supply.webhook-base-url`），供应链 `supply.webhook-health` 重新登记回调时拼 `{url}/webhooks/supply/{provider}/{connection}`，为空（端口方式）时只开工单不登记（S3，platform-spi #344） |
 | `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。compose 以 `ANALYTICS_GO_BASE_URL` 传给后端（`shop.analytics.go-base-url`），后台短链列表据此显示对外链接；为空（端口方式）时显示买家站 `/go/{短码}`（K1，platform-spi #402） |
@@ -73,9 +75,9 @@
 
 ## 3. Cookie 与 CORS
 
-- **Cookie 一律 host-only**（不带 `Domain` 属性）：会话 `SHOP_SID`（买家）/ `SHOP_ADMIN_SID`（员工）、`XSRF-TOKEN`、游客购物车与设备 Cookie 都只回到设置它的主机，`www` 与 `admin` 等子域互不共享，与主流电商一致（Amazon、Shopify 后台与店面分域、会话不共享）。代码中没有任何 `setDomain` / `Domain=`；`AccountFlowIntegrationTest` 断言买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`。生产 `SECURE_COOKIES=true`（预检强制），`SameSite=Lax`、`HttpOnly`。
+- **Cookie 一律 host-only**（不带 `Domain` 属性）：会话 `SHOP_SID`（买家）/ `SHOP_ADMIN_SID`（员工）/ `SHOP_SELLER_SID`（商家员工）、`XSRF-TOKEN`、游客购物车与设备 Cookie 都只回到设置它的主机，`www` 与 `admin` 等子域互不共享，与主流电商一致（Amazon、Shopify 后台与店面分域、会话不共享）。代码中没有任何 `setDomain` / `Domain=`；`AccountFlowIntegrationTest` 断言买家登录与员工登录的 `Set-Cookie` 均不含 `Domain`。生产 `SECURE_COOKIES=true`（预检强制），`SameSite=Lax`、`HttpOnly`。
 - **GA4**：gtag 缺省 `cookie_domain: auto` 会把 `_ga` 写到 `.{base}`，随请求带到 admin / open / hooks。买家站改为 `cookie_domain: "none"`（只写在 `www.{base}`）。
-- **CORS**：两个站点的接口都与页面同源（`/api/buyer` 在 www、`/api/admin` 在 admin），后端不配置 CORS，也不应新增；开放接口给服务端 Agent 调用，不需要浏览器跨域。唯一的跨源请求是浏览器向 `media.{base}` 直传 / 读取对象，由 MinIO（迁 AWS 后为 S3 桶的 CORS 规则）应答预检，网关放行无签名的 `OPTIONS`。
+- **CORS**：两个站点的接口都与页面同源（`/api/buyer` 在 www、`/api/admin` 在 admin、`/api/seller` 在 seller），后端不配置 CORS，也不应新增；开放接口给服务端 Agent 调用，不需要浏览器跨域。唯一的跨源请求是浏览器向 `media.{base}` 直传 / 读取对象，由 MinIO（迁 AWS 后为 S3 桶的 CORS 规则）应答预检，网关放行无签名的 `OPTIONS`。
 
 ## 4. 网关
 
@@ -101,6 +103,7 @@
 | A | `@` | `<origin-ip>` | 开（橙云） | 裸域；网关 301 到 www（也可用 Cloudflare Redirect Rule 在边缘跳转，二选一） |
 | A | `www` | `<origin-ip>` | 开 | 买家站 |
 | A | `admin` | `<origin-ip>` | 开 | 管理后台；建议加 WAF 自定义规则按办公 IP 放行，或 Cloudflare Access（安全基线 §10 IP 白名单） |
+| A | `seller` | `<origin-ip>` | 开 | 商家后台；第一家商家入驻前再建即可，没建时不影响其他站点（部署预检只提醒证书没覆盖它） |
 | A | `open` | `<origin-ip>` | 开 | 开放平台 |
 | A | `hooks` | `<origin-ip>` | 开 | 回调。**关闭 Bot Fight Mode**（免费版无法按路径豁免，会拦截 Stripe / EasyPost 的服务器请求），或在 Super Bot Fight Mode / WAF 中对 `hooks.{base}` 加 Skip 规则；不要开 “Under Attack” / 质询。回调本身逐条验签 |
 | A | `static` | `<origin-ip>` | 开 | 商品图；Cache Rule：`hostname eq static.{base}` → Eligible for cache，Edge TTL 1 天 |
@@ -125,7 +128,7 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 1. **Cloudflare Origin CA 证书**（推荐，免续期）：SSL/TLS → Origin Server → Create Certificate，主机名 `{base}, *.{base}`，有效期 15 年，RSA 2048。把证书保存为 `fullchain.pem`、私钥保存为 `privkey.pem`，放到生产主机 `/etc/shop/tls/`（`chmod 600 privkey.pem`，属主为部署用户），即 `GATEWAY_TLS_DIR`。只被 Cloudflare 信任：所有记录必须橙云。
 2. **Let's Encrypt（DNS-01）**：用 Cloudflare API Token（权限 Zone.DNS:Edit，只限本 zone）+ certbot `dns-cloudflare` 插件或 acme.sh 签 `{base}` + `*.{base}`，部署钩子把证书复制到 `GATEWAY_TLS_DIR` 后执行 `docker compose … up -d --no-deps --force-recreate gateway`（证书 90 天，自动续期）。公网信任，灰云记录也可用。
 
-部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外；含 `go.{base}`、`b2b-api.{base}`；B2B 部署档只核对 admin / b2b-api / media）、30 天内过期告警。`go.{base}` 是一级子域，`*.{base}` 的 Origin 证书与本机自签证书（`*.{base}`、`*.staging.{base}`、`*.dev.{base}`）都已覆盖，不用重签。
+部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外，seller 没覆盖时只提醒；含 `go.{base}`、`b2b-api.{base}`；B2B 部署档只核对 admin / b2b-api / media）、30 天内过期告警。`go.{base}` 是一级子域，`*.{base}` 的 Origin 证书与本机自签证书（`*.{base}`、`*.staging.{base}`、`*.dev.{base}`）都已覆盖，不用重签。
 
 ## 6. 外部服务登记的地址（需要用户操作）
 
@@ -153,9 +156,9 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 
    ```text
    # yuanyuan local (vsmall.cc)
-   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc go.vsmall.cc b2b-api.vsmall.cc
-   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc go.staging.vsmall.cc b2b-api.staging.vsmall.cc
-   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc go.dev.vsmall.cc b2b-api.dev.vsmall.cc
+   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc seller.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc go.vsmall.cc b2b-api.vsmall.cc
+   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc seller.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc go.staging.vsmall.cc b2b-api.staging.vsmall.cc
+   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc seller.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc go.dev.vsmall.cc b2b-api.dev.vsmall.cc
    ```
 
    **正式 DNS 上线后停用该方案**，否则本机会一直解析到 127.0.0.1、看不到线上站点。

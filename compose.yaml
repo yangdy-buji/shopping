@@ -85,6 +85,8 @@ x-backend: &backend
     # 域名方式（SHOP_DOMAIN_MODE=1）下由 scripts/lib/deploy-common.sh derive_domains 推导（docs/runbook/domains.md）
     BUYER_BASE_URL: ${PUBLIC_BUYER_URL:-http://localhost:${BUYER_PORT:-8000}}
     ADMIN_BASE_URL: ${PUBLIC_ADMIN_URL:-http://localhost:${ADMIN_PORT:-8001}}
+    # 商家后台（#1066）：邀请邮件里的开通链接
+    SELLER_BASE_URL: ${PUBLIC_SELLER_URL:-http://localhost:${SELLER_PORT:-8003}}
     # 短链对外前缀（go.{base}，平台 SPI K1）；端口方式为空，后台展示买家站 /go/{码}
     ANALYTICS_GO_BASE_URL: ${PUBLIC_GO_URL:-}
     # 货源供应商 webhook 回调根地址（hooks.{base}，平台 SPI S3）；为空时 supply.webhook-health 不重新登记回调、只开工单
@@ -799,6 +801,7 @@ services:
       SHOP_HOST_WWW: ${SHOP_HOST_WWW:-}
       SHOP_HOST_APEX: ${SHOP_HOST_APEX:-}
       SHOP_HOST_ADMIN: ${SHOP_HOST_ADMIN:-}
+      SHOP_HOST_SELLER: ${SHOP_HOST_SELLER:-}
       SHOP_HOST_OPEN: ${SHOP_HOST_OPEN:-}
       SHOP_HOST_HOOKS: ${SHOP_HOST_HOOKS:-}
       SHOP_HOST_STATIC: ${SHOP_HOST_STATIC:-}
@@ -819,6 +822,7 @@ services:
     ports:
       - "${BUYER_PORT:-8000}:8000"
       - "${ADMIN_PORT:-8001}:8001"
+      - "${SELLER_PORT:-8003}:8003"
     depends_on: [web, buyer-web, admin-web]
     restart: unless-stopped
     profiles: [app]
