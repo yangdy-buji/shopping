@@ -34,3 +34,6 @@
 - `OpeningHours`：营业中判定、按营业时间累计备货时长、保留到第 N 个营业日关门；库内 JSON 由 `OpeningHoursJson` 读写
 - 中国站地址要 6 位区划代码、不要邮编，`state` 存省级名称；美国站校验不变
 - `warehouse_id` 只存库存仓库编号，一个发货点只属于一家门店（唯一键）；仓库是否存在、是否启用由 web-admin 校验（本模块不依赖库存）
+
+## 多商家打底（变更 iteration-5 #1063）
+- `seller.cooperation_mode`（SELF / CONSIGNMENT / MARKETPLACE），`SellerView.cooperationMode`；交易下单时读取并快照

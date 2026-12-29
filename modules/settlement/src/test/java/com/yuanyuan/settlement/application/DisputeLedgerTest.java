@@ -28,8 +28,8 @@ class DisputeLedgerTest {
     final RecognitionMapper mapper = mock(RecognitionMapper.class);
     final LedgerService ledger = mock(LedgerService.class);
     final DisputeLossQueryApi disputeLoss = mock(DisputeLossQueryApi.class);
-    final DisputeLedgerListener listener =
-            new DisputeLedgerListener(ledger, mapper, disputeLoss, java.time.Clock.systemUTC());
+    final DisputeLedgerListener listener = new DisputeLedgerListener(
+            ledger, mapper, disputeLoss, java.time.Clock.systemUTC(), mock(ClearingService.class));
 
     static PayFlowRecorded flow(String type, int direction, String amount, String refBizType) {
         return new PayFlowRecorded(

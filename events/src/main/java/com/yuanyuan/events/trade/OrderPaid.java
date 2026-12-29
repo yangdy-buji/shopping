@@ -3,6 +3,7 @@ package com.yuanyuan.events.trade;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import java.time.Instant;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.List;
  * @param taxEstimated 税为备用税率估算（事后补算，差额平台承担）
  * @param bizCode 子单的业务身份编码（trade_order.biz_code，如 self.vsmall.2c；平台 SPI 计划 A3）。A3 之前登记的事件反序列化为空串
  * @param testOrder 测试单（订单标 plat.test，变更 iteration-5 #1056）：经营看板、销量、归因与广告回传排除；资金、账本、税与履约照常处理。旧事件没有该字段，按 false
+ * @param cooperationMode 下单时快照的商家合作模式（多商家，变更 iteration-5 #1063），结算据此记账；旧事件没有该字段，按自营
  */
 public record OrderPaid(
         String eventId,
@@ -47,13 +49,71 @@ public record OrderPaid(
         boolean isFirstPaidOrderOfAccount,
         int buyerPaidOrderCount,
         Boolean testOrder,
-        String bizCode)
+        String bizCode,
+        CooperationMode cooperationMode)
         implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderPaid {
         bizCode = bizCode == null ? "" : bizCode;
         testOrder = Boolean.TRUE.equals(testOrder);
+        cooperationMode = CooperationMode.orSelf(cooperationMode);
+    }
+
+    /** 自营订单的形状（多商家之前）。 */
+    public OrderPaid(
+            String eventId,
+            String bizNo,
+            Instant occurredAt,
+            String parentOrderNo,
+            int orderCountInParent,
+            long userId,
+            long sellerId,
+            FulfillmentType fulfillmentType,
+            String payNo,
+            String channelChargeId,
+            Money payAmount,
+            Instant paidAt,
+            List<AmountDetailBrief> details,
+            List<OrderLineBrief> lines,
+            Money itemAmount,
+            Money discountAmount,
+            Money freightAmount,
+            Money taxAmount,
+            Money regulatoryFeeAmount,
+            boolean taxEstimated,
+            boolean isFirstPaidOrder,
+            boolean isFirstPaidOrderOfAccount,
+            int buyerPaidOrderCount,
+            Boolean testOrder,
+            String bizCode) {
+        this(
+                eventId,
+                bizNo,
+                occurredAt,
+                parentOrderNo,
+                orderCountInParent,
+                userId,
+                sellerId,
+                fulfillmentType,
+                payNo,
+                channelChargeId,
+                payAmount,
+                paidAt,
+                details,
+                lines,
+                itemAmount,
+                discountAmount,
+                freightAmount,
+                taxAmount,
+                regulatoryFeeAmount,
+                taxEstimated,
+                isFirstPaidOrder,
+                isFirstPaidOrderOfAccount,
+                buyerPaidOrderCount,
+                testOrder,
+                bizCode,
+                CooperationMode.SELF);
     }
 
     /**

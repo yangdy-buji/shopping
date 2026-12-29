@@ -3,6 +3,7 @@ package com.yuanyuan.trade.infrastructure;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
@@ -22,6 +23,9 @@ public class TradeOrderRow {
     public String orderType;
     /** 业务身份编码（下单时写入，之后不变；平台 SPI 计划 A3）。V202612229010 之前的行已回填。 */
     public String bizCode;
+
+    /** 下单快照的商家合作模式（多商家，变更 iteration-5 #1063）。 */
+    public CooperationMode cooperationMode;
 
     public FulfillmentType fulfillmentType;
     public String billingMode;

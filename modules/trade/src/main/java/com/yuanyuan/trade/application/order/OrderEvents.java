@@ -5,6 +5,7 @@ import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
+import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.TradeJson;
@@ -34,9 +35,17 @@ final class OrderEvents {
                     Money.of(i.payAmount, SiteContext.currency()),
                     i.extAttrs == null ? Map.of() : TradeJson.readStringMap(i.extAttrs),
                     i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags),
-                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency())));
+                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency()),
+                    categoryId(i.productSnapshot)));
         }
         return out;
+    }
+
+    private static Long categoryId(String productSnapshot) {
+        return productSnapshot == null
+                ? null
+                : TradeJson.read(productSnapshot, OrderSnapshots.ProductSnapshot.class)
+                        .categoryId();
     }
 
     static List<OrderPaid.AmountDetailBrief> details(List<AmountDetailRow> rows) {

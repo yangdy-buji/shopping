@@ -218,7 +218,8 @@ class OrderPaymentListener {
                     stats.firstPaidOfAccount,
                     stats.accountCount,
                     testOrder,
-                    o.bizCode));
+                    o.bizCode,
+                    o.cooperationMode));
         }
     }
 

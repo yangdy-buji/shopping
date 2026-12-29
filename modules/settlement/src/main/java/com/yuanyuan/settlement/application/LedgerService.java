@@ -3,15 +3,18 @@ package com.yuanyuan.settlement.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.settlement.api.LedgerQueryApi;
 import com.yuanyuan.settlement.api.RecognitionPoint;
 import com.yuanyuan.settlement.api.SettlementError;
+import com.yuanyuan.settlement.domain.ClearingRules;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.Posting;
 import com.yuanyuan.settlement.domain.PostingRules;
+import com.yuanyuan.settlement.domain.SellerPostingRules;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.BalanceRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.JournalRow;
@@ -49,18 +52,21 @@ class LedgerService implements LedgerQueryApi {
     private final IdGenerator ids;
     private final Clock clock;
     private final OrderBizCodeQueryApi bizCodes;
+    private final ClearingService clearing;
 
     LedgerService(
             LedgerMapper ledger,
             RecognitionMapper recognitions,
             IdGenerator ids,
             Clock clock,
-            OrderBizCodeQueryApi bizCodes) {
+            OrderBizCodeQueryApi bizCodes,
+            ClearingService clearing) {
         this.ledger = ledger;
         this.recognitions = recognitions;
         this.ids = ids;
         this.clock = clock;
         this.bizCodes = bizCodes;
+        this.clearing = clearing;
     }
 
     /**
@@ -136,10 +142,14 @@ class LedgerService implements LedgerQueryApi {
     void on(OrderPaid e) {
         try {
             // 全零子单不出凭证，但仍建收入确认台账行（INSERT IGNORE 幂等），后续发货转收入 / 退款按台账判定，不会因缺行重试
-            Journal j = PostingRules.forOrderPaid(e);
+            CooperationMode mode = e.cooperationMode();
+            List<ClearingRules.Entry> entries = mode == CooperationMode.SELF ? List.of() : clearing.sale(e);
+            Journal j = mode.platformIsSeller()
+                    ? PostingRules.forOrderPaid(e)
+                    : SellerPostingRules.forOrderPaid(e, ClearingService.totals(entries));
             if (j == null || post(j.withBizCode(bizCodeOf(e.bizCode(), e.bizNo())))) {
                 Money deferred = PostingRules.deferredOf(e);
-                recognitions.insert(
+                int inserted = recognitions.insert(
                         e.bizNo(),
                         e.sellerId(),
                         e.parentOrderNo(),
@@ -147,7 +157,15 @@ class LedgerService implements LedgerQueryApi {
                         deferred.amount(),
                         e.payAmount().amount(),
                         PostingRules.taxOf(e).amount(),
+                        mode,
                         now());
+                if (inserted > 0) {
+                    clearing.save(
+                            new ClearingService.Owner(e.sellerId(), e.bizNo(), e.parentOrderNo(), null),
+                            e.bizNo(),
+                            e.eventId(),
+                            entries);
+                }
             }
         } catch (BizException ex) {
             // 明细与实付不一致：消费失败、告警，事件留在发布登记中待人工处理

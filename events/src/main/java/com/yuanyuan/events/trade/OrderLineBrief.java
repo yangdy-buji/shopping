@@ -13,6 +13,7 @@ import java.util.Map;
  * @param extAttrs 下单快照（买家选择 + 传到订单行的属性）
  * @param tags 下单标签快照（专题“模型扩展与打标”§9.4，变更 iteration-5 #503）。部署前落库未投递完的事件没有这个字段，消费方用 {@link #tagsOrEmpty()}
  * @param itemAmount 单价 × 数量（优惠与税前），邮件商品行展示用（变更 iteration-5 #698）。部署前落库的事件没有，消费方用 {@link #itemAmountOrPay()}
+ * @param categoryId 下单时的后台类目（结算按类目取扣点，变更 iteration-5 #1063）；旧事件与旧订单为空
  */
 public record OrderLineBrief(
         String orderNo,
@@ -28,7 +29,8 @@ public record OrderLineBrief(
         Money payAmount,
         Map<String, String> extAttrs,
         Map<String, String> tags,
-        Money itemAmount) {
+        Money itemAmount,
+        Long categoryId) {
 
     public OrderLineBrief(
             String orderNo,
@@ -58,6 +60,7 @@ public record OrderLineBrief(
                 payAmount,
                 extAttrs,
                 tags,
+                null,
                 null);
     }
 

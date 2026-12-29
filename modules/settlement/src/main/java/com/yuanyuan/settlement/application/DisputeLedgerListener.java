@@ -3,12 +3,15 @@ package com.yuanyuan.settlement.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.settlement.api.SettlementError;
+import com.yuanyuan.settlement.domain.ClearingRules;
 import com.yuanyuan.settlement.domain.Journal;
 import com.yuanyuan.settlement.domain.PostingRules;
+import com.yuanyuan.settlement.domain.SellerPostingRules;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
 import com.yuanyuan.trade.api.DisputeLossQueryApi;
@@ -17,6 +20,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -48,13 +52,19 @@ class DisputeLedgerListener {
     private final RecognitionMapper recognitions;
     private final DisputeLossQueryApi disputeLoss;
     private final Clock clock;
+    private final ClearingService clearing;
 
     DisputeLedgerListener(
-            LedgerService ledger, RecognitionMapper recognitions, DisputeLossQueryApi disputeLoss, Clock clock) {
+            LedgerService ledger,
+            RecognitionMapper recognitions,
+            DisputeLossQueryApi disputeLoss,
+            Clock clock,
+            ClearingService clearing) {
         this.ledger = ledger;
         this.recognitions = recognitions;
         this.disputeLoss = disputeLoss;
         this.clock = clock;
+        this.clearing = clearing;
     }
 
     @ApplicationModuleListener
@@ -89,10 +99,23 @@ class DisputeLedgerListener {
                     SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED,
                     MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
         }
-        Journal j =
-                PostingRules.forDisputeCancelReversal(r.orderNo, e.eventId(), e.occurredAt(), money(left, r.currency));
+        CooperationMode mode = CooperationMode.orSelf(r.cooperationMode);
+        List<ClearingRules.Entry> reversed =
+                mode == CooperationMode.SELF ? List.of() : ClearingRules.disputeCancel(clearing.balances(r.orderNo));
+        Journal j = !mode.platformIsSeller()
+                ? SellerPostingRules.forDisputeCancel(
+                        r.orderNo, r.sellerId, e.eventId(), e.occurredAt(), ClearingService.totals(reversed))
+                : PostingRules.forDisputeCancelReversal(
+                        r.orderNo, e.eventId(), e.occurredAt(), money(left, r.currency));
         if (j == null || !ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), r.orderNo)))) {
             return; // 余额为 0 或重复事件
+        }
+        if (!reversed.isEmpty()) {
+            clearing.save(
+                    new ClearingService.Owner(r.sellerId, r.orderNo, r.parentOrderNo, r.deliveredAt),
+                    r.orderNo,
+                    e.eventId(),
+                    reversed);
         }
         r.disputeReversed = nz(r.disputeReversed).add(left);
         if (recognitions.update(r, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)) == 0) {

@@ -36,7 +36,12 @@ class RevenueLedgerListenerTest {
     final LedgerService ledger = mock(LedgerService.class);
     final ConsumedEventGuard guard = mock(ConsumedEventGuard.class);
     final RevenueLedgerListener listener = new RevenueLedgerListener(
-            ledger, mapper, guard, sys, Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
+            ledger,
+            mapper,
+            guard,
+            sys,
+            Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC),
+            mock(ClearingService.class));
 
     RecognitionRow row() {
         RecognitionRow r = new RecognitionRow();

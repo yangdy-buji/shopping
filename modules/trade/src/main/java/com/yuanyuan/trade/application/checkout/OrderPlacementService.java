@@ -17,6 +17,7 @@ import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
+import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
 import com.yuanyuan.pricing.core.ItemType;
@@ -116,6 +117,7 @@ public class OrderPlacementService {
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
     private final BizIdentityApi bizIdentities;
+    private final MerchantApi merchants;
 
     OrderPlacementService(
             PurchaseLimitService limits,
@@ -137,7 +139,9 @@ public class OrderPlacementService {
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
             BizIdentityApi bizIdentities,
-            OrderTagMapper orderTags) {
+            OrderTagMapper orderTags,
+            MerchantApi merchants) {
+        this.merchants = merchants;
         this.orderTags = orderTags;
         this.extDefinitions = extDefinitions;
         this.bizIdentities = bizIdentities;
@@ -448,6 +452,7 @@ public class OrderPlacementService {
             TradeOrderRow o = OrderRows.order(
                     ids.nextId(), s, ctx, g, groupResults.get(g.groupKey()), orderNo, parentOrderNo, receiver, nowDb);
             o.bizCode = resolveBizCode(o, g, warehouseTypes);
+            o.cooperationMode = merchants.getSeller(o.sellerId).cooperationMode();
             bizCodes.add(o.bizCode);
             boolean hasGroupAttrs = o.extAttrs != null;
             attachAnonId(o, anonId);
@@ -582,7 +587,8 @@ public class OrderPlacementService {
                 lr.payAmount(),
                 TradeJson.readStringMap(it.extAttrs),
                 it.tags == null ? Map.of() : TradeJson.readStringMap(it.tags),
-                it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency()));
+                it.itemAmount == null ? null : Money.of(it.itemAmount, SiteContext.currency()),
+                null);
     }
 
     /** 子单号按分组逐个占号，订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
