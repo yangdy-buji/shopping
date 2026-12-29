@@ -74,6 +74,7 @@ class PhoneSignUpAgreementTest {
                     null,
                     null,
                     risk,
+                    mock(PhonePrecheck.class),
                     new LoginMethods(List.of("phone-otp"), agreementRequired),
                     Clock.systemUTC());
         }

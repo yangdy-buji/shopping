@@ -42,6 +42,11 @@ class RiskGate {
         return require(request, null);
     }
 
+    /** 本站是否启用了人机验证。 */
+    boolean humanCheckEnabled() {
+        return risk.challengeConfig().provider() != null;
+    }
+
     /**
      * 不看风控判定、一律要做的人机验证（短信发送、连续输错密码，cn-#98）：站点没启用人机验证时不要求。
      *

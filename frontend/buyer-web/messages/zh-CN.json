@@ -742,7 +742,7 @@
       "agreementAsk": "请阅读并同意<terms>《用户协议》</terms><privacy>《隐私政策》</privacy>，并确认已年满十四周岁。",
       "agreeAndContinue": "同意并继续",
       "cancel": "取消",
-      "challengeRequired": "请先完成下方的安全验证，再重试。",
+      "challengeFailed": "安全验证没有通过，请重试。",
       "agreement": "我已阅读并同意<terms>《用户协议》</terms><privacy>《隐私政策》</privacy>，并确认已年满十四周岁。",
       "rules": {
         "length": "8–64 位",

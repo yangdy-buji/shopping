@@ -74,8 +74,8 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
   const signInWithPassword = (e: FormEvent) => {
     e.preventDefault();
     dropPasskey();
-    return auth.run(async () => {
-      await accountApi.passwordLogin(phone.trim(), password, challenge.token);
+    return auth.run(async (challengeToken) => {
+      await accountApi.passwordLogin(phone.trim(), password, challengeToken);
       setSubmitted(true);
       auth.signedIn();
       leave();
@@ -84,9 +84,8 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
 
   const sendCode = () => {
     dropPasskey();
-    return auth.run(async () => {
-      const r = await accountApi.sendPhoneOtp(phone.trim(), challenge.token);
-      challenge.clear();
+    return auth.run(async (challengeToken) => {
+      const r = await accountApi.sendPhoneOtp(phone.trim(), challengeToken);
       setChallengeId(r.challengeId);
       setCode("");
       auth.setCooldown(r.cooldownSeconds ?? 60);
@@ -97,8 +96,8 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
     e.preventDefault();
     if (!challengeId) return;
     dropPasskey();
-    return auth.run(async () => {
-      await accountApi.verifyPhoneOtp({ challengeId, phone: phone.trim(), code, challengeToken: challenge.token });
+    return auth.run(async (challengeToken) => {
+      await accountApi.verifyPhoneOtp({ challengeId, phone: phone.trim(), code, challengeToken });
       setSubmitted(true);
       auth.signedIn();
       const status = reauth ? undefined : await accountApi.passwordStatus().catch(() => undefined);
@@ -206,7 +205,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
         <PasswordField label={t("password")} hideLabel autoComplete="current-password" value={password} onChange={setPassword} />
         <p className="text-right text-sm"><Link href={withNext("/login/forgot-password", next)} className="text-brand-600 hover:underline">{t("forgot")}</Link></p>
         {challenge.widget}
-        <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || !password || auth.challengePending}>{t("signIn")}</Button>
+        <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || !password}>{t("signIn")}</Button>
       </form>
     ) : (
       <form onSubmit={signInWithCode} className="space-y-4" noValidate>
@@ -225,7 +224,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
             <button
               type="button"
               className="h-11 cursor-pointer px-3 text-sm font-medium text-brand-600 disabled:cursor-not-allowed disabled:text-ink-muted"
-              disabled={!phone.trim() || busy || auth.cooldown > 0 || auth.challengePending}
+              disabled={!phone.trim() || busy || auth.cooldown > 0}
               onClick={sendCode}
             >
               {auth.cooldown > 0 ? t("resendIn", { seconds: String(auth.cooldown) }) : challengeId ? t("resend") : t("getCode")}
@@ -234,7 +233,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
         />
         {challengeId && <p role="status" className="text-sm text-ink-muted">{t.rich("codeSent", { strong: () => <strong>{phone.trim()}</strong> })}</p>}
         {challenge.widget}
-        <Button type="submit" loading={busy} className="w-full" disabled={!challengeId || code.length !== 6 || auth.challengePending}>{t("signIn")}</Button>
+        <Button type="submit" loading={busy} className="w-full" disabled={!challengeId || code.length !== 6}>{t("signIn")}</Button>
       </form>
     );
 

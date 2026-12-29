@@ -39,9 +39,8 @@ export function RegisterForm() {
   }, [session.status, step]);
 
   const sendCode = () =>
-    auth.run(async () => {
-      const r = await accountApi.registerSendCode(phone.trim(), challenge.token);
-      challenge.clear();
+    auth.run(async (challengeToken) => {
+      const r = await accountApi.registerSendCode(phone.trim(), challengeToken);
       setChallengeId(r.challengeId!);
       setCode("");
       setStep("code");
@@ -49,8 +48,8 @@ export function RegisterForm() {
     });
 
   const register = () =>
-    auth.run(async () => {
-      await accountApi.register({ challengeId, phone: phone.trim(), code, agreementAccepted: agreed, challengeToken: challenge.token });
+    auth.run(async (challengeToken) => {
+      await accountApi.register({ challengeId, phone: phone.trim(), code, agreementAccepted: agreed, challengeToken });
       setStep("profile");
       auth.signedIn();
     });
@@ -88,7 +87,7 @@ export function RegisterForm() {
             <TextField label={t("phone")} hideLabel type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} />
             <SignupAgreement checked={agreed} onChange={setAgreed} />
             {challenge.widget}
-            <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim() || auth.challengePending}>{t("getCode")}</Button>
+            <Button type="submit" loading={busy} className="w-full" disabled={!phone.trim()}>{t("getCode")}</Button>
           </>
         )}
         {step === "code" && (
@@ -106,7 +105,7 @@ export function RegisterForm() {
               }}
             />
             {challenge.widget}
-            <Button type="submit" loading={busy} className="w-full" disabled={code.length !== 6 || auth.challengePending}>{t("register")}</Button>
+            <Button type="submit" loading={busy} className="w-full" disabled={code.length !== 6}>{t("register")}</Button>
           </>
         )}
         {step === "profile" && (

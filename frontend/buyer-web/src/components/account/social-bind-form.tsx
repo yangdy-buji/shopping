@@ -36,9 +36,8 @@ export function SocialBindForm({ provider }: { provider: keyof typeof PROVIDERS 
   const [asking, setAsking] = useState(false);
 
   const sendCode = () =>
-    auth.run(async () => {
-      const r = await accountApi.sendWechatBindOtp(phone.trim(), challenge.token);
-      challenge.clear();
+    auth.run(async (challengeToken) => {
+      const r = await accountApi.sendWechatBindOtp(phone.trim(), challengeToken);
       setChallengeId(r.challengeId);
       setCode("");
       auth.setCooldown(r.cooldownSeconds ?? 60);
@@ -47,9 +46,9 @@ export function SocialBindForm({ provider }: { provider: keyof typeof PROVIDERS 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (mode === "sms" && !challengeId) return agreed ? sendCode() : setAsking(true);
-    return auth.run(async () => {
+    return auth.run(async (challengeToken) => {
       const proof = mode === "password" ? { password } : { challengeId, code, agreementAccepted: agreed };
-      await channel.bind({ phone: phone.trim(), ...proof, challengeToken: challenge.token });
+      await channel.bind({ phone: phone.trim(), ...proof, challengeToken });
       auth.signedIn();
       auth.leave();
     });
@@ -85,7 +84,7 @@ export function SocialBindForm({ provider }: { provider: keyof typeof PROVIDERS 
         {mode === "password" && <PasswordField label={t("password")} hideLabel autoComplete="current-password" value={password} onChange={setPassword} />}
         {mode === "sms" && !challengeId && <SignupAgreement checked={agreed} onChange={setAgreed} />}
         {challenge.widget}
-        <Button type="submit" loading={busy} className="w-full" disabled={!ready || auth.challengePending}>
+        <Button type="submit" loading={busy} className="w-full" disabled={!ready}>
           {mode === "sms" && !challengeId ? t("getCode") : t("socialBindSubmit")}
         </Button>
       </form>

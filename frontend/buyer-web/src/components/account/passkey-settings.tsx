@@ -3,7 +3,7 @@
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useChallenge } from "@/components/challenge/challenge";
+import { needsChallenge, useChallenge, useChallengeSiteKey } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { TextField } from "@/components/ui/text-field";
@@ -30,6 +30,7 @@ export function PasskeySettings() {
   const ta = useTranslations("account.phoneAuth");
   const locale = useLocale();
   const challenge = useChallenge();
+  const siteKey = useChallengeSiteKey();
   const supported = usePasskeySupported();
   const [list, setList] = useState<PasskeyList>();
   const [loadError, setLoadError] = useState<unknown>();
@@ -37,7 +38,8 @@ export function PasskeySettings() {
   const [removing, setRemoving] = useState<string>();
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const busy = working || challenge.opening;
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -58,15 +60,19 @@ export function PasskeySettings() {
   }} />;
   if (!list) return <PageSkeleton />;
 
-  async function run(work: () => Promise<void>) {
+  /** 需要人机验证时直接弹出，通过后自动接着做（cn-#155）。 */
+  async function run(work: (challengeToken?: string) => Promise<void>, challengeToken?: string) {
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     try {
-      await work();
+      await work(challengeToken);
+      challenge.clear();
     } catch (e) {
-      if (challenge.handle(e)) setError(ta("challengeRequired"));
-      else {
+      if (challengeToken && needsChallenge(e, siteKey)) {
+        challenge.clear();
+        setError(ta("challengeFailed"));
+      } else if (!challenge.handle(e, (token) => void run(work, token))) {
         challenge.clear();
         setError(errorMessage(e, tg("genericError")));
         if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
@@ -76,10 +82,9 @@ export function PasskeySettings() {
     }
   }
 
-  async function sendCode(action: Action) {
+  async function sendCode(action: Action, challengeToken?: string) {
     setStep((s) => (s.kind === "code" ? s : { kind: "code", action }));
-    const r = await accountApi.passkeySendCode(challenge.token);
-    challenge.clear();
+    const r = await accountApi.passkeySendCode(challengeToken);
     setCode("");
     setCooldown(r.cooldownSeconds ?? 60);
     setStep({ kind: "code", action, challengeId: r.challengeId, masked: r.maskedPhone });
@@ -98,12 +103,12 @@ export function PasskeySettings() {
 
   /** 已经确认过短信的直接做，没确认的先发验证码。 */
   const start = (action: Action) =>
-    run(async () => {
+    run(async (challengeToken) => {
       try {
         await perform(action);
       } catch (e) {
         if (!(e instanceof ApiError && e.code === "AUTH_PASSKEY_VERIFY_REQUIRED")) throw e;
-        await sendCode(action);
+        await sendCode(action, challengeToken);
       }
     });
 
@@ -219,8 +224,8 @@ export function PasskeySettings() {
           <button
             type="button"
             className="min-h-11 text-sm font-medium text-brand-600 disabled:text-ink-muted"
-            disabled={busy || cooldown > 0 || (challenge.required && !challenge.token)}
-            onClick={() => run(() => sendCode(step.action))}
+            disabled={busy || cooldown > 0}
+            onClick={() => run((challengeToken) => sendCode(step.action, challengeToken))}
           >
             {cooldown > 0 ? ta("resendIn", { seconds: String(cooldown) }) : step.challengeId ? ta("resend") : ta("getCode")}
           </button>

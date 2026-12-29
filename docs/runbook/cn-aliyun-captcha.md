@@ -26,7 +26,7 @@
 ## 首次开启后核对
 代码只对本地桩服务验证过，没有对真实服务联调。拿到密钥后先在中国站 staging 逐项核对：
 - `GET /api/buyer/v1/site/settings` 的 `challengeProvider` 为 `ALIYUN_CAPTCHA`；
-- 注册页点“获取验证码”出现“点击完成安全验证”，通过后再点能收到短信；
+- 注册页点一次“获取验证码”直接弹出滑块，拖过后自动发送、能收到短信；已注册的手机号不弹滑块，直接提示去登录（同一 IP 每小时前 10 次，cn-#155）；
 - 故意输错密码 5 次，第 6 次要求验证；
 - 结算页触发挑战时组件能加载：看浏览器控制台有没有 CSP 拦截，缺的域名补到 `frontend/buyer-web/src/proxy.ts` 的 `challengeCspSources`。
 
