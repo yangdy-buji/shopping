@@ -17,7 +17,10 @@ public enum SettlementError implements ErrorCode {
     SETTLE_REFUND_EXCEEDS_BOOKED(ErrorCategory.INTERNAL, "The refund exceeds the booked revenue for this order."),
     // ---- 平台 SPI S7（platform-spi #901） ----
     /** 直发成本入账开关 settlement.dropship-cost 关闭时调用补记：先打开开关。 */
-    SETTLE_DROPSHIP_COST_DISABLED(ErrorCategory.CONFLICT, "Dropship cost posting is turned off.");
+    SETTLE_DROPSHIP_COST_DISABLED(ErrorCategory.CONFLICT, "Dropship cost posting is turned off."),
+    // ---- 多商家（iteration-5 #1063） ----
+    /** 第三方商家的订单找不到生效的扣点规则：消费失败并重试，配好规则后自动补上，不按 0 扣点处理。 */
+    SETTLE_COMMISSION_RULE_MISSING(ErrorCategory.CONFLICT, "No commission rule applies to this seller.");
 
     private final ErrorCategory category;
     private final String message;

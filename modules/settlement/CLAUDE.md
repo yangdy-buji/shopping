@@ -110,3 +110,10 @@
 
 ## 平台 SPI S11：直发退货冲回（2026-11-24，变更 platform-spi #926，取代 #903①）
 - `CogsLedgerListener.on(ReturnRestocked)`：costSource = SUPPLIER 时 `InventoryPostingRules.forDropshipReturnRestocked`——该行已出过直发成本凭证（`SupplyLedgerListener.costBooked`，索引 V202612229441）贷 DROPSHIP_COGS，否则贷 INVENTORY_GAIN_LOSS；不看开关，存货科目随库存计价同步
+
+## 多商家打底（变更 iteration-5 #1063）
+- `domain/ClearingRules`（纯函数）：付款、退款、改地址差额、未发货拒付败诉的清分；`domain/SellerPostingRules`：平台入驻与联营的分录。自营分录仍在 `PostingRules`，不受影响
+- `application/ClearingService`：取扣点规则、读写 `settle_entry`；由 `LedgerService`、`RevenueLedgerListener`、`DisputeLedgerListener` 在同一事务里调用，先锁台账行
+- 按台账 `cooperation_mode`（下单快照）分支，不看商家当前模式。新增影响商家应得的分录时，必须同时写清分，保持 SELLER_PENDING 余额 = 清分合计（联营在确认收入后相等）
+- 没有生效的扣点规则抛 `SETTLE_COMMISSION_RULE_MISSING` 等重试；开通第三方商家前先配规则
+- 测试 `application/SellerSettlementFlowTest`、app `SellerClearingIntegrationTest`

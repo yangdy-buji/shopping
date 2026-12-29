@@ -1,5 +1,6 @@
 package com.yuanyuan.merchant.api;
 
+import com.yuanyuan.common.model.CooperationMode;
 import java.util.List;
 
 /** 商家与店铺查询（用户、商家与权限）。一期只有自营一条数据。 */
@@ -14,7 +15,8 @@ public interface MerchantApi {
 
     ShopView getShop(long shopId);
 
-    record SellerView(long sellerId, String name, String type, String status) {}
+    /** @param cooperationMode 合作模式（多商家，变更 iteration-5 #1063） */
+    record SellerView(long sellerId, String name, String type, String status, CooperationMode cooperationMode) {}
 
     record ShopView(long shopId, long sellerId, String name, String logoUrl, String status) {}
 

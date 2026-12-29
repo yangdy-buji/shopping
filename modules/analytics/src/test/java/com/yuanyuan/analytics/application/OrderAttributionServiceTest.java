@@ -20,6 +20,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.api.OrderAttributionQueryApi;
@@ -80,6 +81,7 @@ class OrderAttributionServiceTest {
                 true,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c");
     }
 

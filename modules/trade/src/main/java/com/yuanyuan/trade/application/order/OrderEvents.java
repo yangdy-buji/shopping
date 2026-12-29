@@ -34,9 +34,18 @@ final class OrderEvents {
                     Money.of(i.payAmount, SiteContext.currency()),
                     i.extAttrs == null ? Map.of() : TradeJson.readStringMap(i.extAttrs),
                     i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags),
-                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency())));
+                    i.itemAmount == null ? null : Money.of(i.itemAmount, SiteContext.currency()),
+                    categoryId(i.productSnapshot)));
         }
         return out;
+    }
+
+    /** 只读快照里的类目：旧快照字段不全时也不能影响发事件。 */
+    private record SnapshotCategory(Long categoryId) {}
+
+    static Long categoryId(String productSnapshot) {
+        SnapshotCategory s = TradeJson.read(productSnapshot, SnapshotCategory.class);
+        return s == null ? null : s.categoryId();
     }
 
     static List<OrderPaid.AmountDetailBrief> details(List<AmountDetailRow> rows) {

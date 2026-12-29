@@ -244,6 +244,8 @@ settlement:
   - ledger_dropship_package
   - ledger_supplier_claim
   - ledger_dropship_delivery
+  - commission_rule
+  - settle_entry
 promotion:
   - promotion_order_lock
   - promotion

@@ -108,7 +108,7 @@ class ProductPageAssemblerTest {
     final MerchantApi merchants = new MerchantApi() {
         @Override
         public SellerView getSeller(long sellerId) {
-            return new SellerView(sellerId, "Self", "SELF", "ACTIVE");
+            return new SellerView(sellerId, "Self", "SELF", "ACTIVE", com.yuanyuan.common.model.CooperationMode.SELF);
         }
 
         @Override

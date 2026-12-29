@@ -29,6 +29,7 @@ public final class LedgerAccounts {
             Map.entry("SELF_LOGISTICS_COST", "自营物流成本"),
             Map.entry("LOGISTICS_PAYABLE", "应付物流供应商"),
             Map.entry("SELF_COGS", "自营销售成本"),
+            Map.entry("CONSIGNMENT_COGS", "联营销售成本"),
             Map.entry("DROPSHIP_COGS", "直发销售成本"),
             Map.entry("SUPPLIER_PREPAID", "供应商预付款"),
             Map.entry("SUPPLIER_CLAIM_RECEIVABLE", "供应商索赔应收"),

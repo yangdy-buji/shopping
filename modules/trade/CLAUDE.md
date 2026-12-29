@@ -328,3 +328,7 @@
 - 自提单取消前先查履约发货单，已交货直接拒绝（`OrderCancelService`）；签收事件可能先于出库事件到达，`OrderProgressMapper.markShipped` 按签收时间封顶自动完成时间
 - 截单、逾期只限买家的 CANCEL_AFTER_PAY（`OrderActionContext.pickupCancelLock`，来自 `PickupApi.orders`），客服与系统取消不受限；逾期未取结案的子单文案与时间线见 `OrderViews.uncollected`，`OrderCompleted.completeType` 为 UNCOLLECTED（cn-#148、#149）
 - 只能自提的商品（生鲜）：`TradePricingFacts.pickupOnlyLines` → 警告 PICKUP_ONLY（cn-#147）
+
+## 多商家打底（变更 iteration-5 #1063）
+- 依赖追加 merchant（只用 `MerchantApi.getSeller`）：`OrderPlacementService` 把商家合作模式快照到 `trade_order.cooperation_mode`，`OrderPaid.cooperationMode` 带给结算
+- 商品快照 `ProductSnapshot.categoryId` → `OrderPaid.lines[].categoryId`，结算按类目取扣点；旧订单为空

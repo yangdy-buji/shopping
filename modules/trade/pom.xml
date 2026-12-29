@@ -57,6 +57,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>fulfillment</artifactId>
     </dependency>
+    <!-- merchant :: api：下单快照商家合作模式 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>merchant</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>payment</artifactId>

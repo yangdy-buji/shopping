@@ -9,7 +9,11 @@ public final class OrderSnapshots {
 
     private OrderSnapshots() {}
 
-    /** 型号快照上没有（OfferSnapshotView 不带型号，变更 #17），一期为空；品牌取商品卡片。 */
+    /**
+     * 型号快照上没有（OfferSnapshotView 不带型号，变更 #17），一期为空；品牌取商品卡片。
+     *
+     * @param categoryId 下单时的后台类目（结算按类目取扣点，变更 iteration-5 #1063）；更早的订单为空
+     */
     public record ProductSnapshot(
             long productId,
             long familyId,
@@ -18,7 +22,8 @@ public final class OrderSnapshots {
             String model,
             String productType,
             List<SaleAttr> specs,
-            long productVersion) {}
+            long productVersion,
+            Long categoryId) {}
 
     /**
      * @param weightLb / hazmatClass 迭代 3 追加（变更 iteration-3 #103）：建履约单时由交易带给履约（FulfillCommand，契约 #11）；更早的订单为空，履约进人工打单队列

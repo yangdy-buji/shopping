@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.RefundedItem;
@@ -86,6 +87,7 @@ class DailySalesListenerTest {
                 false,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c"));
         verify(sales)
                 .add(eq(7L), eq(LocalDate.of(2026, 11, 2)), argThat(v -> v.compareTo(new BigDecimal("3")) == 0), any());
@@ -158,6 +160,7 @@ class DailySalesListenerTest {
                 false,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c"));
         verify(sales, never()).add(eq(9L), any(), any(), any());
         verify(sales, never()).syncPriceDaily(eq(9L), any());

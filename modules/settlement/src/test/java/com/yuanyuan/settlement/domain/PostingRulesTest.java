@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -64,6 +65,7 @@ class PostingRulesTest {
                 true,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c");
     }
 

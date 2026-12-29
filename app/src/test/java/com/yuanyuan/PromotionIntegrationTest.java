@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.promotion.BudgetAlert;
 import com.yuanyuan.events.promotion.CouponIssued;
@@ -827,6 +828,7 @@ class PromotionIntegrationTest {
                 true,
                 1,
                 false,
+                CooperationMode.SELF,
                 "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(lifecycle.get(buyer).stage()).isEqualTo(CustomerStage.ACTIVE);

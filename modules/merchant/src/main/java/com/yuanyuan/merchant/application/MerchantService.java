@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -68,7 +69,8 @@ class MerchantService implements MerchantApi {
             throw new BizException(
                     CommonError.COMMON_NOT_FOUND, MessageText.variant(CommonError.COMMON_NOT_FOUND, "merchant.seller"));
         }
-        return new SellerView(r.id, displayName(r.type, r.name), r.type, r.status);
+        return new SellerView(
+                r.id, displayName(r.type, r.name), r.type, r.status, CooperationMode.orSelf(r.cooperationMode));
     }
 
     @Override

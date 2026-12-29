@@ -8,6 +8,7 @@
             "inventory :: api",
             "promotion :: api",
             "fulfillment :: api",
+            "merchant :: api",
             "payment :: api",
             "user :: api",
             "notification :: api",

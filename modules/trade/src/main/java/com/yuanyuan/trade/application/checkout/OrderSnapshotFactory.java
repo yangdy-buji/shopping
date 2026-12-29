@@ -29,7 +29,8 @@ final class OrderSnapshotFactory {
     static String productSnapshot(OfferSnapshotView os, PriceLine pl, Map<Long, String> brands) {
         return TradeJson.write(
                 os == null
-                        ? new OrderSnapshots.ProductSnapshot(pl.productId(), 0, null, null, null, null, List.of(), 0)
+                        ? new OrderSnapshots.ProductSnapshot(
+                                pl.productId(), 0, null, null, null, null, List.of(), 0, null)
                         : new OrderSnapshots.ProductSnapshot(
                                 os.productId(),
                                 os.familyId(),
@@ -40,7 +41,8 @@ final class OrderSnapshotFactory {
                                         ? null
                                         : os.productType().name(),
                                 OfferDisplay.saleAttrs(os),
-                                os.productVersion()));
+                                os.productVersion(),
+                                os.categoryId()));
     }
 
     /** offer 快照（迭代 3 起含重量与危险品等级，建履约单时据此估算包裹与过滤承运服务）。 */

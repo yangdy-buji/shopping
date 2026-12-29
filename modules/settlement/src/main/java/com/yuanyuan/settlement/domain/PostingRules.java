@@ -57,11 +57,7 @@ public final class PostingRules {
 
     public static final String LOGISTICS_PAYABLE = "LOGISTICS_PAYABLE";
 
-    public static final String LOGISTICS_RECEIVABLE = "LOGISTICS_RECEIVABLE";
-
     public static final String COMPENSATION_EXPENSE = "COMPENSATION_EXPENSE";
-
-    public static final String COMPENSATION_ADVANCE = "COMPENSATION_ADVANCE";
 
     public static final String PLATFORM_BANK = "PLATFORM_BANK";
 
@@ -256,12 +252,19 @@ public final class PostingRules {
         return tax;
     }
 
-    /** 付款凭证（PAY / 子单号）；全零子单返回 null（不出凭证，收入确认台账照常建行）。 */
-    public static Journal forOrderPaid(OrderPaid e) {
+    /** 付款明细按科目归集：税、商品与运费净额、赔付券（正数）。 */
+    record OrderAmounts(Money pay, Money tax, Money net, Money compensation) {
+        boolean allZero() {
+            return pay.isZero() && tax.isZero() && net.isZero() && compensation.isZero();
+        }
+    }
+
+    /** 归集付款明细并校验合计等于实付，不等抛 SETTLE_EVENT_AMOUNT_MISMATCH。 */
+    static OrderAmounts orderAmounts(OrderPaid e) {
         Money pay = e.payAmount();
         Money zero = Money.zero(pay.currency());
         Money tax = zero;
-        Money deferred = zero;
+        Money net = zero;
         Money compensation = zero;
         Money sum = zero;
         for (OrderPaid.AmountDetailBrief d : details(e)) {
@@ -273,7 +276,7 @@ public final class PostingRules {
                 // 赔付券不属于对本单的折扣：收入按原价，券面额冲减赔付券负债
                 compensation = compensation.plus(m.negate());
             } else {
-                deferred = deferred.plus(m);
+                net = net.plus(m);
             }
         }
         if (sum.compareTo(pay) != 0) {
@@ -286,22 +289,31 @@ public final class PostingRules {
                             sum.toPlainString(),
                             pay.toPlainString()));
         }
-        if (pay.isZero() && tax.isZero() && deferred.isZero() && compensation.isZero()) {
+        return new OrderAmounts(pay, tax, net, compensation);
+    }
+
+    /** 自营与联营的付款凭证（PAY / 子单号）；全零子单返回 null（不出凭证，收入确认台账照常建行）。平台入驻见 {@link SellerPostingRules}。 */
+    public static Journal forOrderPaid(OrderPaid e) {
+        OrderAmounts a = orderAmounts(e);
+        if (a.allZero()) {
             // 全零子单（如赠品与主商品不同仓时单独成组的赠品子单：原价与等额 GIFT_PROMO 相抵）：不出凭证，
             // 与 forRecognition / forAftersaleRefunded 的“0 不出凭证”一致（交易缺陷修复 iteration-4 #287）
             return null;
         }
         List<Posting> ps = new ArrayList<>();
-        ps.add(Posting.debit(BUYER_RECEIPT_SUSPENSE, pay));
-        ps.add(Posting.debit(COMPENSATION_COUPON_LIABILITY, compensation));
-        ps.add(Posting.credit(SALES_TAX_PAYABLE, tax));
-        ps.add(Posting.credit(DEFERRED_REVENUE, deferred));
+        ps.add(Posting.debit(BUYER_RECEIPT_SUSPENSE, a.pay()));
+        ps.add(Posting.debit(COMPENSATION_COUPON_LIABILITY, a.compensation()));
+        ps.add(Posting.credit(SALES_TAX_PAYABLE, a.tax()));
+        ps.add(Posting.credit(DEFERRED_REVENUE, a.net()));
         return Journal.of("PAY", e.bizNo(), e.eventId(), e.occurredAt(), ps);
     }
 
-    /** OrderPaid 凭证中贷记合同负债的净额（收入确认台账的 deferred_booked）。 */
+    /** OrderPaid 凭证中贷记合同负债的净额（收入确认台账的 deferred_booked）；平台入驻的货款是代收，恒为 0。 */
     public static Money deferredOf(OrderPaid e) {
         Money deferred = Money.zero(e.payAmount().currency());
+        if (!e.cooperationMode().platformIsSeller()) {
+            return deferred;
+        }
         for (OrderPaid.AmountDetailBrief d : details(e)) {
             if (!isTax(d.component()) && !isCompensationCoupon(d.component(), d.purpose())) {
                 deferred = deferred.plus(d.amount());
@@ -438,14 +450,14 @@ public final class PostingRules {
     }
 
     /**
-     * 面单邮费（资金与结算 §5“面单邮费”）：PURCHASE / ADJUSTMENT 借 SELF_LOGISTICS_COST（自营）或 LOGISTICS_RECEIVABLE:{seller}（平台商家，二期）
+     * 面单邮费（资金与结算 §5“面单邮费”）：PURCHASE / ADJUSTMENT 借 SELF_LOGISTICS_COST（自营）或 SELLER_PENDING:{seller}（第三方商家，直接从待结算扣，iteration-5 #1063）
      * 贷 LOGISTICS_PAYABLE；VOID_REFUND 反向。补收为负数时 Posting 自动反向。金额为 0 返回 null。凭证 bizType = LOGISTICS，bizNo = 包裹号。
      */
     public static Journal forShippingLabel(ShippingLabelCharged e) {
         if (e.amount() == null || e.amount().isZero()) {
             return null;
         }
-        String cost = e.sellerId() == SELF_SELLER_ID ? SELF_LOGISTICS_COST : LOGISTICS_RECEIVABLE + ":" + e.sellerId();
+        String cost = e.sellerId() == SELF_SELLER_ID ? SELF_LOGISTICS_COST : SellerPostingRules.pending(e.sellerId());
         Money a = "VOID_REFUND".equals(e.chargeType()) ? e.amount().negate() : e.amount();
         return Journal.of(
                 "LOGISTICS",
@@ -456,7 +468,7 @@ public final class PostingRules {
     }
 
     /**
-     * 赔付（资金与结算 §5 赔付行）：平台承担或自营商家承担 → 借 COMPENSATION_EXPENSE；平台商家承担（二期）→ 借 COMPENSATION_ADVANCE。
+     * 赔付（资金与结算 §5 赔付行）：平台承担或自营商家承担 → 借 COMPENSATION_EXPENSE；第三方商家承担 → 借 SELLER_PENDING:{seller}。
      * 赔付券贷 COMPENSATION_COUPON_LIABILITY，人工打款贷 PLATFORM_BANK。凭证 bizType = COMPENSATION，bizNo = 赔付单号。
      */
     public static Journal forCompensation(CompensationPaid e) {
@@ -471,7 +483,8 @@ public final class PostingRules {
                 e.eventId(),
                 e.occurredAt(),
                 List.of(
-                        Posting.debit(expense ? COMPENSATION_EXPENSE : COMPENSATION_ADVANCE, e.amount()),
+                        Posting.debit(
+                                expense ? COMPENSATION_EXPENSE : SellerPostingRules.pending(e.sellerId()), e.amount()),
                         Posting.credit(coupon ? COMPENSATION_COUPON_LIABILITY : PLATFORM_BANK, e.amount())));
     }
 

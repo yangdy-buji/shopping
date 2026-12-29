@@ -222,7 +222,7 @@ class RevenuePostingRulesTest {
         Journal adjustDown = PostingRules.forShippingLabel(label("ADJUSTMENT", "-0.50", 1L));
         assertThat(amount(adjustDown, "SELF_LOGISTICS_COST", "C")).isEqualTo(Money.usd("0.50"));
         Journal merchant = PostingRules.forShippingLabel(label("PURCHASE", "5.00", 9L));
-        assertThat(amount(merchant, "LOGISTICS_RECEIVABLE:9", "D")).isEqualTo(Money.usd("5.00"));
+        assertThat(amount(merchant, "SELLER_PENDING:9", "D")).isEqualTo(Money.usd("5.00"));
         assertThat(PostingRules.forShippingLabel(label("PURCHASE", "0", 1L))).isNull();
     }
 
@@ -255,6 +255,6 @@ class RevenuePostingRulesTest {
         Journal manual = PostingRules.forCompensation(comp("SELLER", 1L, null, "MANUAL"));
         assertThat(amount(manual, "PLATFORM_BANK", "C")).isEqualTo(Money.usd("20.00"));
         Journal merchant = PostingRules.forCompensation(comp("SELLER", 9L, 5L, "COUPON"));
-        assertThat(amount(merchant, "COMPENSATION_ADVANCE", "D")).isEqualTo(Money.usd("20.00"));
+        assertThat(amount(merchant, "SELLER_PENDING:9", "D")).isEqualTo(Money.usd("20.00"));
     }
 }
