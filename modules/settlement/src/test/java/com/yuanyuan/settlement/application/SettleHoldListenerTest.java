@@ -130,8 +130,22 @@ class SettleHoldListenerTest {
 
     private static AftersaleCreated created(long seller) {
         return new AftersaleCreated(
-                "e", "AS1", NOW, "AS1", "S-third", "P", 1, seller, "REFUND", "BUYER", null, null, null, List.of(), null,
-                "");
+                "e",
+                "AS1",
+                NOW,
+                "AS1",
+                "S-third",
+                "P",
+                1,
+                seller,
+                "REFUND",
+                "BUYER",
+                null,
+                null,
+                null,
+                List.of(),
+                null,
+                "us.retail");
     }
 
     private static AftersaleRefunded refunded(long seller) {
@@ -161,30 +175,32 @@ class SettleHoldListenerTest {
                 false,
                 null,
                 null,
-                "");
+                "us.retail");
     }
 
     private static AftersaleReshipped reshipped(long seller) {
-        return new AftersaleReshipped("e", "AS1", NOW, "AS1", "S-third", 1, seller, "DL1", List.of(), null, null, "");
+        return new AftersaleReshipped(
+                "e", "AS1", NOW, "AS1", "S-third", 1, seller, "DL1", List.of(), null, null, "us.retail");
     }
 
     private static AftersaleClosed closedAftersale(String orderNo) {
-        return new AftersaleClosed("e", "AS1", NOW, "AS1", orderNo, 1, "BUYER_CANCEL", "");
+        return new AftersaleClosed("e", "AS1", NOW, "AS1", orderNo, 1, "BUYER_CANCEL", "us.retail");
     }
 
     private static DisputeOpened disputeOpened(String parent) {
-        return new DisputeOpened("e", "D1", NOW, "D1", "PAY1", parent, "T1", Money.usd("1"), "fraud", null, 1L, "");
+        return new DisputeOpened(
+                "e", "D1", NOW, "D1", "PAY1", parent, "T1", Money.usd("1"), "fraud", null, 1L, "us.retail");
     }
 
     private static DisputeClosed disputeClosed(String outcome) {
-        return new DisputeClosed("e", "D1", NOW, "D1", "PAY1", "P-mixed", "T1", outcome, Money.usd("1"), "");
+        return new DisputeClosed("e", "D1", NOW, "D1", "PAY1", "P-mixed", "T1", outcome, Money.usd("1"), "us.retail");
     }
 
     private static OrderCompleted completed(String orderNo, long seller, Instant at) {
-        return new OrderCompleted("e", orderNo, NOW, "P", 1, seller, "AUTO", at, null, null, List.of(), "");
+        return new OrderCompleted("e", orderNo, NOW, "P", 1, seller, "AUTO", at, null, null, List.of(), "us.retail");
     }
 
     private static OrderClosed closedOrder(boolean paid) {
-        return new OrderClosed("e", "S-third", NOW, "P", 1, THIRD, "CANCEL", paid, List.of(), "");
+        return new OrderClosed("e", "S-third", NOW, "P", 1, THIRD, "CANCEL", paid, List.of(), "us.retail");
     }
 }
