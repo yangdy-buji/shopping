@@ -4,7 +4,8 @@
   "workspaces": [
     "api-client",
     "buyer-web",
-    "admin-web"
+    "admin-web",
+    "seller-web"
   ],
   "engines": {
     "node": ">=22"

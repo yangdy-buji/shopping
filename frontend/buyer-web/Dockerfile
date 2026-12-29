@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 COPY api-client/package.json api-client/
 COPY buyer-web/package.json buyer-web/
 COPY admin-web/package.json admin-web/
+COPY seller-web/package.json seller-web/
 RUN npm ci --workspace buyer-web --include-workspace-root
 COPY api-client/ api-client/
 COPY buyer-web/ buyer-web/
