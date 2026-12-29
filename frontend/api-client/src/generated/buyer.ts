@@ -4742,6 +4742,7 @@ export interface components {
             priceHidden?: boolean;
             purchasable?: boolean;
             returnPolicy?: components["schemas"]["Returns"];
+            seller?: components["schemas"]["SellerInfo"];
             sellerId?: string;
             shopId?: string;
             shopName?: string;
@@ -5551,6 +5552,15 @@ export interface components {
             size?: number;
             /** Format: int64 */
             total?: number;
+        };
+        SellerInfo: {
+            address?: string;
+            email?: string;
+            homeAddress?: boolean;
+            legalName?: string;
+            phone?: string;
+            registrationNo?: string | null;
+            shopName?: string;
         };
         SendOtpRequest: {
             challengeToken?: string;

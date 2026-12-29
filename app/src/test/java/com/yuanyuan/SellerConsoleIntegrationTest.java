@@ -29,7 +29,9 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -44,6 +46,9 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
 
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    ApplicationContext context;
 
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     String sellerId;
@@ -415,6 +420,96 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
 
     @Test
     @Order(6)
+    void buyersSeeWhoSellsAndUnconfirmedProfilesTakeListingsDown() throws Exception {
+        String family = jdbc.sql("SELECT family_id FROM product WHERE id = ?")
+                .param(productId)
+                .query(String.class)
+                .single();
+        JsonNode seller = ok(new Browser().get("/api/buyer/v1/product-families/" + family + "?v=" + productId))
+                .at("/offers/0/seller");
+        assertThat(seller.get("legalName").asString()).isEqualTo("Acme LLC");
+        assertThat(seller.get("address").asString()).isEqualTo("1 Main St, San Francisco, CA 94105, US");
+        assertThat(seller.get("phone").asString()).isEqualTo("+1 415 555 0100");
+        assertThat(seller.get("email").asString()).isEqualToIgnoringCase(ownerEmail);
+        assertThat(seller.path("registrationNo").asString("")).as("税号不公示").isEmpty();
+
+        // 刚审核过：不用确认，任务也不动它
+        review();
+        assertThat(ok(owner.get(SELLER + "/onboarding")).at("/review/dueSoon").asBoolean())
+                .isFalse();
+        // 到期前 30 天内提醒一次，不重复
+        confirmedDaysAgo(340);
+        review();
+        review();
+        await().atMost(Duration.ofSeconds(20)).until(() -> reviewMails() >= 1);
+        assertThat(mail.last(ownerEmail.toLowerCase(), "Please confirm").textBody())
+                .contains("seller.example.test");
+        assertThat(reviewMails()).isEqualTo(1);
+        // 到期再提醒，满 10 天才暂停
+        confirmedDaysAgo(366);
+        jdbc.sql("UPDATE seller SET profile_reminded_at = profile_reminded_at - INTERVAL 20 DAY WHERE id = ?")
+                .param(sellerId)
+                .update();
+        review();
+        await().atMost(Duration.ofSeconds(20)).until(() -> reviewMails() == 2);
+        review();
+        assertThat(sellerStatus()).isEqualTo("ACTIVE");
+        jdbc.sql("UPDATE seller SET profile_confirmed_at = profile_confirmed_at - INTERVAL 11 DAY,"
+                        + " profile_reminded_at = profile_reminded_at - INTERVAL 11 DAY WHERE id = ?")
+                .param(sellerId)
+                .update();
+        review();
+        assertThat(sellerStatus()).isEqualTo("SUSPENDED");
+        await().atMost(Duration.ofSeconds(20)).until(() -> offerStatus().equals("OFF_SHELF"));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(mail.sent).anySatisfy(m -> {
+                    assertThat(m.to()).isEqualToIgnoringCase(ownerEmail);
+                    assertThat(m.subject()).contains("taken down");
+                    assertThat(m.textBody()).contains("not confirmed in time");
+                }));
+        assertThat(ok(admin.get(ADMIN + "/" + sellerId)).at("/review/suspended").asBoolean())
+                .isTrue();
+
+        // 确认后恢复经营，商品自己重新上架
+        JsonNode confirmed = ok(owner.send("POST", SELLER + "/onboarding/confirm", Map.of()));
+        assertThat(confirmed.at("/review/dueSoon").asBoolean()).isFalse();
+        assertThat(sellerStatus()).isEqualTo("ACTIVE");
+        ok(owner.send("POST", SELLER + "/offers/on-shelf", Map.of("offerIds", List.of(offerId))));
+        assertThat(offerStatus()).isEqualTo("ON_SHELF");
+    }
+
+    void review() {
+        ReflectionTestUtils.invokeMethod(context.getBean("profileReviewService"), "run");
+    }
+
+    void confirmedDaysAgo(int days) {
+        jdbc.sql("UPDATE seller SET profile_confirmed_at = UTC_TIMESTAMP(3) - INTERVAL ? DAY WHERE id = ?")
+                .params(days, sellerId)
+                .update();
+    }
+
+    long reviewMails() {
+        return mail.sent.stream()
+                .filter(m -> m.to().equalsIgnoreCase(ownerEmail) && m.subject().startsWith("Please confirm"))
+                .count();
+    }
+
+    String sellerStatus() {
+        return jdbc.sql("SELECT status FROM seller WHERE id = ?")
+                .param(sellerId)
+                .query(String.class)
+                .single();
+    }
+
+    String offerStatus() {
+        return jdbc.sql("SELECT status FROM offer WHERE id = ?")
+                .param(offerId)
+                .query(String.class)
+                .single();
+    }
+
+    @Test
+    @Order(7)
     void suspensionTakesEverythingOffTheShelf() throws Exception {
         ok(status(sellerId, "SUSPENDED"));
         assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")

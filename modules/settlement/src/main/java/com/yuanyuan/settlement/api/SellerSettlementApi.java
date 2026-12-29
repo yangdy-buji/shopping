@@ -127,6 +127,16 @@ public interface SellerSettlementApi {
         }
     }
 
-    /** @param holdType AFTERSALE / DISPUTE；@param amount 该订单被暂停的货款 */
-    record HoldView(String holdType, String refNo, long sellerId, String orderNo, Money amount, Instant heldAt) {}
+    /**
+     * @param holdType AFTERSALE / DISPUTE
+     * @param amount 该订单被暂停的货款；败诉的拒付还包括已入单或已付的部分
+     * @param lost 拒付已败诉或接受，等平台决定由谁承担（#1069）
+     */
+    record HoldView(
+            String holdType, String refNo, long sellerId, String orderNo, Money amount, Instant heldAt, boolean lost) {
+
+        public HoldView(String holdType, String refNo, long sellerId, String orderNo, Money amount, Instant heldAt) {
+            this(holdType, refNo, sellerId, orderNo, amount, heldAt, false);
+        }
+    }
 }

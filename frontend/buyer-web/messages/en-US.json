@@ -1300,6 +1300,18 @@
       "similarItems": "Similar items",
       "seePriceInCart": "See price in cart",
       "uSD": "USD"
+    },
+    "sellerInfo": {
+      "title": "About the seller",
+      "legalName": "Business name",
+      "address": "Address",
+      "homeAddress": "Only the state is shown because this seller works from home.",
+      "phone": "Phone",
+      "email": "Email",
+      "registrationNo": "Registration number",
+      "report": "Suspicious activity? Report it to us",
+      "reportOnline": "Report online",
+      "reportPhone": "or call {phone}"
     }
   },
   "promotion": {

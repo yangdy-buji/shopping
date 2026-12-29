@@ -1078,6 +1078,27 @@
         ]
       }
     },
+    "/api/seller/v1/onboarding/confirm": {
+      "post": {
+        "operationId": "sellerProfileConfirm",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingState"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "确认资料没有变化（定期复核）；因逾期被暂停的同时恢复经营",
+        "tags": [
+          "seller-onboarding"
+        ]
+      }
+    },
     "/api/seller/v1/onboarding/documents": {
       "get": {
         "operationId": "sellerDocumentUrl",
@@ -2081,6 +2102,10 @@
           "application": {
             "type": "null",
             "$ref": "#/components/schemas/SellerApplicationJson"
+          },
+          "review": {
+            "type": "null",
+            "$ref": "#/components/schemas/ProfileReview"
           }
         }
       },
@@ -2242,6 +2267,25 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProfileReview": {
+        "type": "object",
+        "properties": {
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueSoon": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
           }
         }
       },
@@ -3749,11 +3793,17 @@
               "$ref": "#/components/schemas/SellerDocument"
             }
           },
+          "homeAddress": {
+            "type": "boolean"
+          },
           "legalName": {
             "type": "string"
           },
           "payout": {
             "$ref": "#/components/schemas/SellerPayout"
+          },
+          "publicEmail": {
+            "type": "string"
           },
           "registrationNo": {
             "type": "string"

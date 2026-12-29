@@ -37,3 +37,9 @@
 
 ## 多商家打底（变更 iteration-5 #1063）
 - `seller.cooperation_mode`（SELF / CONSIGNMENT / MARKETPLACE），`SellerView.cooperationMode`；交易下单时读取并快照
+
+## 商家公示与资料定期复核（变更 iteration-5 #1069）
+- `SellerOnboardingApi.disclosure`：取最近一次审核通过的资料给买家看；住宅地址只给省州与国家（`ProfileRules.publicAddress`），美国站不返回税号
+- `ProfileReviewService` + `ProfileReviewJob`（`merchant.profile-review`）：到期前 30 天与到期各发一次 `SellerProfileReviewDue`，到期满 10 天没确认发 `SellerSuspended` 并暂停；期限 `shop.seller.profile-review-days`
+- 只有逾期造成的暂停（`seller.suspend_reason`）会在确认后自动恢复，运营手动暂停的不会
+- 测试：`ProfileRulesTest`；app `SellerConsoleIntegrationTest`

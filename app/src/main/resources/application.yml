@@ -269,6 +269,8 @@ shop:
     base-url: ${SELLER_BASE_URL:http://localhost:8003}
     # 给商家开收款账户并转账的支付提供方（iteration-5 #1068）；为空时只能线下付款后登记
     payout-provider: stripe
+    # 商家资料多少天核对一次（iteration-5 #1069）：美国站按 INFORM 法案每年一次
+    profile-review-days: 365
   open:
     # 技能包、agent-skills.json、llms.txt 中的公网根地址（open.{base}）；为空取请求的根地址
     public-base-url: ${OPEN_PUBLIC_BASE_URL:}

@@ -215,6 +215,22 @@ describe("商家结算", () => {
     await waitFor(() => expect(posts()[0]).toMatchObject({ path: `${base}/holds/DISPUTE/D1/release`, body: { reason: "平台承担" } }));
   });
 
+  it("败诉的拒付可以由商家承担，没败诉的不行", async () => {
+    const hold = { holdType: "DISPUTE", sellerId: "9", amount: usd("36.00"), heldAt: "2026-12-01T00:00:00Z" };
+    serve(
+      writer,
+      { path: `${base}/holds`, body: [{ ...hold, refNo: "D1", orderNo: "S1" }, { ...hold, refNo: "D2", orderNo: "S2", lost: usd("36.00") }] },
+      { method: "POST", path: `${base}/holds/DISPUTE/D2/charge`, body: [] },
+    );
+    renderPage(<SellerSettlementPage />, "/?tab=holds");
+    expect(await screen.findByText("拒付（已败诉）")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "由商家承担" }));
+    const dialog = await lastDialog();
+    fill(dialog, "理由", "商家没发货");
+    ok(dialog);
+    await waitFor(() => expect(posts()[0]).toMatchObject({ path: `${base}/holds/DISPUTE/D2/charge`, body: { reason: "商家没发货" } }));
+  });
+
   it("向商家收取的调账按负数提交", async () => {
     serve(writer, { path: `${base}/adjustments`, body: { items: [], total: 0 } }, { method: "POST", path: `${base}/9/adjustments`, body: {} });
     renderPage(<SellerSettlementPage />, "/?tab=adjustments");

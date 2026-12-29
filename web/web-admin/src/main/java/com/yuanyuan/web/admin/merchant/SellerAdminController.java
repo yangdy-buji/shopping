@@ -14,6 +14,7 @@ import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.merchant.api.SellerAccountApi.StaffView;
 import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.ApplicationView;
+import com.yuanyuan.merchant.api.SellerOnboardingApi.ProfileReview;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerDetail;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerPayout;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerProfile;
@@ -30,6 +31,7 @@ import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -117,7 +119,10 @@ class SellerAdminController {
     }
 
     record SellerDetailJson(
-            SellerJson seller, List<SellerApplicationAdminJson> applications, List<SellerStaffAdminJson> staff) {}
+            SellerJson seller,
+            List<SellerApplicationAdminJson> applications,
+            List<SellerStaffAdminJson> staff,
+            @Schema(nullable = true) ProfileReview review) {}
 
     record InviteSellerRequest(
             String sellerName, CooperationMode cooperationMode, String ownerEmail, String ownerName) {
@@ -369,7 +374,7 @@ class SellerAdminController {
                 s.createdAt());
     }
 
-    private static SellerDetailJson view(SellerDetail d) {
+    private SellerDetailJson view(SellerDetail d) {
         return new SellerDetailJson(
                 json(d.seller()),
                 d.applications().stream()
@@ -392,6 +397,7 @@ class SellerAdminController {
                                 s.status(),
                                 s.lastLoginAt(),
                                 s.createdAt()))
-                        .toList());
+                        .toList(),
+                onboarding.profileReview(d.seller().sellerId()).orElse(null));
     }
 }

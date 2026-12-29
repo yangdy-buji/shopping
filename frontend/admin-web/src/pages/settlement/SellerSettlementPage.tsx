@@ -358,11 +358,12 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
 function HoldsTab({ canWrite }: { canWrite: boolean }) {
   const submit = useSubmit();
   const [releasing, setReleasing] = useState<SellerHold>();
+  const [charging, setCharging] = useState<SellerHold>();
   const q = useQuery({ queryKey: [KEY, "holds"], queryFn: api.holds });
   return (
     <>
       <Typography.Paragraph type="secondary">
-        {t("售后处理完会自动解除。拒付胜诉自动解除；败诉或接受拒付后，决定由谁承担，再手动解除。")}
+        {t("售后处理完会自动解除。拒付胜诉自动解除；败诉后请决定：由商家承担就从货款里扣，由平台承担就解除暂停。")}
       </Typography.Paragraph>
       <Table<SellerHold>
         rowKey={(r) => `${r.holdType}-${r.refNo}-${r.orderNo}`}
@@ -371,7 +372,7 @@ function HoldsTab({ canWrite }: { canWrite: boolean }) {
         scroll={{ x: "max-content" }}
         columns={[
           { title: t("商家"), render: (_, r) => seller(r) },
-          { title: t("原因"), dataIndex: "holdType", render: (v: string) => (v === "DISPUTE" ? t("拒付") : t("售后")) },
+          { title: t("原因"), dataIndex: "holdType", render: (v: string, r) => (v === "DISPUTE" ? (r.lost ? t("拒付（已败诉）") : t("拒付")) : t("售后")) },
           { title: t("单号"), dataIndex: "refNo" },
           { title: t("子单号"), dataIndex: "orderNo" },
           { title: t("暂停金额"), dataIndex: "amount", render: fmt },
@@ -380,9 +381,16 @@ function HoldsTab({ canWrite }: { canWrite: boolean }) {
             title: t("操作"),
             render: (_, r) =>
               canWrite ? (
-                <Button size="small" onClick={() => setReleasing(r)}>
-                  {t("解除暂停")}
-                </Button>
+                <Space>
+                  {r.lost && (
+                    <Button size="small" danger onClick={() => setCharging(r)}>
+                      {t("由商家承担")}
+                    </Button>
+                  )}
+                  <Button size="small" onClick={() => setReleasing(r)}>
+                    {t("解除暂停")}
+                  </Button>
+                </Space>
               ) : null,
           },
         ]}
@@ -393,6 +401,14 @@ function HoldsTab({ canWrite }: { canWrite: boolean }) {
           note={t("解除后这笔货款会进入下一张结算单，付给商家。")}
           onSubmit={(reason) => submit(() => api.releaseHold(releasing, reason), t("已解除"))}
           onClose={() => setReleasing(undefined)}
+        />
+      )}
+      {charging && (
+        <ReasonModal
+          title={t("由商家承担")}
+          note={t("被银行扣走的货款会记到这个商家账上，在下一张结算单里扣。这次拒付涉及的该商家订单会一起处理，不能撤销。")}
+          onSubmit={(reason) => submit(() => api.chargeDispute(charging, reason), t("已记到商家账上"))}
+          onClose={() => setCharging(undefined)}
         />
       )}
     </>

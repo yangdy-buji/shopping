@@ -37,6 +37,7 @@ public enum SettlementError implements ErrorCode {
     SETTLE_ADJUSTMENT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Adjustment not found."),
     SETTLE_ADJUSTMENT_STATE(ErrorCategory.CONFLICT, "This adjustment has already been reviewed."),
     SETTLE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
+    SETTLE_DISPUTE_NOT_LOST(ErrorCategory.CONFLICT, "This dispute has not been lost or accepted yet."),
     SETTLE_HOLD_NOT_FOUND(ErrorCategory.NOT_FOUND, "This hold does not exist or has been released."),
     /** 自营商家不参与商家结算。 */
     SETTLE_SELLER_INVALID(ErrorCategory.INVALID_ARGUMENT, "This seller has no settlement."),

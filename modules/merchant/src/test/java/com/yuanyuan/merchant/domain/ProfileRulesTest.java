@@ -62,6 +62,45 @@ class ProfileRulesTest {
     }
 
     @Test
+    void homeAddressesAreOnlyPartlyPublished() {
+        assertThat(ProfileRules.publicAddress(US, false)).isEqualTo("1 Main St, SF, CA 94105, US");
+        assertThat(ProfileRules.publicAddress(US, true)).isEqualTo("CA, US");
+        assertThat(ProfileRules.publicAddress(CN, false)).isEqualTo("浙江省杭州市测试路 1 号");
+        assertThat(ProfileRules.publicAddress(CN, true)).isEqualTo("浙江省");
+    }
+
+    @Test
+    void onlyIndividualsMayHideTheAddressAndTheEmailIsChecked() {
+        SellerProfile p = withPublic(profile("INDIVIDUAL", null, US, null, LICENSE), " shop@example.test ", true);
+        SellerProfile ok = ProfileRules.check(p, 7, CooperationMode.MARKETPLACE, false);
+        assertThat(ok.homeAddress()).isTrue();
+        assertThat(ok.publicEmail()).isEqualTo("shop@example.test");
+        SellerProfile company = withPublic(profile("COMPANY", "12-3456789", US, null, LICENSE), null, true);
+        assertThat(ProfileRules.check(company, 7, CooperationMode.MARKETPLACE, false)
+                        .homeAddress())
+                .isFalse();
+        assertThat(field(withPublic(p, "nope", false), CooperationMode.MARKETPLACE, false))
+                .isEqualTo("publicEmail");
+    }
+
+    static SellerProfile withPublic(SellerProfile p, String email, boolean home) {
+        return new SellerProfile(
+                p.businessType(),
+                p.legalName(),
+                p.shopName(),
+                p.registrationNo(),
+                p.categories(),
+                p.contactName(),
+                p.contactPhone(),
+                p.businessAddress(),
+                p.returnAddress(),
+                p.payout(),
+                p.documents(),
+                email,
+                home);
+    }
+
+    @Test
     void documentsMustBelongToTheSeller() {
         assertThat(ProfileRules.isDocumentKey(LICENSE.key(), 7)).isTrue();
         assertThat(ProfileRules.isDocumentKey(LICENSE.key(), 8)).isFalse();

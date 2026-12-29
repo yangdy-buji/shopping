@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.Money;
@@ -28,12 +30,14 @@ import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.events.trade.OrderPaid.AmountDetailBrief;
+import com.yuanyuan.settlement.api.OpsSettlementApi;
 import com.yuanyuan.settlement.infrastructure.ClearingMapper;
 import com.yuanyuan.settlement.infrastructure.ClearingMapper.EntryRow;
 import com.yuanyuan.settlement.infrastructure.ClearingMapper.RuleRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper.RecognitionRow;
+import com.yuanyuan.settlement.infrastructure.SellerBillMapper;
 import com.yuanyuan.trade.api.DisputeLossQueryApi;
 import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import java.math.BigDecimal;
@@ -453,5 +457,71 @@ class SellerSettlementFlowTest {
         assertBalance("MARKETING_EXPENSE", "0");
         assertBalance("DISPUTE_LOSS", "-101.99");
         assertThat(entryTotal()).isEqualByComparingTo("0");
+    }
+
+    /** 已发货后败诉：先整笔记拒付损失，再由商家承担。 */
+    List<OpsSettlementApi.DisputeCharge> lostAfterShipping(String amount, String tax) {
+        SellerBillMapper bills = mock(SellerBillMapper.class);
+        SellerBillMapper.LostDisputeRow d = new SellerBillMapper.LostDisputeRow();
+        d.refNo = "DP1";
+        d.parentOrderNo = "P1";
+        d.lostAmount = new BigDecimal(amount);
+        d.currency = "USD";
+        when(bills.lockDispute("DP1")).thenReturn(d);
+        DisputeLossQueryApi loss = mock(DisputeLossQueryApi.class);
+        when(loss.lostParts("DP1", "P1", Money.usd(amount)))
+                .thenReturn(List.of(new DisputeLossQueryApi.LostPart("S1", Money.usd(amount), Money.usd(tax))));
+        List<OpsSettlementApi.DisputeCharge> out = new DisputeChargeService(
+                        bills, recognitions, clearing, ledger, loss, clock)
+                .charge("DP1", "not as described", 7);
+        verify(bills).releaseHoldByRef(eq("DISPUTE"), eq("DP1"), eq("not as described"), eq(7L), any());
+        return out;
+    }
+
+    @Test
+    void sellerBearsAFullyLostDisputeAfterShipping() {
+        ledger.on(paid(CooperationMode.MARKETPLACE, "109.59", example()));
+        deliver();
+        assertThat(lostAfterShipping("109.59", "7.60")).singleElement().satisfies(c -> {
+            assertThat(c.sellerId()).isEqualTo(SELLER);
+            assertThat(c.amount()).isEqualTo(Money.usd("96.29"));
+        });
+        assertBalance("SELLER_PENDING:9", "0");
+        assertBalance("COMMISSION_INCOME", "0");
+        assertBalance("MARKETING_EXPENSE", "0");
+        assertBalance("DISPUTE_LOSS", "-101.99");
+        assertThat(entryTotal()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void partlyLostDisputeTakesBackTheSameShareOfCommission() {
+        ledger.on(paid(CooperationMode.MARKETPLACE, "109.59", example()));
+        deliver();
+        // 101.99 货款里被扣回一半
+        Money charged = lostAfterShipping("51.00", "0.00").getFirst().amount();
+        assertThat(charged.amount()).isBetween(new BigDecimal("48.10"), new BigDecimal("48.20"));
+        assertThat(balances.get("SELLER_PENDING:9").negate()).isEqualByComparingTo(entryTotal());
+        assertThat(entryTotal()).isEqualByComparingTo(new BigDecimal("96.29").subtract(charged.amount()));
+    }
+
+    @Test
+    void consignmentChargeReducesTheCostOfGoods() {
+        ledger.on(paid(CooperationMode.CONSIGNMENT, "109.59", example()));
+        deliver();
+        lostAfterShipping("109.59", "7.60");
+        assertBalance("SELLER_PENDING:9", "0");
+        assertBalance("CONSIGNMENT_COGS", "0");
+        assertThat(rows.get("S1").costBooked).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void onlyLostDisputesCanBeCharged() {
+        SellerBillMapper bills = mock(SellerBillMapper.class);
+        DisputeChargeService s =
+                new DisputeChargeService(bills, recognitions, clearing, ledger, mock(DisputeLossQueryApi.class), clock);
+        assertThatThrownBy(() -> s.charge("DP1", "r", 7)).hasFieldOrPropertyWithValue("code", "SETTLE_HOLD_NOT_FOUND");
+        when(bills.lockDispute("DP1")).thenReturn(new SellerBillMapper.LostDisputeRow());
+        assertThatThrownBy(() -> s.charge("DP1", "r", 7))
+                .hasFieldOrPropertyWithValue("code", "SETTLE_DISPUTE_NOT_LOST");
     }
 }

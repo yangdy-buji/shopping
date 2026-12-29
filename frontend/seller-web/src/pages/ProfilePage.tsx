@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, ApiError } from "@yuanyuan/api-client";
-import { Alert, App, Card, Flex, Input, Radio, Select, Skeleton, Upload } from "antd";
+import { Alert, App, Card, Checkbox, Flex, Input, Radio, Select, Skeleton, Upload } from "antd";
 import { useState } from "react";
 import { sellerApi, uploadDocument, type S } from "../api";
 import { t } from "../i18n";
@@ -32,6 +32,7 @@ const FIELD: Record<string, string> = {
   payout: t("收款账户"),
   businessAddress: t("经营地址"),
   returnAddress: t("退货地址"),
+  publicEmail: t("对外邮箱"),
 };
 
 export function ProfilePage() {
@@ -50,8 +51,25 @@ export function ProfilePage() {
           description={a.status === "SUBMITTED" ? t("平台正在审核，结果会发到你的邮箱。审核期间不能修改。") : a.status === "REJECTED" ? t("退回原因：{{note}}。修改后可以重新提交。", { note: a.reviewNote }) : t("修改资料后需要重新审核，审核期间店铺照常经营。")}
         />
       )}
+      <ReviewNotice review={q.data?.review} canConfirm={a?.status !== "SUBMITTED"} />
       <ProfileForm key={a?.applicationId ?? "new"} profile={a?.profile} readOnly={a?.status === "SUBMITTED"} />
     </>
+  );
+}
+
+/** 资料要定期确认（iteration-5 #1069）：到期前提醒，逾期会被暂停，确认后恢复。 */
+export function ReviewNotice({ review, canConfirm }: { review?: S["OnboardingState"]["review"]; canConfirm: boolean }) {
+  const submit = useSubmit();
+  if (!review || !(review.dueSoon || review.suspended)) return null;
+  return (
+    <Alert
+      style={{ marginBottom: 16 }}
+      showIcon
+      type={review.suspended ? "error" : "warning"}
+      title={review.suspended ? t("店铺已暂停：资料没有按时确认") : t("请在 {{due}} 前确认店铺资料", { due: time(review.dueAt) })}
+      description={review.suspended ? t("商品已下架。确认资料后店铺恢复，再到商品页重新上架。") : t("核对下面的资料。没有变化就点确认；有变化请修改后提交审核。逾期不确认会暂停店铺。")}
+      action={canConfirm && <Button type="primary" onClick={() => submit(() => sellerApi.confirmProfile(), t("已确认"))}>{t("资料没有变化，确认")}</Button>}
+    />
   );
 }
 
@@ -112,10 +130,23 @@ function ProfileForm({ profile, readOnly }: { profile?: Profile; readOnly: boole
           <Form.Item name="contactPhone" label={FIELD.contactPhone} rules={[required]}>
             <Input maxLength={24} />
           </Form.Item>
+          <Form.Item name="publicEmail" label={FIELD.publicEmail} rules={[{ type: "email", message: t("邮箱格式不正确") }]} extra={t("不填就用店长的登录邮箱")}>
+            <Input maxLength={255} />
+          </Form.Item>
         </Flex>
+        <p className="muted" style={{ margin: 0 }}>{china ? t("全称、统一社会信用代码、经营地址、联系电话和对外邮箱会显示在你的商品页上。") : t("全称、经营地址、联系电话和对外邮箱会显示在你的商品页上。登记号不公开。")}</p>
       </Card>
       <Card title={FIELD.businessAddress} style={{ marginBottom: 16 }}>
         <AddressFields name="businessAddress" />
+        <Form.Item noStyle dependencies={["businessType"]}>
+          {({ getFieldValue }) =>
+            getFieldValue("businessType") === "INDIVIDUAL" && (
+              <Form.Item name="homeAddress" valuePropName="checked" style={{ marginBottom: 0 }}>
+                <Checkbox>{t("这是我的住宅地址，只向买家公开所在省州")}</Checkbox>
+              </Form.Item>
+            )
+          }
+        </Form.Item>
       </Card>
       <Card
         title={FIELD.returnAddress}

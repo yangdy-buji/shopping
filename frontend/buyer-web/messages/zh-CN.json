@@ -1300,6 +1300,18 @@
       "similarItems": "相似商品",
       "seePriceInCart": "加入购物车查看价格",
       "uSD": "USD"
+    },
+    "sellerInfo": {
+      "title": "商家信息",
+      "legalName": "经营主体",
+      "address": "经营地址",
+      "homeAddress": "商家在住宅经营，只公示所在省份。",
+      "phone": "联系电话",
+      "email": "联系邮箱",
+      "registrationNo": "统一社会信用代码",
+      "report": "发现可疑行为？向我们举报",
+      "reportOnline": "在线举报",
+      "reportPhone": "或拨打 {phone}"
     }
   },
   "promotion": {

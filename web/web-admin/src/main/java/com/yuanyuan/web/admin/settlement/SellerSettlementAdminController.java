@@ -155,7 +155,11 @@ class SellerSettlementAdminController {
             String sellerName,
             String orderNo,
             MoneyJson amount,
-            Instant heldAt) {}
+            Instant heldAt,
+            boolean lost) {}
+
+    /** @param amount 向该商家收取的金额，正数 */
+    record DisputeChargeJson(String sellerId, String orderNo, MoneyJson amount) {}
 
     record SellerAdjustmentJson(
             String adjustmentNo,
@@ -444,7 +448,8 @@ class SellerSettlementAdminController {
                         names.of(h.sellerId()),
                         h.orderNo(),
                         MoneyJson.of(h.amount()),
-                        h.heldAt()))
+                        h.heldAt(),
+                        h.lost()))
                 .toList();
     }
 
@@ -466,6 +471,33 @@ class SellerSettlementAdminController {
                 r -> new AuditEntry(
                         "settlement:hold:release", "SETTLE_HOLD", r, null, detail("holdType", holdType), reason),
                 http);
+    }
+
+    @Operation(operationId = "sellerDisputeCharge", summary = "败诉的拒付由商家承担：冲回货款并解除暂停，理由必填")
+    @PostMapping("/holds/DISPUTE/{disputeNo}/charge")
+    @RequirePermission(Permissions.SETTLEMENT_SELLER)
+    List<DisputeChargeJson> chargeDispute(
+            @PathVariable String disputeNo, @RequestBody SettlementReasonRequest req, HttpServletRequest http) {
+        long operator = operator(http);
+        String reason = reason(req);
+        return write(
+                        () -> ops.chargeDispute(disputeNo, reason, operator),
+                        r -> new AuditEntry(
+                                "settlement:dispute:charge",
+                                "SETTLE_HOLD",
+                                disputeNo,
+                                null,
+                                detail(
+                                        "charges",
+                                        r.stream()
+                                                .map(c -> c.sellerId() + ":" + c.orderNo() + ":"
+                                                        + c.amount().toPlainString())
+                                                .toList()),
+                                reason),
+                        http)
+                .stream()
+                .map(c -> new DisputeChargeJson(String.valueOf(c.sellerId()), c.orderNo(), MoneyJson.of(c.amount())))
+                .toList();
     }
 
     // ---- 调账 ----

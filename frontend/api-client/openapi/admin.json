@@ -24244,6 +24244,50 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/sellers/holds/DISPUTE/{disputeNo}/charge": {
+      "post": {
+        "operationId": "sellerDisputeCharge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "disputeNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DisputeChargeJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "败诉的拒付由商家承担：冲回货款并解除暂停，理由必填",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/sellers/holds/{holdType}/{refNo}/release": {
       "post": {
         "operationId": "sellerHoldRelease",
@@ -37580,6 +37624,20 @@
           }
         }
       },
+      "DisputeChargeJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          }
+        }
+      },
       "DisputeDetail": {
         "type": "object",
         "properties": {
@@ -45365,6 +45423,25 @@
           }
         }
       },
+      "ProfileReview": {
+        "type": "object",
+        "properties": {
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueSoon": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        }
+      },
       "PromoCodeBatchItem": {
         "type": "object",
         "properties": {
@@ -49503,6 +49580,10 @@
               "$ref": "#/components/schemas/SellerApplicationAdminJson"
             }
           },
+          "review": {
+            "type": "null",
+            "$ref": "#/components/schemas/ProfileReview"
+          },
           "seller": {
             "$ref": "#/components/schemas/SellerJson"
           },
@@ -49594,6 +49675,9 @@
           },
           "holdType": {
             "type": "string"
+          },
+          "lost": {
+            "type": "boolean"
           },
           "orderNo": {
             "type": "string"
@@ -49726,11 +49810,17 @@
               "$ref": "#/components/schemas/SellerDocument"
             }
           },
+          "homeAddress": {
+            "type": "boolean"
+          },
           "legalName": {
             "type": "string"
           },
           "payout": {
             "$ref": "#/components/schemas/SellerPayout"
+          },
+          "publicEmail": {
+            "type": "string"
           },
           "registrationNo": {
             "type": "string"

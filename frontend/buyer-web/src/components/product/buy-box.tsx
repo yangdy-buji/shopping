@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 
 /**
  * 购买区：库存状态、配送与退货、保修、加入购物车与立即购买（迭代 2）。停产、缺货、不可购买时按钮禁用并说明原因。
- * 配送方标识：一期只有自营（平台配送）。
+ * 发货地只在自营商品上写：第三方商家从自己的仓库发货（iteration-5 #1069）。
  */
 export function BuyBox({
   page,
@@ -99,7 +99,7 @@ export function BuyBox({
               {offer.shopName}
             </Assurance>
           )}
-          {showShipsFrom && offer.fulfillmentType === "PHYSICAL" && (
+          {showShipsFrom && !offer.seller && offer.fulfillmentType === "PHYSICAL" && (
             <Assurance icon={TRUST_ICONS.box} term={tr("shipsFrom")}>{tr("ourWarehouse")}</Assurance>
           )}
           {offer.warranty && (

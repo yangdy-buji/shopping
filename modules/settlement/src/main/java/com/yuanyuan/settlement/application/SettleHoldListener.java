@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
  * 第三方商家货款的暂停与放款时点（资金与结算 §4.1；iteration-5 #1064）。
  *
  * <ul>
- *   <li>售后从建单到终态（退款、补发、关闭）期间，该子单不进结算单；拒付从开立起整个父单暂停，胜诉才自动解除，败诉或接受由运营决定后手动解除
+ *   <li>售后从建单到终态（退款、补发、关闭）期间，该子单不进结算单；拒付从开立起整个父单暂停，胜诉才自动解除，败诉或接受记下金额，由运营决定由谁承担（#1069）
  *   <li>建立与解除可能乱序到达：以（类型，单号）唯一，先到的解除直接写成已解除
  *   <li>没有签收记录就完成或关闭的已付款订单，按完成 / 关闭时间定放款时点，否则清分永远等不到出账
  * </ul>
@@ -94,8 +94,19 @@ class SettleHoldListener {
 
     @ApplicationModuleListener
     void on(DisputeClosed e) {
-        if ("WON".equals(e.outcome()) && hasThirdParty(e.parentOrderNo())) {
+        if (!hasThirdParty(e.parentOrderNo())) {
+            return;
+        }
+        if ("WON".equals(e.outcome())) {
             bills.releaseHold(ids.nextId(), DISPUTE, e.disputeNo(), "", e.parentOrderNo(), "WON", now());
+        } else if (e.amount() != null) {
+            bills.disputeLost(
+                    ids.nextId(),
+                    e.disputeNo(),
+                    e.parentOrderNo(),
+                    e.amount().amount(),
+                    e.amount().currency().getCurrencyCode(),
+                    now());
         }
     }
 

@@ -218,12 +218,13 @@ class SellerBillIntegrationTest {
 
         BillView second = ops.createBill(seller, 7);
         amount(second.netAmount(), "117.00");
+        BigDecimal bankBefore = credit("PLATFORM_BANK");
         BillView paid = ops.payBill(second.billNo(), today, "BANK-1", 7);
         assertThat(paid.status()).isEqualTo("PAID");
         assertThat(paid.payReference()).isEqualTo("BANK-1");
         amount(sellers.balance(seller).settled(), "117.00");
         assertThat(credit("SELLER_PENDING:" + seller)).isEqualByComparingTo("-117.00");
-        assertThat(credit("PLATFORM_BANK")).isEqualByComparingTo("117.00");
+        assertThat(credit("PLATFORM_BANK").subtract(bankBefore)).isEqualByComparingTo("117.00");
         assertThatThrownBy(() -> ops.voidBill(second.billNo(), "late", 7))
                 .hasFieldOrPropertyWithValue("code", "SETTLE_BILL_STATE");
     }
@@ -255,9 +256,36 @@ class SellerBillIntegrationTest {
             assertThat(h.holdType()).isEqualTo("DISPUTE");
             assertThat(h.orderNo()).isEqualTo("SH2");
         });
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(sellers.holds(seller))
+                        .singleElement()
+                        .satisfies(h -> assertThat(h.lost()).isTrue()));
         ops.releaseHold("DISPUTE", "DP1", "platform covers it", 7);
         amount(ops.createBill(seller, 7).netAmount(), "9.00");
         assertThatThrownBy(() -> ops.releaseHold("DISPUTE", "DP1", "again", 7))
+                .hasFieldOrPropertyWithValue("code", "SETTLE_HOLD_NOT_FOUND");
+    }
+
+    @Test
+    void lostDisputeOnAPaidOrderIsStillListedUntilSomeoneDecides() {
+        long seller = 8261;
+        entry(seller, "SL1", "SALE", "10.00", "1.00", AT.minus(1, ChronoUnit.DAYS));
+        recognition(seller, "SL1");
+        BillView bill = ops.createBill(seller, 7);
+        ops.payBill(bill.billNo(), LocalDate.now(SiteContext.businessZone()), "BANK-9", 7);
+
+        // 败诉比开立先到；开立事件不能把它改回未败诉
+        publish(new DisputeClosed(
+                "dc2", "DP2", AT, "DP2", "PAY2", "PSL1", "T2", "LOST", Money.usd("10.00"), "vsmall.2c"));
+        awaitHolds(seller, 1);
+        publish(new DisputeOpened(
+                "do2", "DP2", AT, "DP2", "PAY2", "PSL1", "T2", Money.usd("10.00"), "fraud", AT, 42L, "vsmall.2c"));
+        assertThat(sellers.holds(seller))
+                .singleElement()
+                .satisfies(h -> assertThat(h.lost()).isTrue());
+        ops.chargeDispute("DP2", "seller did not ship as described", 7);
+        assertThat(sellers.holds(seller)).isEmpty();
+        assertThatThrownBy(() -> ops.chargeDispute("DP2", "again", 7))
                 .hasFieldOrPropertyWithValue("code", "SETTLE_HOLD_NOT_FOUND");
     }
 
