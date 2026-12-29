@@ -265,7 +265,8 @@ class SellerOnboardingService implements SellerOnboardingApi {
         }
         String returnAddress = JSON.writeValueAsString(sensitive(r).returnAddress());
         if (opening) {
-            applications.insertShop(ids.nextId(), r.sellerId, r.shopName, returnAddress, AFTERSALE_CONFIG, now);
+            // 一个商家一个店铺，店铺 id 等于商家 id（商品模块按此取 offer.shop_id）
+            applications.insertShop(r.sellerId, r.sellerId, r.shopName, returnAddress, AFTERSALE_CONFIG, now);
         } else {
             applications.updateShop(r.sellerId, r.shopName, returnAddress, now);
         }
