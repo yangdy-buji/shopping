@@ -11,6 +11,7 @@
 //   GET  /sns/jscode2session、/sns/oauth2/access_token  小程序 / App 登录换 openid（小程序审计 S5，cn-#59）：校验 appid 与 secret；
 //        code 形如 mock-<名字> 时 openid 由名字决定（同名同一个人），其他 code（开发者工具里 wx.login 的随机值）一律给同一个 openid
 //   POST /wxa/business/getuserphonenumber?access_token=  手机号快速验证组件的 code 换手机号：code 是 11 位大陆号码就用它，否则按 code 派生 139 号段
+// 平台收付通（合单支付、分账、二级商户进件）在 ecommerce.mjs。
 // 签名：设了 WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY 时按官方算法验请求签名（Authorization: WECHATPAY2-SHA256-RSA2048，SHA256withRSA，
 //   签名串 METHOD\nURL\nTIMESTAMP\nNONCE\nBODY\n），不对回 401 SIGN_ERROR；应答与回调用 WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY 签名
 //   （Wechatpay-Timestamp / Nonce / Serial / Signature，序列号 WECHATPAY_MOCK_PUBLIC_KEY_ID）；回调 resource 用 WECHATPAY_MOCK_API_V3_KEY 做 AEAD_AES_256_GCM。
@@ -26,6 +27,7 @@
 import http from 'node:http';
 import { createCipheriv, createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { ecommerceRoutes, freshEcommerce } from './ecommerce.mjs';
 
 export const AUTH_SCHEMA = 'WECHATPAY2-SHA256-RSA2048';
 
@@ -109,7 +111,7 @@ export function createMockServer(options = {}) {
   const refundDelay = Number(options.refundDelayMs ?? env.WECHATPAY_MOCK_REFUND_DELAY_MS ?? 1000);
   const timers = new Set();
 
-  const fresh = () => ({ orders: new Map(), refunds: new Map(), notifications: [], shipping: [], tokens: new Set(), faults: new Map(), seq: 0, bills: new Map() });
+  const fresh = () => ({ orders: new Map(), refunds: new Map(), notifications: [], shipping: [], tokens: new Set(), faults: new Map(), seq: 0, bills: new Map(), ecommerce: freshEcommerce() });
   let state = fresh();
 
   class ApiError extends Error {
@@ -119,6 +121,28 @@ export function createMockServer(options = {}) {
       this.code = code;
     }
   }
+
+  const later = (fn, ms) => {
+    const t = setTimeout(() => {
+      timers.delete(t);
+      Promise.resolve(fn()).catch(() => {});
+    }, ms);
+    timers.add(t);
+  };
+  const ecommerce = ecommerceRoutes({
+    ApiError,
+    mchid,
+    refundDelay,
+    later,
+    now,
+    beijing,
+    yuan,
+    rfc3339,
+    state: () => state,
+    fault: (op) => fault(op),
+    nextId: (p) => nextId(p),
+    notify: (...a) => notify(...a),
+  });
 
   function signedHeaders(body) {
     const ts = String(Math.floor(now() / 1000));
@@ -198,7 +222,7 @@ export function createMockServer(options = {}) {
   }
 
   async function notify(url, eventType, originalType, summary, plain) {
-    const record = { eventType, url, at: new Date(now()).toISOString(), ref: plain.out_refund_no ?? plain.out_trade_no };
+    const record = { eventType, url, at: new Date(now()).toISOString(), ref: plain.out_refund_no ?? plain.out_trade_no ?? plain.combine_out_trade_no };
     if (!url) {
       record.delivered = false;
       record.error = 'no notify_url';
@@ -374,7 +398,7 @@ export function createMockServer(options = {}) {
           '0.00', '0.00', r.refundId, r.outRefundNo, yuan(r.refund), '0.00', 'ORIGINAL', 'SUCCESS', o.description, '', yuan(fee), '0.60%', '0.00', yuan(r.refund), '']);
       }
     }
-    return rows;
+    return [...rows, ...ecommerce.billRows(date)];
   }
 
   function billCsv(rows) {
@@ -448,7 +472,7 @@ export function createMockServer(options = {}) {
   }
 
   function payPage() {
-    const pending = [...state.orders.values()].filter((o) => o.state === 'NOTPAY');
+    const pending = [...[...state.orders.values()].filter((o) => o.state === 'NOTPAY'), ...ecommerce.pending()];
     const rows = pending
       .map((o) => `<tr><td>${o.outTradeNo}</td><td>¥${yuan(o.total)}</td><td>${o.tradeType}</td><td><button onclick="pay('${o.outTradeNo}')">模拟付款</button></td></tr>`)
       .join('');
@@ -459,7 +483,8 @@ export function createMockServer(options = {}) {
 
   /** h5_url 指向的付款页：真实微信在这里拉起微信 App，模拟服务给一个付款按钮；付款或取消后回到下单方追加的 redirect_url（只认 http / https）。 */
   function h5Page(url) {
-    const o = state.orders.get(url.searchParams.get('no') ?? '');
+    const no = url.searchParams.get('no') ?? '';
+    const o = state.orders.get(no) ?? ecommerce.pending().find((c) => c.outTradeNo === no);
     if (!o || o.tradeType !== 'MWEB') throw new ApiError(404, 'ORDER_NOT_EXIST', '订单不存在');
     const raw = url.searchParams.get('redirect_url') ?? '';
     const back = /^https?:\/\//i.test(raw) ? raw : '';
@@ -502,7 +527,8 @@ async function pay(){await fetch(${js(`/_mock/transactions/${o.outTradeNo}/pay`)
         return [200, { faults: Object.fromEntries(state.faults) }];
       }
       if (req.method === 'POST' && (m = path.match(/^\/_mock\/transactions\/([^/]+)\/pay$/))) {
-        return [200, await pay(decodeURIComponent(m[1]), url.searchParams.get('openid'), url.searchParams.get('notify') !== 'false')];
+        const payOne = state.ecommerce.combines.has(decodeURIComponent(m[1])) ? ecommerce.pay : pay;
+        return [200, await payOne(decodeURIComponent(m[1]), url.searchParams.get('openid'), url.searchParams.get('notify') !== 'false')];
       }
       if (req.method === 'POST' && (m = path.match(/^\/_mock\/refunds\/([^/]+)\/result$/))) {
         const r = state.refunds.get(decodeURIComponent(m[1]));
@@ -511,6 +537,8 @@ async function pay(){await fetch(${js(`/_mock/transactions/${o.outTradeNo}/pay`)
         if (!['SUCCESS', 'ABNORMAL', 'CLOSED'].includes(status)) throw new ApiError(400, 'PARAM_ERROR', 'status 须为 SUCCESS / ABNORMAL / CLOSED');
         return [200, await settleRefund(r, status)];
       }
+      const c = await ecommerce.control(req, url);
+      if (c) return c;
       throw new ApiError(404, 'NOT_FOUND', 'no route');
     }
     // ---- 小程序服务端接口（access_token 鉴权，不走商户签名） ----
@@ -522,7 +550,10 @@ async function pay(){await fetch(${js(`/_mock/transactions/${o.outTradeNo}/pay`)
     }
     // ---- 微信支付 APIv3 ----
     if (!path.startsWith('/v3/')) throw new ApiError(404, 'NOT_FOUND', 'no route');
-    checkSignature(req, pathAndQuery, body);
+    // 图片上传只签 meta
+    checkSignature(req, pathAndQuery, path === '/v3/merchant/media/upload' ? (body.split('\r\n\r\n')[1] ?? '').split('\r\n--')[0] : body);
+    const e = ecommerce.api(req, url, body);
+    if (e) return e;
     if (req.method === 'POST' && (m = path.match(/^\/v3\/pay\/transactions\/(native|jsapi|h5)$/))) return [200, createOrder(m[1], body, req.headers.host)];
     if (req.method === 'POST' && (m = path.match(/^\/v3\/pay\/transactions\/out-trade-no\/([^/]+)\/close$/))) {
       fault('close');

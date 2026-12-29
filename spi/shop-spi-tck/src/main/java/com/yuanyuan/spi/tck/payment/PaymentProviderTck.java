@@ -83,6 +83,8 @@ public abstract class PaymentProviderTck extends PackageTck {
                     names(PaymentCapability.SAVED_METHODS, PaymentCapability.WALLET_ORDER))
             .port("shippingInfo", PaymentProvider::shippingInfo, names(PaymentCapability.SHIPPING_INFO))
             .port("sellerPayouts", PaymentProvider::sellerPayouts, names(PaymentCapability.SELLER_PAYOUT))
+            .port("splitSettlement", PaymentProvider::splitSettlement, names(PaymentCapability.SPLIT_SETTLEMENT))
+            .port("sellerApplyments", PaymentProvider::sellerApplyments, names(PaymentCapability.SELLER_APPLYMENT))
             .build();
 
     /** 「渠道」要模拟的场景。 */
@@ -132,6 +134,11 @@ public abstract class PaymentProviderTck extends PackageTck {
         return request.header(idempotencyHeader());
     }
 
+    /** 一个包里有多个支付提供方时，本测试测哪一个（契约 1.5，#1070）；缺省为空，要求包里只有一个。 */
+    protected String providerCode() {
+        return null;
+    }
+
     /**
      * 是否有服务端确认（Stripe 确认 PaymentIntent、PayPal capture）；缺省有。买家在渠道侧付款、结果以回调与查询为准的渠道
      * （微信支付 JSAPI / Native，cn-#30）返回 false：基类不检查确认的幂等键，业务拒绝改为检查查询结果是 FAILED 且带渠道失败码。
@@ -174,6 +181,8 @@ public abstract class PaymentProviderTck extends PackageTck {
         List<PaymentProvider> found = packageUnderTest().providers().stream()
                 .filter(PaymentProvider.class::isInstance)
                 .map(PaymentProvider.class::cast)
+                .filter(p -> providerCode() == null
+                        || providerCode().equals(p.descriptor().code()))
                 .toList();
         assertThat(found).as("payment providers registered in the package").hasSize(1);
         return found.getFirst();

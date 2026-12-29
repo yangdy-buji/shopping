@@ -33,5 +33,9 @@ public enum PaymentCapability {
     /** 发货信息上传（发货信息端口；契约 1.2，中国站 cn-#36）。 */
     SHIPPING_INFO,
     /** 商家收款账户与转账（商家收款端口；契约 1.4，iteration-5 #1068）。 */
-    SELLER_PAYOUT
+    SELLER_PAYOUT,
+    /** 合单支付与分账（分账端口；契约 1.5，iteration-5 #1070）。 */
+    SPLIT_SETTLEMENT,
+    /** 代商家提交进件资料（进件端口；契约 1.5，#1070）。 */
+    SELLER_APPLYMENT
 }

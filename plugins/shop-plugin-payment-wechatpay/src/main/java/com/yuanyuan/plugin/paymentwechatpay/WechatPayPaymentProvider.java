@@ -62,12 +62,12 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
     private final WechatPayPayments payments = new WechatPayPayments(client);
     private final WechatPayRefunds refunds = new WechatPayRefunds(client);
     private final WechatPayReconciliation reconciliation = new WechatPayReconciliation(client);
-    private final WechatPayWebhooks webhooks = new WechatPayWebhooks();
+    private final WechatPayWebhooks webhooks = new WechatPayWebhooks(WechatPayMapping::event);
     private final WechatShippingInfo shippingInfo = new WechatShippingInfo();
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "WeChat Pay", "1.3", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "WeChat Pay", "1.5", CAPABILITIES);
     }
 
     /** 商户号、AppID、证书序列号、回调地址与三项凭证齐全即 UP（不访问微信）。 */
@@ -88,8 +88,7 @@ public final class WechatPayPaymentProvider implements PaymentProvider {
     /** 前端公开参数：AppID（小程序 / 公众号调起支付用）；开通了 H5 支付另带 {@code h5Enabled=true}（平台据此决定手机浏览器列不列微信支付，cn-#87）。 */
     @Override
     public Map<String, String> clientConfig(CallContext ctx) {
-        String appId = ctx.setting("appid").orElse("");
-        return WechatPayPayments.h5Enabled(ctx) ? Map.of("appId", appId, "h5Enabled", "true") : Map.of("appId", appId);
+        return WechatPayPayments.publicConfig(ctx);
     }
 
     @Override

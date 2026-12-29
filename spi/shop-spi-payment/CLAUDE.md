@@ -40,3 +40,9 @@
 - `PayoutTransferRequest` / `PayoutReversalRequest` 的 `resend = true` 表示之前发过、结果未知，包须先查渠道有没有做成再决定是否发送
 - `PayoutResult`：DONE / INSUFFICIENT_BALANCE / REJECTED；结果未知要抛异常，不要返回 REJECTED
 - 对账行类型加 `SELLER_TRANSFER`
+
+## 契约 1.5（合单支付、分账与商家进件，变更 iteration-5 #1070）
+- `CreatePaymentRequest.splits`（缺省空）与 `RefundRequest.split`（缺省空），旧签名的构造器保留；`PayoutResult.Outcome.PROCESSING` 只有分账端口返回
+- `SplitSettlementPort`：frozen、subsidize、settle、giveBack；能力 `SPLIT_SETTLEMENT`。有这个端口的提供方建单必须带子单
+- `SellerApplymentPort`：uploadImage、submit、query；能力 `SELLER_APPLYMENT`。`ApplymentRequest` 含证件与银行账号，toString 不输出
+- TCK：一个包有多个支付提供方时，测试类用 `providerCode()` 指明测哪个

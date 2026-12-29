@@ -23,8 +23,16 @@ final class WechatPayReconciliation implements ReconciliationPort {
 
     private final WechatPayClient client;
 
+    private final boolean combined;
+
     WechatPayReconciliation(WechatPayClient client) {
+        this(client, false);
+    }
+
+    /** @param combined 平台商户号的账单（合单支付） */
+    WechatPayReconciliation(WechatPayClient client, boolean combined) {
         this.client = client;
+        this.combined = combined;
     }
 
     /**
@@ -43,7 +51,7 @@ final class WechatPayReconciliation implements ReconciliationPort {
                 }
             }
         }
-        return new SettlementBatch(day, lines);
+        return new SettlementBatch(day, combined ? WechatEcommerceMapping.mergeCharges(lines) : lines);
     }
 
     private List<SettlementLine> bill(CallContext ctx, LocalDate billDate) {
@@ -86,7 +94,7 @@ final class WechatPayReconciliation implements ReconciliationPort {
             throw SpiException.retryable("wechatpay bill " + billDate + " hash mismatch");
         }
         try {
-            return WechatPayBill.parse(file.body());
+            return WechatPayBill.parse(file.body(), combined);
         } catch (RuntimeException e) {
             throw SpiException.retryable("wechatpay bill " + billDate + " unparsable: "
                     + e.getClass().getSimpleName());

@@ -261,3 +261,77 @@ test('故障注入：下单 SYSTEM_ERROR 一次后恢复；reset 清空', async 
   await ctl('POST', '/_mock/reset');
   assert.equal((await ctl('GET', '/_mock/orders')).json.orders.length, 0);
 });
+
+const COMBINE = {
+  combine_appid: APPID, combine_mchid: MCHID, combine_out_trade_no: 'TXNCOMBINE1', combine_payer_info: { openid: 'o-1' },
+  sub_orders: [['1900000109', '01', 8000, 500], ['1900000110', '02', 2050, 0]].map(([sub, n, fen, subsidy]) => ({
+    mchid: MCHID, sub_mchid: sub, out_trade_no: `TXNCOMBINE1_${n}`, attach: n, description: '订单', amount: { total_amount: fen, currency: 'CNY' },
+    settle_info: { profit_sharing: true, ...(subsidy ? { subsidy_amount: subsidy } : {}) },
+  })),
+};
+
+test('平台收付通：合单付款、补差、分账、完结、回退、退款', async () => {
+  received.length = 0;
+  const notifyUrl = `http://127.0.0.1:${receiver.address().port}/cb`;
+  assert.match((await call('POST', '/v3/combine-transactions/jsapi', { ...COMBINE, notify_url: notifyUrl })).json.prepay_id, /^wx/);
+  assert.equal((await ctl('POST', '/_mock/transactions/TXNCOMBINE1/pay')).json.notification.delivered, true);
+  const paid = received.at(-1).plain;
+  assert.equal(paid.combine_out_trade_no, 'TXNCOMBINE1');
+  assert.deepEqual(paid.sub_orders.map((s) => s.trade_state), ['SUCCESS', 'SUCCESS']);
+  assert.equal((await call('POST', '/v3/combine-transactions/out-trade-no/TXNCOMBINE1/close', {})).json.code, 'ORDERPAID');
+
+  const txn = paid.sub_orders[0].transaction_id;
+  const E = '/v3/ecommerce/profitsharing/';
+  const ref = { sub_mchid: '1900000109', transaction_id: txn };
+  const frozen = async () => (await call('GET', `${E}orders/${txn}/amounts`)).json.unsplit_amount;
+  assert.equal(await frozen(), 7952); // 8000 减 0.6% 手续费
+  const shareOf = (fen) => call('POST', `${E}orders`, { ...ref, out_order_no: 'PS1', finish: false, receivers: [{ type: 'MERCHANT_ID', receiver_account: MCHID, amount: fen, description: '服务费' }] });
+  assert.match((await shareOf(800)).json.message, /补贴/);
+  const subsidize = (fen) => call('POST', '/v3/ecommerce/subsidies/create', { ...ref, amount: fen, description: 'x', out_subsidy_no: 'PB1' });
+  assert.equal((await subsidize(501)).status, 400);
+  assert.equal((await subsidize(500)).json.result, 'SUCCESS');
+  assert.equal(await frozen(), 8452);
+  assert.equal((await shareOf(3000)).json.code, 'RULE_LIMIT');
+  assert.equal((await shareOf(800)).json.status, 'PROCESSING');
+  assert.equal((await shareOf(800)).json.status, 'PROCESSING');
+  const q = await call('GET', `${E}orders?sub_mchid=1900000109&transaction_id=${txn}&out_order_no=PS1`);
+  assert.equal(q.json.receivers[0].result, 'SUCCESS');
+  assert.equal((await call('POST', `${E}finish-order`, { ...ref, out_order_no: 'PS1-F', description: '完结' })).status, 200);
+  assert.equal((await ctl('GET', '/_mock/ecommerce')).json.balances['1900000109'], 7652);
+  const back = { sub_mchid: '1900000109', out_order_no: 'PS1', out_return_no: 'PR1', return_mchid: MCHID, amount: 100, description: '退' };
+  assert.equal((await call('POST', `${E}returnorders`, back)).json.result, 'SUCCESS');
+  assert.equal((await call('POST', `${E}returnorders`, { ...back, out_return_no: 'PR2', amount: 701 })).json.code, 'NOT_ENOUGH');
+
+  const refund = (no, sub, n, fen, total) => call('POST', '/v3/ecommerce/refunds/apply', { sub_mchid: sub, sp_appid: APPID, out_trade_no: `TXNCOMBINE1_${n}`, out_refund_no: no, notify_url: notifyUrl, amount: { refund: fen, total, currency: 'CNY' } });
+  assert.equal((await refund('RA1', '1900000109', '01', 1000, 8000)).json.status, undefined);
+  await waitFor(() => received.some((r) => r.event === 'REFUND.SUCCESS'));
+  assert.equal((await call('GET', '/v3/ecommerce/refunds/out-refund-no/RA1?sub_mchid=1900000109')).json.status, 'SUCCESS');
+  await ctl('POST', '/_mock/sellers/1900000109/balance?fen=0');
+  assert.equal((await refund('RA2', '1900000109', '01', 1000, 8000)).json.code, 'NOT_ENOUGH');
+  assert.equal((await refund('RA3', '1900000110', '02', 2050, 2050)).status, 200); // 未分账从冻结的钱退
+});
+
+test('平台收付通：进件状态与图片上传', async () => {
+  const meta = '{"filename":"image.png","sha256":"x"}';
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = rsaSign(merchant.privateKey, `POST\n/v3/merchant/media/upload\n${ts}\nn\n${meta}\n`);
+  const up = await fetch(`${base}/v3/merchant/media/upload`, {
+    method: 'POST',
+    headers: { Authorization: `${AUTH_SCHEMA} mchid="${MCHID}",nonce_str="n",signature="${sig}",timestamp="${ts}",serial_no="S"`, 'Content-Type': 'multipart/form-data; boundary=b' },
+    body: `--b\r\nContent-Disposition: form-data; name="meta";\r\nContent-Type: application/json\r\n\r\n${meta}\r\n--b\r\nContent-Disposition: form-data; name="file"; filename="image.png";\r\nContent-Type: image/png\r\n\r\nPNG\r\n--b--\r\n`,
+  });
+  assert.match((await up.json()).media_id, /^MOCK_MEDIA_/);
+
+  const body = { out_request_no: 'AP1', organization_type: '2', merchant_shortname: '店', business_license_info: {}, id_card_info: {}, account_info: { bank_account_type: '74' }, contact_info: {}, sales_scene_info: {} };
+  const state = async () => (await call('GET', '/v3/ecommerce/applyments/out-request-no/AP1')).json;
+  assert.equal((await call('POST', '/v3/ecommerce/applyments/', { ...body, account_info: { bank_account_type: '75' } })).status, 400);
+  assert.equal((await call('POST', '/v3/ecommerce/applyments/', body)).json.out_request_no, 'AP1');
+  assert.equal((await call('POST', '/v3/ecommerce/applyments/', body)).json.code, 'RESOURCE_ALREADY_EXISTS');
+  await ctl('POST', '/_mock/applyments/AP1/state?state=REJECTED&reason=blur');
+  assert.equal((await state()).audit_detail[0].reject_reason, 'blur');
+  assert.equal((await call('POST', '/v3/ecommerce/applyments/', body)).status, 200);
+  await ctl('POST', '/_mock/applyments/AP1/state?state=NEED_SIGN');
+  assert.match((await state()).sign_url, /_mock\/sign/);
+  await ctl('POST', '/_mock/applyments/AP1/state?state=FINISH');
+  assert.match((await state()).sub_mchid, /^19\d{8}$/);
+});

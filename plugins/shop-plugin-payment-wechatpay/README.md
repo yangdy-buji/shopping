@@ -3,8 +3,8 @@
 | 项 | 值 |
 |---|---|
 | 包 code | `payment-wechatpay` |
-| 提供方 | `wechatpay` |
-| 契约 | `shop-spi-payment` `[1.3,2.0)`（H5 支付要付款人 IP，契约 1.3） |
+| 提供方 | `wechatpay`（直连商户）、`wechatpay-ecommerce`（平台收付通，多商家，iteration-5 #1070） |
+| 契约 | `shop-spi-payment` `[1.5,2.0)` |
 | 关键包 | 否 |
 
 ## 作用

@@ -4,17 +4,30 @@ import com.yuanyuan.pluginkit.PluginSettings;
 import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.payment.ParsedWebhook;
+import com.yuanyuan.spi.payment.PaymentEvent;
 import com.yuanyuan.spi.payment.PaymentReasons;
 import com.yuanyuan.spi.payment.WebhookPort;
 import com.yuanyuan.spi.payment.WebhookRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
+import java.util.List;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** 微信支付回调：验签、解密与解析。 */
 final class WechatPayWebhooks implements WebhookPort {
+
+    /** 解密后的通知 → 标准事件；不关心的返回空。 */
+    interface EventMapper {
+        PaymentEvent map(String id, String type, JsonNode resource, Instant created);
+    }
+
+    private final EventMapper events;
+
+    WechatPayWebhooks(EventMapper events) {
+        this.events = events;
+    }
 
     @Override
     public ParsedWebhook parse(CallContext ctx, WebhookRequest req) {
@@ -47,14 +60,16 @@ final class WechatPayWebhooks implements WebhookPort {
             throw invalidSignature("resource cannot be decrypted");
         }
         String mchid = ctx.setting("mchid").orElse("");
-        if (!mchid.isBlank() && r.has("mchid") && !mchid.equals(r.path("mchid").asString(""))) {
-            throw invalidSignature("mchid mismatch");
+        for (String field : List.of("mchid", "combine_mchid", "sp_mchid")) {
+            if (!mchid.isBlank() && r.has(field) && !mchid.equals(r.path(field).asString(""))) {
+                throw invalidSignature("mchid mismatch");
+            }
         }
         String id = n.path("id").asString("");
         String type = n.path("event_type").asString("");
         Instant created = WechatPayMapping.time(
                 n.path("create_time").asString(null), ctx.clock().instant());
-        return new ParsedWebhook(id, type, WechatPayMapping.event(id, type, r, created));
+        return new ParsedWebhook(id, type, events.map(id, type, r, created));
     }
 
     private SpiException invalidSignature(String why) {
