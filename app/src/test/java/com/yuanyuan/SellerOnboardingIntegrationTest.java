@@ -189,7 +189,8 @@ class SellerOnboardingIntegrationTest {
         assertThat(approved.at("/seller/status").asString()).isEqualTo("ACTIVE");
         assertThat(approved.at("/seller/name").asString()).isEqualTo("Acme Shop");
         error(review(second, true, null), 409, "MERCHANT_APPLICATION_REVIEWED");
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM shop WHERE id = :s AND seller_id = :s AND name = 'Acme Shop' AND status = 'OPEN'")
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM shop WHERE id = :s AND seller_id = :s AND name = 'Acme Shop' AND status = 'OPEN'")
                         .param("s", id)
                         .query(Integer.class)
                         .single())
