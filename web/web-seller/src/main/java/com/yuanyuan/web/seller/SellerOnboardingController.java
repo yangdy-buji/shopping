@@ -8,6 +8,7 @@ import com.yuanyuan.merchant.api.MerchantError;
 import com.yuanyuan.merchant.api.SellerAccountApi.StaffSession;
 import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.ApplicationView;
+import com.yuanyuan.merchant.api.SellerOnboardingApi.ProfileReview;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerProfile;
 import com.yuanyuan.merchant.api.SellerPermissions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,8 +59,13 @@ class SellerOnboardingController {
         this.tx = tx;
     }
 
-    /** @param application 最近一次提交，没提交过为空；收款账号只有后四位，原样提交表示不改 */
-    record OnboardingState(@Schema(nullable = true) SellerApplicationJson application) {}
+    /**
+     * @param application 最近一次提交，没提交过为空；收款账号只有后四位，原样提交表示不改
+     * @param review 资料定期复核的到期情况，没通过审核时为空
+     */
+    record OnboardingState(
+            @Schema(nullable = true) SellerApplicationJson application,
+            @Schema(nullable = true) ProfileReview review) {}
 
     /** @param status SUBMITTED / APPROVED / REJECTED */
     record SellerApplicationJson(
@@ -81,10 +87,27 @@ class SellerOnboardingController {
     @Operation(operationId = "sellerOnboarding", summary = "最近一次提交的资料与审核结果")
     @GetMapping
     OnboardingState current(HttpServletRequest http) {
-        return new OnboardingState(onboarding
-                .latest(SellerSessions.current(http).sellerId())
-                .map(SellerOnboardingController::json)
-                .orElse(null));
+        return state(SellerSessions.current(http).sellerId());
+    }
+
+    private OnboardingState state(long sellerId) {
+        return new OnboardingState(
+                onboarding
+                        .latest(sellerId)
+                        .map(SellerOnboardingController::json)
+                        .orElse(null),
+                onboarding.profileReview(sellerId).orElse(null));
+    }
+
+    @Operation(operationId = "sellerProfileConfirm", summary = "确认资料没有变化（定期复核）；因逾期被暂停的同时恢复经营")
+    @PostMapping("/confirm")
+    OnboardingState confirm(HttpServletRequest http) {
+        long sellerId = SellerSessions.current(http).sellerId();
+        return tx.execute(st -> {
+            onboarding.confirmProfile(sellerId);
+            audit.record(http, "merchant:profile:confirm", "SELLER", String.valueOf(sellerId), Map.of());
+            return state(sellerId);
+        });
     }
 
     @Operation(operationId = "sellerOnboardingSubmit", summary = "提交资料，等平台审核；审核中不能再提交")

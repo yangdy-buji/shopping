@@ -260,6 +260,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "settlement:bill:void": t("商家结算：作废结算单"),
   "settlement:commission-rule:retire": t("商家结算：停用扣点规则"),
   "settlement:commission-rule:save": t("商家结算：保存扣点规则"),
+  "settlement:dispute:charge": t("商家结算：拒付由商家承担"),
   "settlement:hold:release": t("商家结算：解除暂停放款"),
   "settlement:opening-inventory:post": t("期初库存估值：补记"),
   "settlement:transfer:recover": t("商家结算：撤回货款"),

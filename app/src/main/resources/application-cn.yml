@@ -5,6 +5,8 @@ shop:
   seller:
     # 中国站没有 Stripe，商家货款线下付款后登记
     payout-provider: ""
+    # 网络交易监督管理办法：至少每六个月核验更新一次
+    profile-review-days: 180
   site:
     currency: CNY
     business-zone: Asia/Shanghai

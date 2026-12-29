@@ -60,7 +60,7 @@ class SellerSettlementAdminControllerTest {
                 .containsExactly(Permissions.SETTLEMENT_READ);
         assertThat(Arrays.stream(SellerSettlementAdminController.class.getDeclaredMethods())
                         .filter(m -> m.isAnnotationPresent(PostMapping.class)))
-                .hasSize(10)
+                .hasSize(11)
                 .allSatisfy(
                         m -> assertThat(m.getAnnotation(RequirePermission.class).value())
                                 .containsExactly(Permissions.SETTLEMENT_SELLER));
@@ -228,6 +228,11 @@ class SellerSettlementAdminControllerTest {
         controller.createBill("9", http);
         controller.voidBill("SB1", new SettlementReasonRequest(" wrong "), http);
         controller.releaseHold("DISPUTE", "D1", new SettlementReasonRequest("lost"), http);
+        when(ops.chargeDispute("D2", "no proof", 5))
+                .thenReturn(List.of(new OpsSettlementApi.DisputeCharge(9, "S1", Money.usd("9.00"))));
+        assertThat(controller.chargeDispute("D2", new SettlementReasonRequest("no proof"), http))
+                .singleElement()
+                .satisfies(c -> assertThat(c.amount().amount()).isEqualTo("9.00"));
         controller.retireCommissionRule("3", new SettlementReasonRequest("old"), http);
         controller.createAdjustment("9", new CreateAdjustmentRequest("-1.50", longReason), http);
         controller.reviewAdjustment("SA1", new SellerSettlementAdminController.ReviewAdjustmentRequest(true), http);
@@ -239,6 +244,7 @@ class SellerSettlementAdminControllerTest {
                         "settlement:bill:create",
                         "settlement:bill:void",
                         "settlement:hold:release",
+                        "settlement:dispute:charge",
                         "settlement:commission-rule:retire",
                         "settlement:adjustment:create",
                         "settlement:adjustment:review");

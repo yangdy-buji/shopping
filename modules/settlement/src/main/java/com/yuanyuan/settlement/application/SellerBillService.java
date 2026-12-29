@@ -58,6 +58,7 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
     private final ClearingMapper rules;
     private final ClearingService clearing;
     private final LedgerService ledger;
+    private final DisputeChargeService disputeCharges;
     private final IdGenerator ids;
     private final Clock clock;
     private final TransactionTemplate tx;
@@ -67,6 +68,7 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
             ClearingMapper rules,
             ClearingService clearing,
             LedgerService ledger,
+            DisputeChargeService disputeCharges,
             IdGenerator ids,
             Clock clock,
             TransactionTemplate tx) {
@@ -74,6 +76,7 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
         this.rules = rules;
         this.clearing = clearing;
         this.ledger = ledger;
+        this.disputeCharges = disputeCharges;
         this.ids = ids;
         this.clock = clock;
         this.tx = tx;
@@ -190,6 +193,11 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
         if (bills.releaseHoldByRef(holdType, refNo, text(reason, 255), operatorId, now()) == 0) {
             throw new BizException(SettlementError.SETTLE_HOLD_NOT_FOUND);
         }
+    }
+
+    @Override
+    public List<DisputeCharge> chargeDispute(String disputeNo, String reason, long operatorId) {
+        return disputeCharges.charge(disputeNo, text(reason, 255), operatorId);
     }
 
     @Override
@@ -455,7 +463,13 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
 
     private static HoldView view(HoldRow h) {
         return new HoldView(
-                h.holdType, h.refNo, h.sellerId, h.orderNo, money(h.amount, h.currency), instant(h.createdAt));
+                h.holdType,
+                h.refNo,
+                h.sellerId,
+                h.orderNo,
+                money(h.amount, h.currency),
+                instant(h.createdAt),
+                Boolean.TRUE.equals(h.lost));
     }
 
     private static AdjustmentView view(AdjustmentRow a) {

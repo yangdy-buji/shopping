@@ -130,3 +130,7 @@
 - 入账只在 `SellerPayoutListener`（订阅 PayFlowRecorded，type = SELLER_TRANSFER，refBizNo = 结算单号）：转出记账并改 PAID；撤回记反向分录并写 ADJUSTMENT 清分
 - 自动转账开关 `settlement.auto-payout`，缺省关闭
 - 测试：app `SellerPayoutIntegrationTest`（模拟渠道）
+
+## 拒付由商家承担（变更 iteration-5 #1069）
+- `DisputeChargeService`（`OpsSettlementApi.chargeDispute`）：只对已败诉的拒付（`settle_hold.lost_amount` 有值）；货款部分取自 trade `DisputeLossQueryApi.lostParts`，经 `ClearingRules.disputeCharge` 冲回清分并解除暂停，已付款的单不改
+- 测试：`SellerSettlementFlowTest`；app `SellerBillIntegrationTest`

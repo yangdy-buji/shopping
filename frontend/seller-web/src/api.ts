@@ -30,6 +30,7 @@ export const sellerApi = {
 
   onboarding: () => get<S["OnboardingState"]>("/onboarding"),
   submitOnboarding: (profile: S["SellerProfile"]) => send<S["SellerApplicationJson"]>("POST", "/onboarding", profile),
+  confirmProfile: () => send<S["OnboardingState"]>("POST", "/onboarding/confirm"),
   documentUrl: (key: string) => get<S["DocumentUrl"]>(`/onboarding/documents${qs({ key })}`),
 
   staff: () => get<S["SellerStaffJson"][]>("/staff"),

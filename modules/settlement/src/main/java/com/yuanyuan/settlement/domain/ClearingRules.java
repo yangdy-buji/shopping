@@ -277,6 +277,42 @@ public final class ClearingRules {
                 .toList();
     }
 
+    /**
+     * 拒付败诉由商家承担：按被扣回的货款占剩余货款的比例冲回销售清分，佣金同比例退（iteration-5 #1069）。
+     *
+     * @param lostGoods 该子单被扣回的金额，不含税与州规定费用
+     */
+    public static List<Entry> disputeCharge(Map<Long, Balance> balances, Money lostGoods) {
+        Money zero = Money.zero(lostGoods.currency());
+        Money left = balances.values().stream()
+                .map(b -> b.incomeLeft().minus(b.subsidyLeft()))
+                .reduce(zero, Money::plus);
+        if (!left.isPositive() || !lostGoods.isPositive()) {
+            return List.of();
+        }
+        if (lostGoods.compareTo(left) >= 0) {
+            return disputeCancel(balances);
+        }
+        BigDecimal ratio = lostGoods.amount().divide(left.amount(), 10, java.math.RoundingMode.HALF_UP);
+        return balances.values().stream()
+                .filter(b -> b.incomeLeft().isPositive())
+                .map(b -> {
+                    Money income = b.incomeLeft().times(ratio);
+                    return new Entry(
+                            EntryType.DISPUTE,
+                            b.itemId(),
+                            income.negate(),
+                            b.subsidyLeft().times(ratio).negate(),
+                            commissionBack(b, income).negate(),
+                            zero,
+                            b.rate(),
+                            b.ruleId(),
+                            b.ruleVersion());
+                })
+                .filter(e -> !e.isZero())
+                .toList();
+    }
+
     private static Map<Long, Sum> sum(List<Part> parts, Money zero) {
         Map<Long, Sum> out = new LinkedHashMap<>();
         for (Part p : parts) {

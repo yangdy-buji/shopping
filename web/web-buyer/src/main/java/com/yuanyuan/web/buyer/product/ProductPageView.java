@@ -2,10 +2,12 @@ package com.yuanyuan.web.buyer.product;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.api.WarrantyView;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -129,7 +131,35 @@ public record ProductPageView(
             boolean purchasable,
             Map<String, Object> virtualTerms,
             List<AttrChoice> attrChoices,
-            boolean pickupOnly) {}
+            boolean pickupOnly,
+            @Schema(nullable = true) SellerInfo seller) {}
+
+    /**
+     * 第三方商家的公示信息（iteration-5 #1069）；自营商品没有。
+     *
+     * @param homeAddress 商家在住宅经营，只公示省州与国家
+     * @param registrationNo 统一社会信用代码；美国站为空
+     */
+    public record SellerInfo(
+            String shopName,
+            String legalName,
+            String address,
+            boolean homeAddress,
+            String phone,
+            String email,
+            @Schema(nullable = true) String registrationNo) {
+
+        static SellerInfo of(SellerOnboardingApi.SellerDisclosure d) {
+            return new SellerInfo(
+                    d.shopName(),
+                    d.legalName(),
+                    d.address(),
+                    d.homeAddress(),
+                    d.phone(),
+                    d.email(),
+                    d.registrationNo());
+        }
+    }
 
     /** 买家可选属性（如礼品装箱单，专题“模型扩展与打标”）：加购时带上选中值，不收费。 */
     public record AttrChoice(String code, String label, boolean required, List<AttrChoiceValue> values) {}

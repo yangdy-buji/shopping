@@ -59,6 +59,7 @@ class JobCatalog {
             "trade.unpaid-quota-reconcile",
             "trade.limit-count-reconcile",
             "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
+            "merchant.profile-review", // 多商家 #1069：每轮只提醒两次，已暂停的不再处理
             "settlement.seller-payout", // 多商家 #1068：同一结算单只转一次
             "settlement.seller-bill", // 多商家 #1064：已出过的月份不重复
             "analytics.daily-channel-stats", // 平台 SPI K3：整日重算汇总，幂等

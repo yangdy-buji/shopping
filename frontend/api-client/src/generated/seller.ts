@@ -432,6 +432,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/seller/v1/onboarding/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认资料没有变化（定期复核）；因逾期被暂停的同时恢复经营 */
+        post: operations["sellerProfileConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/onboarding/documents": {
         parameters: {
             query?: never;
@@ -870,6 +887,7 @@ export interface components {
         };
         OnboardingState: {
             application?: components["schemas"]["SellerApplicationJson"];
+            review?: components["schemas"]["ProfileReview"];
         };
         PageResultSellerAftersaleRowJson: {
             items?: components["schemas"]["SellerAftersaleRowJson"][];
@@ -933,6 +951,14 @@ export interface components {
             size?: number;
             /** Format: int64 */
             total?: number;
+        };
+        ProfileReview: {
+            /** Format: date-time */
+            confirmedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            dueSoon?: boolean;
+            suspended?: boolean;
         };
         SellerAddress: {
             city?: string;
@@ -1428,8 +1454,10 @@ export interface components {
             contactName?: string;
             contactPhone?: string;
             documents?: components["schemas"]["SellerDocument"][];
+            homeAddress?: boolean;
             legalName?: string;
             payout?: components["schemas"]["SellerPayout"];
+            publicEmail?: string;
             registrationNo?: string;
             returnAddress?: components["schemas"]["SellerAddress"];
             shopName?: string;
@@ -2284,6 +2312,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerApplicationJson"];
+                };
+            };
+        };
+    };
+    sellerProfileConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OnboardingState"];
                 };
             };
         };

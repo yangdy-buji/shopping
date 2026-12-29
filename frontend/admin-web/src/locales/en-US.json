@@ -1210,5 +1210,13 @@
   "商家结算：停用扣点规则": "Seller settlement: retire commission rule",
   "商家结算：保存扣点规则": "Seller settlement: save commission rule",
   "商家结算：解除暂停放款": "Seller settlement: release hold",
-  "商家结算：撤回货款": "Seller settlement: take back money"
+  "商家结算：撤回货款": "Seller settlement: take back money",
+  "售后处理完会自动解除。拒付胜诉自动解除；败诉后请决定：由商家承担就从货款里扣，由平台承担就解除暂停。": "Aftersales holds clear by themselves when the case closes, and so do disputes you win. After a lost dispute, decide who pays: charge the seller, or release the hold if the platform covers it.",
+  "拒付（已败诉）": "Dispute (lost)",
+  "由商家承担": "Charge the seller",
+  "被银行扣走的货款会记到这个商家账上，在下一张结算单里扣。这次拒付涉及的该商家订单会一起处理，不能撤销。": "The money taken back by the bank is charged to this seller and deducted from the next statement. All of the seller's orders in this dispute are handled together. This can't be undone.",
+  "已记到商家账上": "Charged to the seller",
+  "商家结算：拒付由商家承担": "Seller settlement: charge dispute to seller",
+  "商家没有按时确认资料，已自动暂停并下架商品。商家确认后自动恢复。": "The seller didn't confirm their profile in time, so the store was suspended and its listings taken down. It resumes when the seller confirms.",
+  "资料上次确认于 {{confirmed}}，下次应在 {{due}} 前确认。": "Profile last confirmed {{confirmed}}. Next confirmation due by {{due}}."
 }

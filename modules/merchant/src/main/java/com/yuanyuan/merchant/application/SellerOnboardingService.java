@@ -56,6 +56,7 @@ class SellerOnboardingService implements SellerOnboardingApi {
     private final SellerMapper sellers;
     private final SellerStaffMapper staff;
     private final SellerAccountApi accounts;
+    private final ProfileReviewService reviews;
     private final ObjectProvider<SecretCipher> cipher;
     private final IdGenerator ids;
     private final Clock clock;
@@ -65,6 +66,7 @@ class SellerOnboardingService implements SellerOnboardingApi {
             SellerMapper sellers,
             SellerStaffMapper staff,
             SellerAccountApi accounts,
+            ProfileReviewService reviews,
             ObjectProvider<SecretCipher> cipher,
             IdGenerator ids,
             Clock clock) {
@@ -72,6 +74,7 @@ class SellerOnboardingService implements SellerOnboardingApi {
         this.sellers = sellers;
         this.staff = staff;
         this.accounts = accounts;
+        this.reviews = reviews;
         this.cipher = cipher;
         this.ids = ids;
         this.clock = clock;
@@ -83,7 +86,9 @@ class SellerOnboardingService implements SellerOnboardingApi {
             String contactPhone,
             SellerAddress businessAddress,
             SellerAddress returnAddress,
-            SellerPayout payout) {
+            SellerPayout payout,
+            String publicEmail,
+            Boolean homeAddress) {
 
         @Override
         public String toString() {
@@ -114,7 +119,13 @@ class SellerOnboardingService implements SellerOnboardingApi {
         r.categories = p.categories();
         r.profileEnc = cipher.getObject()
                 .encrypt(JSON.writeValueAsString(new Sensitive(
-                                p.contactName(), p.contactPhone(), p.businessAddress(), p.returnAddress(), p.payout()))
+                                p.contactName(),
+                                p.contactPhone(),
+                                p.businessAddress(),
+                                p.returnAddress(),
+                                p.payout(),
+                                p.publicEmail(),
+                                p.homeAddress()))
                         .getBytes(StandardCharsets.UTF_8));
         r.documents = JSON.writeValueAsString(p.documents());
         r.submittedBy = staffId;
@@ -158,7 +169,9 @@ class SellerOnboardingService implements SellerOnboardingApi {
                 p.businessAddress(),
                 p.returnAddress(),
                 payout,
-                p.documents());
+                p.documents(),
+                p.publicEmail(),
+                p.homeAddress());
     }
 
     @Override
@@ -258,7 +271,12 @@ class SellerOnboardingService implements SellerOnboardingApi {
                         .eq("status", seller.status)
                         .set("name", r.shopName)
                         .set("legal_name", r.legalName)
-                        .set("status", opening ? SellerStatus.ACTIVE : seller.status)
+                        .set("profile_confirmed_at", now)
+                        .set("profile_reminded_at", null)
+                        .set(
+                                "status",
+                                opening || ProfileReviewService.overdue(seller) ? SellerStatus.ACTIVE : seller.status)
+                        .set("suspend_reason", ProfileReviewService.overdue(seller) ? null : seller.suspendReason)
                         .set("updated_at", now));
         if (n == 0) {
             throw new BizException(CommonError.COMMON_CONFLICT);
@@ -308,6 +326,11 @@ class SellerOnboardingService implements SellerOnboardingApi {
                                         .eq("id", sellerId)
                                         .eq("status", from)
                                         .set("status", status)
+                                        .set(
+                                                "suspend_reason",
+                                                SellerStatus.SUSPENDED.equals(status)
+                                                        ? ProfileReviewService.OPERATOR
+                                                        : null)
                                         .set("updated_at", now()))
                         == 0) {
             throw new BizException(MerchantError.MERCHANT_SELLER_STATE);
@@ -331,6 +354,39 @@ class SellerOnboardingService implements SellerOnboardingApi {
                             .set("reviewed_at", now()));
         }
         return seller(sellerId);
+    }
+
+    @Override
+    public ProfileReview confirmProfile(long sellerId) {
+        return reviews.confirm(thirdParty(sellerId));
+    }
+
+    @Override
+    public Optional<ProfileReview> profileReview(long sellerId) {
+        return reviews.view(thirdParty(sellerId));
+    }
+
+    @Override
+    public Optional<SellerDisclosure> disclosure(long sellerId) {
+        SellerRow seller = sellers.selectById(sellerId);
+        if (seller == null || !THIRD_PARTY.equals(seller.type)) {
+            return Optional.empty();
+        }
+        return rows(sellerId).stream()
+                .filter(r -> APPROVED.equals(r.status))
+                .findFirst()
+                .map(r -> {
+                    Sensitive p = sensitive(r);
+                    boolean home = Boolean.TRUE.equals(p.homeAddress());
+                    return new SellerDisclosure(
+                            r.shopName,
+                            r.legalName,
+                            ProfileRules.publicAddress(p.businessAddress(), home),
+                            home,
+                            p.contactPhone(),
+                            p.publicEmail() == null ? seller.contactEmail : p.publicEmail(),
+                            SiteContext.chinaSite() ? r.registrationNo : null);
+                });
     }
 
     private SellerRow thirdParty(long sellerId) {
@@ -383,7 +439,9 @@ class SellerOnboardingService implements SellerOnboardingApi {
                         s.businessAddress(),
                         s.returnAddress(),
                         s.payout() == null ? null : s.payout().masked(),
-                        List.of(JSON.readValue(r.documents, SellerDocument[].class))),
+                        List.of(JSON.readValue(r.documents, SellerDocument[].class)),
+                        s.publicEmail(),
+                        s.homeAddress()),
                 SellerAccountService.instant(r.submittedAt),
                 SellerAccountService.instant(r.reviewedAt),
                 r.reviewedBy,

@@ -26,5 +26,10 @@
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
     </dependency>
+    <!-- 商家资料定期复核任务：@SchedulerLock 注解 -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
   </dependencies>
 </project>

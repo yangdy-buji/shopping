@@ -440,6 +440,27 @@ describe("ProductDetail", () => {
   });
 });
 
+describe("第三方商家公示（#1069）", () => {
+  const seller = { shopName: "Acme", legalName: "Acme LLC", address: "1 Main St, San Francisco, CA 94105, US", homeAddress: false, phone: "+1 415 555 0100", email: "shop@acme.test" };
+  it("显示主体与联系方式，举报可在线也可打电话；不写我们的发货地", () => {
+    render(<ProductDetail page={pageFixture({ offers: [offerFixture({ seller })] })} servicePhone="(800) 555-0199" />);
+    const card = screen.getByTestId("seller-info");
+    expect(card.textContent).toContain("Acme LLC");
+    expect(card.textContent).toContain("1 Main St");
+    expect(card.textContent).not.toContain("Registration number");
+    expect(within(card).getByRole("link", { name: "Report online" }).getAttribute("href")).toMatch(/^\/report\?offerId=\d+$/);
+    expect(screen.getByTestId("seller-report-phone").getAttribute("href")).toBe("tel:8005550199");
+    expect(within(screen.getByTestId("assurances")).queryByText("Ships from")).toBeNull();
+  });
+  it("住宅经营只显示州并说明；没配客服电话就不显示电话；自营没有这张卡片", () => {
+    const { rerender } = render(<ProductDetail page={pageFixture({ offers: [offerFixture({ seller: { ...seller, address: "CA, US", homeAddress: true } })] })} />);
+    expect(screen.getByText(/works from home/)).toBeTruthy();
+    expect(screen.queryByTestId("seller-report-phone")).toBeNull();
+    rerender(<ProductDetail page={pageFixture()} />);
+    expect(screen.queryByTestId("seller-info")).toBeNull();
+  });
+});
+
 describe("ProductUnavailable", () => {
   it("说明已下线并给出继续购物的入口", () => {
     render(<ProductUnavailable />);

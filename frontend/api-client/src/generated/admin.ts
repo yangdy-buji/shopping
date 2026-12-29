@@ -9471,6 +9471,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/sellers/holds/DISPUTE/{disputeNo}/charge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 败诉的拒付由商家承担：冲回货款并解除暂停，理由必填 */
+        post: operations["sellerDisputeCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/sellers/holds/{holdType}/{refNo}/release": {
         parameters: {
             query?: never;
@@ -14085,6 +14102,11 @@ export interface components {
             filledFields?: string[];
             unavailable?: string[];
         };
+        DisputeChargeJson: {
+            amount?: components["schemas"]["MoneyJson"];
+            orderNo?: string;
+            sellerId?: string;
+        };
         DisputeDetail: {
             acceptApprovedBy?: string;
             acceptedBy?: string;
@@ -16907,6 +16929,14 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        ProfileReview: {
+            /** Format: date-time */
+            confirmedAt?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            dueSoon?: boolean;
+            suspended?: boolean;
+        };
         PromoCodeBatchItem: {
             batchNo?: string;
             /** Format: int32 */
@@ -18347,6 +18377,7 @@ export interface components {
         };
         SellerDetailJson: {
             applications?: components["schemas"]["SellerApplicationAdminJson"][];
+            review?: components["schemas"]["ProfileReview"];
             seller?: components["schemas"]["SellerJson"];
             staff?: components["schemas"]["SellerStaffAdminJson"][];
         };
@@ -18380,6 +18411,7 @@ export interface components {
             /** Format: date-time */
             heldAt?: string;
             holdType?: string;
+            lost?: boolean;
             orderNo?: string;
             refNo?: string;
             sellerId?: string;
@@ -18423,8 +18455,10 @@ export interface components {
             contactName?: string;
             contactPhone?: string;
             documents?: components["schemas"]["SellerDocument"][];
+            homeAddress?: boolean;
             legalName?: string;
             payout?: components["schemas"]["SellerPayout"];
+            publicEmail?: string;
             registrationNo?: string;
             returnAddress?: components["schemas"]["SellerAddress"];
             shopName?: string;
@@ -35671,6 +35705,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerHoldJson"][];
+                };
+            };
+        };
+    };
+    sellerDisputeCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disputeNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeChargeJson"][];
                 };
             };
         };

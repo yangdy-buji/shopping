@@ -28,6 +28,7 @@ public final class ProfileRules {
 
     private static final Pattern EIN = Pattern.compile("\\d{2}-?\\d{7}");
     private static final Pattern PHONE = Pattern.compile("\\+?[0-9 ()\\-]{7,24}");
+    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
     private static final Pattern COUNTRY = Pattern.compile("[A-Z]{2}");
     private static final Pattern ACCOUNT = Pattern.compile("[0-9A-Za-z]{4,34}");
     private static final Pattern DOCUMENT_FILE = Pattern.compile("[0-9a-f]{32}\\.(pdf|png|jpg|webp)");
@@ -71,7 +72,9 @@ public final class ProfileRules {
                 address(p.businessAddress(), "businessAddress"),
                 address(p.returnAddress(), "returnAddress"),
                 p.payout() == null && payoutOptional ? null : payout(p.payout()),
-                documents);
+                documents,
+                email(p.publicEmail()),
+                "INDIVIDUAL".equals(businessType) && Boolean.TRUE.equals(p.homeAddress()));
     }
 
     private static SellerAddress address(SellerAddress a, String field) {
@@ -93,6 +96,21 @@ public final class ProfileRules {
                         ? optional(a.postalCode(), 16, field + ".postalCode")
                         : required(a.postalCode(), 16, field + ".postalCode"),
                 country);
+    }
+
+    /** 公示用的一行地址；住宅只给省州与国家。 */
+    public static String publicAddress(SellerAddress a, boolean home) {
+        if (home) {
+            return "CN".equals(a.country()) ? a.region() : a.region() + ", " + a.country();
+        }
+        if ("CN".equals(a.country())) {
+            return a.region()
+                    + (a.city().equals(a.region()) ? "" : a.city())
+                    + a.line1()
+                    + (a.line2() == null ? "" : a.line2());
+        }
+        return a.line1() + (a.line2() == null ? "" : ", " + a.line2()) + ", " + a.city() + ", " + a.region() + " "
+                + a.postalCode() + ", " + a.country();
     }
 
     private static SellerPayout payout(SellerPayout p) {
@@ -133,6 +151,14 @@ public final class ProfileRules {
         return key != null
                 && key.startsWith(prefix)
                 && DOCUMENT_FILE.matcher(key.substring(prefix.length())).matches();
+    }
+
+    private static String email(String v) {
+        String s = optional(v, 128, "publicEmail");
+        if (s != null && !EMAIL.matcher(s).matches()) {
+            throw invalid("publicEmail");
+        }
+        return s;
     }
 
     private static String phone(String v, String field) {

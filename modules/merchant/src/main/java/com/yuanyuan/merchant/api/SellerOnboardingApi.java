@@ -22,6 +22,35 @@ public interface SellerOnboardingApi {
 
     ApplicationView submit(long sellerId, long staffId, SellerProfile profile);
 
+    /** 商家确认资料没有变化，开始下一轮复核期；因逾期被暂停的同时恢复经营，商品由商家自己重新上架（#1069）。 */
+    ProfileReview confirmProfile(long sellerId);
+
+    /** 资料复核的到期情况；还没通过审核的为空。 */
+    Optional<ProfileReview> profileReview(long sellerId);
+
+    /** 向买家公示的商家信息，取最近一次审核通过的资料；自营与没通过审核的为空（#1069）。 */
+    Optional<SellerDisclosure> disclosure(long sellerId);
+
+    /**
+     * @param dueSoon 已进入提醒期或逾期，要商家确认
+     * @param suspended 因逾期没确认被暂停
+     */
+    record ProfileReview(Instant confirmedAt, Instant dueAt, boolean dueSoon, boolean suspended) {}
+
+    /**
+     * @param address 完整地址；个人用住宅地址经营的只有省州与国家
+     * @param homeAddress 地址没有完整公示，因为是住宅
+     * @param registrationNo 统一社会信用代码；美国站为空（税号不公示）
+     */
+    record SellerDisclosure(
+            String shopName,
+            String legalName,
+            String address,
+            boolean homeAddress,
+            String phone,
+            String email,
+            String registrationNo) {}
+
     // ---- 平台侧 ----
 
     /** 建商家（ONBOARDING）与店长账号；邀请邮件由调用方发。 */
@@ -62,7 +91,10 @@ public interface SellerOnboardingApi {
     /**
      * @param businessType COMPANY / INDIVIDUAL
      * @param registrationNo 统一社会信用代码或 EIN；美国个人经营者可空
+     * @param contactPhone 会向买家公示
      * @param payout 查看时账号只有后四位
+     * @param publicEmail 向买家公示的邮箱，空为店长邮箱
+     * @param homeAddress 个人在住宅经营：只公示省州与国家
      */
     record SellerProfile(
             String businessType,
@@ -75,7 +107,37 @@ public interface SellerOnboardingApi {
             SellerAddress businessAddress,
             SellerAddress returnAddress,
             SellerPayout payout,
-            List<SellerDocument> documents) {
+            List<SellerDocument> documents,
+            String publicEmail,
+            Boolean homeAddress) {
+
+        public SellerProfile(
+                String businessType,
+                String legalName,
+                String shopName,
+                String registrationNo,
+                String categories,
+                String contactName,
+                String contactPhone,
+                SellerAddress businessAddress,
+                SellerAddress returnAddress,
+                SellerPayout payout,
+                List<SellerDocument> documents) {
+            this(
+                    businessType,
+                    legalName,
+                    shopName,
+                    registrationNo,
+                    categories,
+                    contactName,
+                    contactPhone,
+                    businessAddress,
+                    returnAddress,
+                    payout,
+                    documents,
+                    null,
+                    null);
+        }
 
         @Override
         public String toString() {

@@ -9,6 +9,7 @@ import { BuyBox } from "./buy-box";
 import { EstimatedPrice } from "./buy-box-estimates";
 import { PriceBlock } from "./price-block";
 import { ProductGallery, type GalleryImage } from "./product-gallery";
+import { SellerInfoCard } from "./seller-info";
 import { SimilarItems } from "./similar-items";
 import { VariantSelector } from "./variant-selector";
 import { breadcrumbJsonLd, JsonLd } from "@/components/seo/json-ld";
@@ -35,6 +36,7 @@ export function ProductDetail({
   freeShipping = null,
   taxInclusive = false,
   china = false,
+  servicePhone,
 }: {
   page: ProductPage;
   ratingSummary?: RatingSummary | null;
@@ -44,6 +46,8 @@ export function ProductDetail({
   taxInclusive?: boolean;
   /** 中国站：不显示“发货地”（cn-#109）；主图框正方形、第一张信息卡片放到图集下面，左右两栏底部对齐（cn-#110）。 */
   china?: boolean;
+  /** 站点客服电话：第三方商家卡片里作为电话举报入口（iteration-5 #1069）。 */
+  servicePhone?: string;
 }) {
   const t = useTranslations("product.productDetail");
   const ts = useTranslations("lib.site");
@@ -190,6 +194,8 @@ export function ProductDetail({
       </div>
 
       {cards.length > 0 && <div className="grid gap-6 md:grid-flow-col md:auto-cols-fr">{cards}</div>}
+
+      {offer?.seller && <SellerInfoCard seller={offer.seller} offerId={offer.offerId} servicePhone={servicePhone} className={CARD} titleClassName={CARD_TITLE} />}
 
       {page.prop65 && (
         <section aria-labelledby="p65-h" className="rounded-[var(--radius-card)] border border-warning-700 bg-surface p-5 text-sm">

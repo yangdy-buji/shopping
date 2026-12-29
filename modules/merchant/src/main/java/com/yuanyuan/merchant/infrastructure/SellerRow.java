@@ -17,6 +17,13 @@ public class SellerRow {
     public CooperationMode cooperationMode;
     public String legalName;
     public String contactEmail;
+    /** 最近一次审核通过或商家确认资料没变的时间（iteration-5 #1069）。 */
+    public LocalDateTime profileConfirmedAt;
+
+    public LocalDateTime profileRemindedAt;
+    /** OPERATOR / PROFILE_REVIEW，没暂停为空。 */
+    public String suspendReason;
+
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
 }

@@ -232,6 +232,9 @@ class ProductPageAssemblerTest {
                 });
     }
 
+    final com.yuanyuan.merchant.api.SellerOnboardingApi onboarding =
+            org.mockito.Mockito.mock(com.yuanyuan.merchant.api.SellerOnboardingApi.class);
+
     final ProductPageAssembler assembler = new ProductPageAssembler(
             products,
             prices,
@@ -241,7 +244,8 @@ class ProductPageAssemblerTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             org.mockito.Mockito.mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class),
             cart,
-            org.mockito.Mockito.mock(com.yuanyuan.user.api.UserTagApi.class));
+            org.mockito.Mockito.mock(com.yuanyuan.user.api.UserTagApi.class),
+            onboarding);
 
     ProductDetailView detail(long familyId) {
         return new ProductDetailView(
@@ -375,6 +379,13 @@ class ProductPageAssemblerTest {
 
         assertThat(view.siblings().getFirst().onSale()).isTrue();
         assertThat(view.siblings().getFirst().sellable()).isFalse();
+    }
+
+    @Test
+    void ownProductsCarryNoSellerDisclosure() {
+        briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
+        assertThat(assembler.page(77L, null, null).offers().getFirst().seller()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(onboarding);
     }
 
     @Test

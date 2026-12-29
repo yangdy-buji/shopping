@@ -32,6 +32,7 @@ export const sellerSettlementApi = {
   holds: () => request<SellerHold[]>(`${base}/holds`),
   releaseHold: (h: SellerHold, reason: string) =>
     post<void>(`/holds/${seg(h.holdType ?? "")}/${seg(h.refNo ?? "")}/release`, { reason }),
+  chargeDispute: (h: SellerHold, reason: string) => post<S["DisputeChargeJson"][]>(`/holds/DISPUTE/${seg(h.refNo ?? "")}/charge`, { reason }),
   adjustments: (q: { page: number; size: number }) => request<Page<SellerAdjustment>>(`${base}/adjustments?${qs(q)}`),
   createAdjustment: (sellerId: string, body: { amount: string; reason: string }) =>
     post<SellerAdjustment>(`/${seg(sellerId)}/adjustments`, body),

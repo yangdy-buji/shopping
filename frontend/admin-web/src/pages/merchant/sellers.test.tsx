@@ -66,6 +66,17 @@ describe("入驻商家", () => {
     await waitFor(() => expect(posts().at(-1)?.body).toEqual({ approved: false, note: "执照不清楚" }));
   });
 
+  it("商家详情显示资料确认的到期日与逾期暂停", async () => {
+    const review = { confirmedAt: "2026-01-01T00:00:00Z", dueAt: "2027-01-01T00:00:00Z", dueSoon: true, suspended: false };
+    serve(session(["merchant:manage"]), { path: `${base}/9`, body: { ...detail, review } }, { path: `${base}?`, body: { items: [seller], total: 1 } });
+    renderPage(<SellersPage />, "/?seller=9");
+    expect(await screen.findByText(/^资料上次确认于/)).toBeTruthy();
+    cleanup();
+    serve(session(["merchant:manage"]), { path: `${base}/9`, body: { ...detail, review: { ...review, suspended: true } } }, { path: `${base}?`, body: { items: [seller], total: 1 } });
+    renderPage(<SellersPage />, "/?seller=9");
+    expect(await screen.findByText(/^商家没有按时确认资料/)).toBeTruthy();
+  });
+
   it("运营能邀请商家，看不到审核按钮", async () => {
     serve(
       session(["merchant:manage"]),

@@ -11016,6 +11016,10 @@
           "returnPolicy": {
             "$ref": "#/components/schemas/Returns"
           },
+          "seller": {
+            "type": "null",
+            "$ref": "#/components/schemas/SellerInfo"
+          },
           "sellerId": {
             "type": "string"
           },
@@ -13416,6 +13420,35 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SellerInfo": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "homeAddress": {
+            "type": "boolean"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "registrationNo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shopName": {
+            "type": "string"
           }
         }
       },

@@ -69,13 +69,40 @@ public interface SellerBillMapper {
             @Param("operator") Long operator,
             @Param("now") LocalDateTime now);
 
+    /** 拒付败诉：记下被扣回的金额；建立事件还没到时先建一行，仍是暂停中。 */
+    @Insert("INSERT INTO settle_hold (id, hold_type, ref_no, order_no, parent_order_no, lost_amount, lost_currency,"
+            + " created_at) VALUES (#{id}, 'DISPUTE', #{refNo}, '', #{parentOrderNo}, #{amount}, #{currency}, #{now})"
+            + " ON DUPLICATE KEY UPDATE lost_amount = VALUES(lost_amount), lost_currency = VALUES(lost_currency)")
+    int disputeLost(
+            @Param("id") long id,
+            @Param("refNo") String refNo,
+            @Param("parentOrderNo") String parentOrderNo,
+            @Param("amount") BigDecimal amount,
+            @Param("currency") String currency,
+            @Param("now") LocalDateTime now);
+
+    @Select("SELECT ref_no, parent_order_no, lost_amount, lost_currency AS currency FROM settle_hold"
+            + " WHERE hold_type = 'DISPUTE' AND ref_no = #{refNo} AND released_at IS NULL FOR UPDATE")
+    LostDisputeRow lockDispute(@Param("refNo") String refNo);
+
+    class LostDisputeRow {
+        public String refNo;
+        public String parentOrderNo;
+        /** 还没败诉为空。 */
+        public BigDecimal lostAmount;
+
+        public String currency;
+    }
+
+    /** 败诉的拒付即使货款已付给商家也列出来，等运营决定由谁承担。 */
     @Select(
             "<script>SELECT h.hold_type, h.ref_no, h.created_at, e.seller_id, e.order_no, SUM(e.seller_amount) AS amount,"
-                    + " MAX(e.currency) AS currency FROM settle_hold h JOIN settle_entry e ON e.status = 'PENDING'"
+                    + " MAX(e.currency) AS currency, h.lost_amount IS NOT NULL AS lost FROM settle_hold h"
+                    + " JOIN settle_entry e ON (e.status = 'PENDING' OR h.lost_amount IS NOT NULL)"
                     + " AND ((h.order_no &lt;&gt; '' AND h.order_no = e.order_no)"
                     + " OR (h.parent_order_no &lt;&gt; '' AND h.parent_order_no = e.parent_order_no))"
                     + " WHERE h.released_at IS NULL<if test='sellerId != null'> AND e.seller_id = #{sellerId}</if>"
-                    + " GROUP BY h.hold_type, h.ref_no, h.created_at, e.seller_id, e.order_no"
+                    + " GROUP BY h.hold_type, h.ref_no, h.created_at, h.lost_amount, e.seller_id, e.order_no"
                     + " ORDER BY h.created_at, e.order_no LIMIT 200</script>")
     List<HoldRow> openHolds(@Param("sellerId") Long sellerId);
 
@@ -238,6 +265,7 @@ public interface SellerBillMapper {
         public String orderNo;
         public BigDecimal amount;
         public String currency;
+        public Boolean lost;
     }
 
     class BillRow {

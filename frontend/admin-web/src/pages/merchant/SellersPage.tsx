@@ -263,6 +263,18 @@ function SellerDrawer({ sellerId, canManage, canReview, onClose }: { sellerId: s
               <Button onClick={() => setChange({ status: "ACTIVE", title: t("恢复经营"), note: t("商家可以重新上架和修改商品。"), done: t("已恢复") })}>{t("恢复经营")}</Button>
             )}
           </Space>
+          {q.data?.review && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              type={q.data.review.suspended ? "error" : q.data.review.dueSoon ? "warning" : "info"}
+              showIcon
+              message={
+                q.data.review.suspended
+                  ? t("商家没有按时确认资料，已自动暂停并下架商品。商家确认后自动恢复。")
+                  : t("资料上次确认于 {{confirmed}}，下次应在 {{due}} 前确认。", { confirmed: time(q.data.review.confirmedAt), due: time(q.data.review.dueAt) })
+              }
+            />
+          )}
           {q.data?.applications?.length ? (
             q.data.applications.map((a) => <ApplicationCard key={a.applicationId} sellerId={sellerId} application={a} canReview={canReview} />)
           ) : (

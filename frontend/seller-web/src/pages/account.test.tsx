@@ -150,6 +150,30 @@ describe("店铺资料", () => {
     expect(body).not.toHaveProperty("payout");
   });
 
+  const review = { confirmedAt: "2026-01-01T00:00:00Z", dueAt: "2027-01-01T00:00:00Z", dueSoon: true, suspended: false };
+  it("到期前提醒确认，没有变化一键确认；个人可以隐藏住宅地址", async () => {
+    serve(
+      session(),
+      { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "APPROVED", profile: { ...profile, businessType: "INDIVIDUAL" } }, review } },
+      { method: "POST", path: `${api}/onboarding/confirm`, body: {} },
+      { method: "POST", path: `${api}/onboarding`, body: {} },
+    );
+    renderPage(<ProfilePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "资料没有变化，确认" }));
+    await waitFor(() => expect(lastCall("POST", "/onboarding/confirm")).toBeTruthy());
+    type("对外邮箱", "shop@acme.test");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+    await waitFor(() => expect(lastCall("POST", "/onboarding")?.body).toMatchObject({ publicEmail: "shop@acme.test", homeAddress: true }));
+  });
+
+  it("逾期暂停时首页引导去确认；没到期不打扰", async () => {
+    serve(session({ sellerStatus: "SUSPENDED" }), { path: `${api}/home`, body: { shippingReady: true } }, { path: `${api}/onboarding`, body: { review: { ...review, suspended: true } } });
+    renderPage(<HomePage />);
+    expect((await screen.findByRole("link", { name: "去确认资料" })).getAttribute("href")).toBe("/profile");
+    expect(screen.getByText("店铺已暂停：资料没有按时确认")).toBeTruthy();
+  });
+
   it("审核中只能看", async () => {
     serve(session(), { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "SUBMITTED", profile } } });
     renderPage(<ProfilePage />);

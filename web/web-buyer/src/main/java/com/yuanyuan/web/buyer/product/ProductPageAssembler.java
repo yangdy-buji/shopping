@@ -7,6 +7,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.product.api.AttrDisplay;
 import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceQuery;
@@ -30,6 +31,7 @@ import com.yuanyuan.web.buyer.product.ProductPageView.Price;
 import com.yuanyuan.web.buyer.product.ProductPageView.Prop65;
 import com.yuanyuan.web.buyer.product.ProductPageView.Returns;
 import com.yuanyuan.web.buyer.product.ProductPageView.Route;
+import com.yuanyuan.web.buyer.product.ProductPageView.SellerInfo;
 import com.yuanyuan.web.buyer.product.ProductPageView.Sibling;
 import com.yuanyuan.web.buyer.product.ProductPageView.SimilarItem;
 import com.yuanyuan.web.buyer.product.ProductPageView.VariantValue;
@@ -38,6 +40,7 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -61,6 +64,7 @@ class ProductPageAssembler {
     private final FulfillmentApi fulfillment;
     private final CartApi cart;
     private final UserTagApi userTags;
+    private final SellerOnboardingApi onboarding;
 
     static final int SIMILAR_LIMIT = 4;
 
@@ -73,7 +77,9 @@ class ProductPageAssembler {
             Clock clock,
             FulfillmentApi fulfillment,
             CartApi cart,
-            UserTagApi userTags) {
+            UserTagApi userTags,
+            SellerOnboardingApi onboarding) {
+        this.onboarding = onboarding;
         this.userTags = userTags;
         this.fulfillment = fulfillment;
         this.cart = cart;
@@ -215,6 +221,7 @@ class ProductPageAssembler {
                 .toList();
         Map<Long, Integer> pool = credentials.isEmpty() ? Map.of() : fulfillment.credentialAvailability(credentials);
         Map<Long, String> shopNames = new HashMap<>();
+        Map<Long, Optional<SellerInfo>> sellers = new HashMap<>();
         return briefs.stream()
                 .map(b -> {
                     EffectivePriceView p = priceByOffer.get(b.offerId());
@@ -247,9 +254,17 @@ class ProductPageAssembler {
                                     ? null
                                     : b.fulfillmentDisplay(),
                             attrChoices(b.extAttrOptions()),
-                            b.pickupOnly());
+                            b.pickupOnly(),
+                            sellers.computeIfAbsent(b.sellerId(), this::sellerInfo)
+                                    .orElse(null));
                 })
                 .toList();
+    }
+
+    private Optional<SellerInfo> sellerInfo(long sellerId) {
+        return sellerId == MerchantApi.SELF_SELLER_ID
+                ? Optional.empty()
+                : onboarding.disclosure(sellerId).map(SellerInfo::of);
     }
 
     static List<ProductPageView.AttrChoice> attrChoices(List<com.yuanyuan.product.api.ExtAttrOption> options) {

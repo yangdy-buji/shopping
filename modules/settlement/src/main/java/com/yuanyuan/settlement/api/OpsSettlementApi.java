@@ -75,6 +75,16 @@ public interface OpsSettlementApi {
     /** 手动解除暂停（如拒付败诉、已决定由平台承担）。 */
     void releaseHold(String holdType, String refNo, String reason, long operatorId);
 
+    /**
+     * 拒付败诉由商家承担（#1069）：按各子单分到的金额冲回商家货款（佣金同比例退），并解除暂停；货款已付的从下一张结算单扣。
+     * 还没败诉抛 {@link SettlementError#SETTLE_DISPUTE_NOT_LOST}。
+     *
+     * @return 向各商家收取的金额，正数
+     */
+    List<DisputeCharge> chargeDispute(String disputeNo, String reason, long operatorId);
+
+    record DisputeCharge(long sellerId, String orderNo, Money amount) {}
+
     PageResult<AdjustmentView> adjustments(Long sellerId, PageQuery page);
 
     /** 发起调账，另一人复核后才生效。amount 正数补给商家，负数向商家收取。 */
