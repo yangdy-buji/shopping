@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { PERM, useCan } from "../session";
 import { Button } from "../ui/async";
 import { useSubmit } from "../ui/common";
+import { Applyment } from "./Applyment";
 
 type State = { type: "success" | "info" | "warning" | "error"; title: string; description: string; action?: string };
 
@@ -16,11 +17,12 @@ const STATE: Record<string, State> = {
   DISABLED: { type: "error", title: t("收款账户暂时不能收款"), description: t("请到 Stripe 的页面查看原因并补充资料。"), action: t("去处理") },
 };
 
-/** 渠道收款账户的状态与开户入口；平台线下打款的站点不显示。开户链接只能用一次，每次点击现取。 */
+/** 渠道收款账户的状态与开户入口（中国站是微信支付，见 Applyment）；平台线下打款的站点不显示。开户链接只能用一次，每次点击现取。 */
 export function PayoutAccount() {
   const canOpen = useCan(PERM.PROFILE);
   const submit = useSubmit();
   const q = useQuery({ queryKey: ["payout-account"], queryFn: sellerApi.payoutAccount });
+  if (q.data?.available && q.data.applyment) return <Applyment />;
   const s = STATE[q.data?.status ?? ""];
   if (!q.data?.available || !s) return null;
   const open = async () => {

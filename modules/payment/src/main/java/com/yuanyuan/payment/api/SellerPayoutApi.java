@@ -16,13 +16,13 @@ public interface SellerPayoutApi {
     /** 本站点能否经渠道给商家转账。 */
     boolean available();
 
-    /** 上次核对时的状态；没开过户为空。 */
+    /** 上次核对时的状态；没开过户为空。平台代交资料的渠道在开通前返回申请的状态，账户号为空（#1072）。 */
     Optional<SellerPayoutAccount> account(long sellerId);
 
     /** 向渠道核对最新状态；没开过户为空。 */
     Optional<SellerPayoutAccount> refreshAccount(long sellerId);
 
-    /** 没有账户就先建，再返回渠道开户页的一次性链接。 */
+    /** 没有账户就先建，再返回渠道开户页的一次性链接。渠道没有开户页的用 {@link SellerApplymentApi}。 */
     String startOnboarding(SellerOnboardingRequest request);
 
     /**

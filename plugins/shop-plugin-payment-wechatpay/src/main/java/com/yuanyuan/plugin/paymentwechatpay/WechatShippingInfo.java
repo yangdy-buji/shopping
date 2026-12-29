@@ -37,6 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
  *       get_delivery_list 核对，再在连接参数 {@code express-codes} 配置（如 {@code DBL=DBL}）。映射不到时不发送，返回 REJECTED
  *       （EXPRESS_CODE_MISSING），配置后在后台重试即可——不发未经核实的编码（每笔支付只有一次修改机会）
  *   <li>errcode：0 上传成功；10060002（已发货）/ 10060023（内容没变）按已上传；-1 与令牌失效、网络错误为 RETRY；其余为 REJECTED
+ *   <li>合单支付（包裹带子单号，#1072）改用 {@code upload_combined_shipping_info}：合单号定位整笔支付，每笔子单各带自己的包裹；两种定位都用下单的平台商户号
  * </ul>
  * 日志只记 errcode，不记请求体（含 openid 与联系方式）。
  */
@@ -91,7 +92,9 @@ final class WechatShippingInfo implements ShippingInfoPort {
                         "no wechat express code for carrier " + p.carrierCode());
             }
         }
-        String body = body(mchid, req, codes);
+        boolean combined = req.packages().stream().anyMatch(p -> !p.splitNo().isEmpty());
+        String path = combined ? "upload_combined_shipping_info" : "upload_shipping_info";
+        String body = combined ? combinedBody(mchid, req, codes) : body(mchid, req, codes);
         String token;
         try {
             token = ctx.tokens().get(TOKEN_KEY, () -> stableToken(ctx, appid, secret));
@@ -100,9 +103,9 @@ final class WechatShippingInfo implements ShippingInfoPort {
         }
         JsonNode reply;
         try {
-            reply = post(ctx, "/wxa/sec/order/upload_shipping_info?access_token=" + token, body);
+            reply = post(ctx, "/wxa/sec/order/" + path + "?access_token=" + token, body);
         } catch (IOException e) {
-            log.warn("wechat upload_shipping_info io error: {}", e.getClass().getSimpleName());
+            log.warn("wechat {} io error: {}", path, e.getClass().getSimpleName());
             return new ShippingInfoResult(ShippingInfoResult.Outcome.RETRY, "IO", "network error");
         }
         long errcode = reply.path("errcode").asLong(0);
@@ -110,7 +113,7 @@ final class WechatShippingInfo implements ShippingInfoPort {
         if (errcode == 0) {
             return ShippingInfoResult.uploaded();
         }
-        log.info("wechat upload_shipping_info errcode={}", errcode);
+        log.info("wechat {} errcode={}", path, errcode);
         if (ALREADY.contains(errcode)) {
             return new ShippingInfoResult(ShippingInfoResult.Outcome.ALREADY_UPLOADED, String.valueOf(errcode), errmsg);
         }
@@ -124,33 +127,65 @@ final class WechatShippingInfo implements ShippingInfoPort {
         return new ShippingInfoResult(ShippingInfoResult.Outcome.REJECTED, String.valueOf(errcode), errmsg);
     }
 
-    /** 请求体：包裹 ≤ 1 为统一发货（delivery_mode 1），多于 1 为分拆发货（2，带 is_all_delivered）。 */
     static String body(String mchid, ShippingInfoRequest req, java.util.Map<String, String> codes) {
         ObjectNode root = WechatPayPaymentProvider.JSON.createObjectNode();
-        ObjectNode key = root.putObject("order_key");
+        order(root, mchid, req.channelPaymentId(), req, req.packages(), codes);
+        return finish(root, req);
+    }
+
+    /** 合单：外层是合单号，每笔子单一段。 */
+    static String combinedBody(String mchid, ShippingInfoRequest req, java.util.Map<String, String> codes) {
+        ObjectNode root = WechatPayPaymentProvider.JSON.createObjectNode();
+        orderKey(root, mchid, req.channelPaymentId());
+        ArrayNode subs = root.putArray("sub_orders");
+        java.util.Map<String, java.util.List<ShippingInfoRequest.ShippingPackage>> bySplit =
+                new java.util.LinkedHashMap<>();
+        req.packages()
+                .forEach(p -> bySplit.computeIfAbsent(p.splitNo(), k -> new java.util.ArrayList<>())
+                        .add(p));
+        bySplit.forEach((splitNo, packages) -> order(subs.addObject(), mchid, splitNo, req, packages, codes));
+        return finish(root, req);
+    }
+
+    private static void orderKey(ObjectNode n, String mchid, String outTradeNo) {
+        ObjectNode key = n.putObject("order_key");
         key.put("order_number_type", 1);
         key.put("mchid", mchid);
-        key.put("out_trade_no", req.channelPaymentId());
-        root.put("logistics_type", req.logisticsType().code());
-        boolean split = req.packages().size() > 1;
-        root.put("delivery_mode", split ? 2 : 1);
+        key.put("out_trade_no", outTradeNo);
+    }
+
+    /** 一笔订单：包裹 ≤ 1 为统一发货（delivery_mode 1），多于 1 为分拆发货（2，带 is_all_delivered）。 */
+    private static void order(
+            ObjectNode n,
+            String mchid,
+            String outTradeNo,
+            ShippingInfoRequest req,
+            java.util.List<ShippingInfoRequest.ShippingPackage> packages,
+            java.util.Map<String, String> codes) {
+        orderKey(n, mchid, outTradeNo);
+        n.put("logistics_type", req.logisticsType().code());
+        boolean split = packages.size() > 1;
+        n.put("delivery_mode", split ? 2 : 1);
         if (split) {
-            root.put("is_all_delivered", req.allDelivered());
+            n.put("is_all_delivered", req.allDelivered());
         }
-        ArrayNode list = root.putArray("shipping_list");
-        for (ShippingInfoRequest.ShippingPackage p : req.packages()) {
-            ObjectNode n = list.addObject();
+        ArrayNode list = n.putArray("shipping_list");
+        for (ShippingInfoRequest.ShippingPackage p : packages) {
+            ObjectNode x = list.addObject();
             if (p.trackingNo() != null && !p.trackingNo().isBlank()) {
-                n.put("tracking_no", p.trackingNo());
+                x.put("tracking_no", p.trackingNo());
             }
             if (p.carrierCode() != null && codes.containsKey(p.carrierCode())) {
-                n.put("express_company", codes.get(p.carrierCode()));
+                x.put("express_company", codes.get(p.carrierCode()));
             }
-            n.put("item_desc", truncate(p.itemDesc() == null || p.itemDesc().isBlank() ? "商品" : p.itemDesc(), 120));
+            x.put("item_desc", truncate(p.itemDesc() == null || p.itemDesc().isBlank() ? "商品" : p.itemDesc(), 120));
             if (p.receiverContact() != null && !p.receiverContact().isBlank()) {
-                n.putObject("contact").put("receiver_contact", p.receiverContact());
+                x.putObject("contact").put("receiver_contact", p.receiverContact());
             }
         }
+    }
+
+    private static String finish(ObjectNode root, ShippingInfoRequest req) {
         root.put(
                 "upload_time",
                 req.uploadTime()

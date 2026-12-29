@@ -1218,5 +1218,9 @@
   "已记到商家账上": "Charged to the seller",
   "商家结算：拒付由商家承担": "Seller settlement: charge dispute to seller",
   "商家没有按时确认资料，已自动暂停并下架商品。商家确认后自动恢复。": "The seller didn't confirm their profile in time, so the store was suspended and its listings taken down. It resumes when the seller confirms.",
-  "资料上次确认于 {{confirmed}}，下次应在 {{due}} 前确认。": "Profile last confirmed {{confirmed}}. Next confirmation due by {{due}}."
+  "资料上次确认于 {{confirmed}}，下次应在 {{due}} 前确认。": "Profile last confirmed {{confirmed}}. Next confirmation due by {{due}}.",
+  "微信支付二级商户号": "WeChat Pay sub-merchant ID",
+  "微信支付的说明": "Notes from WeChat Pay",
+  "把 {{amount}} 结算给商家？": "Settle {{amount}} to the seller?",
+  "平台分走服务费，其余货款解冻到商家的微信支付账户，立即执行，不能撤回。": "The platform takes its fee and the rest is released to the seller's WeChat Pay account right away. This cannot be undone."
 }

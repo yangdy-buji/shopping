@@ -103,7 +103,12 @@ public enum PaymentError implements ErrorCode {
             ErrorCategory.BUSINESS_RULE, "The seller has not finished setting up their payout account."),
     PAY_SELLER_TRANSFER_NOT_FOUND(ErrorCategory.NOT_FOUND, "No completed transfer was found for this statement."),
     PAY_SELLER_REVERSAL_EXCEEDS(
-            ErrorCategory.BUSINESS_RULE, "The amount is more than what is left of the original transfer.");
+            ErrorCategory.BUSINESS_RULE, "The amount is more than what is left of the original transfer."),
+    /** details.field 是哪一项；渠道拒收时没有（iteration-5 #1072）。 */
+    PAY_SELLER_APPLYMENT_INVALID(
+            ErrorCategory.BUSINESS_RULE, "Some of the details were not accepted. Please check them and try again."),
+    PAY_SELLER_APPLYMENT_IN_PROGRESS(
+            ErrorCategory.BUSINESS_RULE, "This application is already submitted and is being processed.");
 
     private final ErrorCategory category;
     private final String message;

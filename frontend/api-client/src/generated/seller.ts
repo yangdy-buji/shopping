@@ -655,6 +655,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/seller/v1/settlement/applyment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 开通微信支付收款的进度；没有结果时向微信支付核对 */
+        get: operations["sellerApplyment"];
+        put?: never;
+        /** 提交开户资料，或被驳回后改了再交 */
+        post: operations["sellerApplymentSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/applyment/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 上传一张证件图片，直接转给微信支付，平台不保存 */
+        post: operations["sellerApplymentImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/settlement/balance": {
         parameters: {
             query?: never;
@@ -864,6 +899,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApplymentImageJson: {
+            imageId?: string;
+        };
+        ApplymentImageRequest: {
+            /** Format: byte */
+            content?: string;
+        };
         DocumentUploadRequest: {
             /** Format: int64 */
             contentLength?: number;
@@ -1034,6 +1076,37 @@ export interface components {
             status?: string;
             /** Format: date-time */
             submittedAt?: string;
+        };
+        SellerApplymentJson: {
+            accountTail?: string | null;
+            actionUrl?: string | null;
+            banks?: string[];
+            licenseName?: string;
+            licenseNumber?: string;
+            notes?: string[];
+            status?: string;
+            /** Format: date-time */
+            submittedAt?: string | null;
+        };
+        SellerApplymentRequest: {
+            accountName?: string;
+            accountNumber?: string;
+            bank?: string;
+            branch?: string;
+            company?: boolean;
+            contactPhone?: string;
+            corporateAccount?: boolean;
+            idBackImage?: string;
+            idFrom?: string;
+            idFrontImage?: string;
+            idNumber?: string;
+            idTo?: string;
+            licenseAddress?: string;
+            licenseFrom?: string;
+            licenseImage?: string;
+            licenseTo?: string;
+            personName?: string;
+            shortName?: string;
         };
         SellerApproveRequest: {
             items?: components["schemas"]["SellerItemAmountJson"][];
@@ -1392,6 +1465,7 @@ export interface components {
             bankName?: string;
         };
         SellerPayoutAccountJson: {
+            applyment?: boolean;
             available?: boolean;
             status?: string;
         };
@@ -2660,6 +2734,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerSubmissionResultJson"];
+                };
+            };
+        };
+    };
+    sellerApplyment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerApplymentJson"];
+                };
+            };
+        };
+    };
+    sellerApplymentSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerApplymentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerApplymentJson"];
+                };
+            };
+        };
+    };
+    sellerApplymentImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplymentImageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApplymentImageJson"];
                 };
             };
         };

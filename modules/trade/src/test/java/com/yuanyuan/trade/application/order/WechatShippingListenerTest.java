@@ -124,8 +124,24 @@ class WechatShippingListenerTest {
         assertThat(c.getValue().logisticsType()).isEqualTo("EXPRESS");
         assertThat(c.getValue().packages())
                 .containsExactly(
-                        new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234"),
-                        new PaymentShippingApi.ShippingPackage("YD002", "YD", "保温杯*2", "+86-138****1234"));
+                        new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234", "O1"),
+                        new PaymentShippingApi.ShippingPackage("YD002", "YD", "保温杯*2", "+86-138****1234", "O2"));
+    }
+
+    /** 超过 15 个包裹时轮流取：排在后面的商家也要有包裹，否则微信会当他没发货（iteration-5 #1072）。 */
+    @Test
+    void everySubOrderKeepsAPackageWhenThereAreTooMany() {
+        List<PaymentShippingApi.ShippingPackage> all = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            all.add(new PaymentShippingApi.ShippingPackage("A" + i, "SF", "x", null, "O1"));
+        }
+        all.add(new PaymentShippingApi.ShippingPackage("B0", "SF", "x", null, "O2"));
+
+        assertThat(WechatShippingListener.limit(all))
+                .hasSize(15)
+                .extracting(PaymentShippingApi.ShippingPackage::trackingNo)
+                .contains("A0", "A13", "B0")
+                .doesNotContain("A14");
     }
 
     @Test
@@ -260,7 +276,8 @@ class WechatShippingListenerTest {
         verify(shipping).requestShippingUpload(c.capture());
         assertThat(c.getValue().logisticsType()).isEqualTo("EXPRESS");
         assertThat(c.getValue().packages())
-                .containsExactly(new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234"));
+                .containsExactly(
+                        new PaymentShippingApi.ShippingPackage("SF001", "SF", "保温杯*2", "+86-138****1234", "O1"));
     }
 
     @Test

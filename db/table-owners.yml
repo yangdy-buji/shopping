@@ -220,6 +220,7 @@ fulfillment:
 payment:
   - pay_order
   - pay_seller_account
+  - pay_seller_applyment
   - pay_seller_transfer
   - pay_shipping_upload
   - pay_split

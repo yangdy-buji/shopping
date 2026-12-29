@@ -1621,6 +1621,87 @@
         ]
       }
     },
+    "/api/seller/v1/settlement/applyment": {
+      "get": {
+        "operationId": "sellerApplyment",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerApplymentJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开通微信支付收款的进度；没有结果时向微信支付核对",
+        "tags": [
+          "seller-settlement"
+        ]
+      },
+      "post": {
+        "operationId": "sellerApplymentSubmit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SellerApplymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerApplymentJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交开户资料，或被驳回后改了再交",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/applyment/images": {
+      "post": {
+        "operationId": "sellerApplymentImage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplymentImageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplymentImageJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "上传一张证件图片，直接转给微信支付，平台不保存",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
     "/api/seller/v1/settlement/balance": {
       "get": {
         "operationId": "sellerBalance",
@@ -2039,6 +2120,23 @@
   },
   "components": {
     "schemas": {
+      "ApplymentImageJson": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "string"
+          }
+        }
+      },
+      "ApplymentImageRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
       "DocumentUploadRequest": {
         "type": "object",
         "properties": {
@@ -2530,6 +2628,110 @@
           "submittedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SellerApplymentJson": {
+        "type": "object",
+        "properties": {
+          "accountTail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actionUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "banks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "licenseName": {
+            "type": "string"
+          },
+          "licenseNumber": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SellerApplymentRequest": {
+        "type": "object",
+        "properties": {
+          "accountName": {
+            "type": "string"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "bank": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "company": {
+            "type": "boolean"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "corporateAccount": {
+            "type": "boolean"
+          },
+          "idBackImage": {
+            "type": "string"
+          },
+          "idFrom": {
+            "type": "string"
+          },
+          "idFrontImage": {
+            "type": "string"
+          },
+          "idNumber": {
+            "type": "string"
+          },
+          "idTo": {
+            "type": "string"
+          },
+          "licenseAddress": {
+            "type": "string"
+          },
+          "licenseFrom": {
+            "type": "string"
+          },
+          "licenseImage": {
+            "type": "string"
+          },
+          "licenseTo": {
+            "type": "string"
+          },
+          "personName": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
           }
         }
       },
@@ -3570,6 +3772,9 @@
       "SellerPayoutAccountJson": {
         "type": "object",
         "properties": {
+          "applyment": {
+            "type": "boolean"
+          },
           "available": {
             "type": "boolean"
           },

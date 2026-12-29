@@ -24,6 +24,7 @@ class PaymentJobsTest {
         DisputeEvidenceReminder reminder = mock(DisputeEvidenceReminder.class);
         ShippingInfoService shipping = mock(ShippingInfoService.class);
         SellerPayoutService sellerPayouts = mock(SellerPayoutService.class);
+        SellerApplymentService applyments = mock(SellerApplymentService.class);
         PaymentJobs jobs = new PaymentJobs(
                 comp,
                 s,
@@ -31,7 +32,8 @@ class PaymentJobsTest {
                 reminder,
                 shipping,
                 sellerPayouts,
-                mock(SplitPayments.class));
+                mock(SplitPayments.class),
+                applyments);
 
         jobs.pendingTxnQuery();
         jobs.pendingRefundQuery();
@@ -48,6 +50,7 @@ class PaymentJobsTest {
         verify(reminder).remind();
         verify(shipping).uploadDue();
         verify(sellerPayouts).retryReversals();
+        verify(applyments).refreshOpen();
         verify(comp).queryStaleTxns(any());
     }
 }

@@ -313,9 +313,34 @@ final class PaymentSpiMappings {
                 cmd.allDelivered(),
                 cmd.packages().stream()
                         .map(p -> new com.yuanyuan.spi.payment.ShippingInfoRequest.ShippingPackage(
-                                p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact()))
+                                p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact(), p.splitNo()))
                         .toList(),
                 cmd.uploadTime());
+    }
+
+    static com.yuanyuan.spi.payment.ApplymentRequest applyment(ChannelPaymentApi.ApplymentCommand c) {
+        return new com.yuanyuan.spi.payment.ApplymentRequest(
+                c.applymentNo(),
+                c.company(),
+                c.shortName(),
+                new com.yuanyuan.spi.payment.ApplymentRequest.License(
+                        c.licenseImage(),
+                        c.licenseNumber(),
+                        c.licenseName(),
+                        c.licenseAddress(),
+                        c.licenseFrom(),
+                        c.licenseTo()),
+                new com.yuanyuan.spi.payment.ApplymentRequest.LegalPerson(
+                        c.personName(), c.idNumber(), c.idFrontImage(), c.idBackImage(), c.idFrom(), c.idTo()),
+                new com.yuanyuan.spi.payment.ApplymentRequest.BankAccount(
+                        c.corporateAccount(), c.bank(), c.branch(), c.accountName(), c.accountNumber()),
+                c.contactPhone(),
+                c.storeName(),
+                c.storeUrl());
+    }
+
+    static ChannelPaymentApi.ApplymentView applyment(com.yuanyuan.spi.payment.ApplymentStatus a) {
+        return new ChannelPaymentApi.ApplymentView(a.state().name(), a.channelAccountId(), a.actionUrl(), a.notes());
     }
 
     static ChannelPaymentApi.SellerAccountView sellerAccount(com.yuanyuan.spi.payment.PayoutAccount a) {

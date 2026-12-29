@@ -63,6 +63,26 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     }
 
     @Override
+    public boolean supportsSellerApplyment(String provider) {
+        return real.supportsSellerApplyment(provider);
+    }
+
+    @Override
+    public String uploadApplymentImage(String provider, String fileName, byte[] content) {
+        return real.uploadApplymentImage(provider, fileName, content);
+    }
+
+    @Override
+    public ApplymentView submitApplyment(ApplymentCommand cmd) {
+        return real.submitApplyment(cmd);
+    }
+
+    @Override
+    public ApplymentView queryApplyment(String provider, String applymentNo) {
+        return real.queryApplyment(provider, applymentNo);
+    }
+
+    @Override
     public boolean supportsSplitPayment(String provider) {
         return real.supportsSplitPayment(provider);
     }

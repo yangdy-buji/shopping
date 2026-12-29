@@ -8,6 +8,7 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.payment.api.PaymentError;
+import com.yuanyuan.payment.api.SellerApplymentApi;
 import com.yuanyuan.payment.api.SellerPayoutApi;
 import com.yuanyuan.payment.infrastructure.SellerPayoutMapper;
 import com.yuanyuan.payment.infrastructure.SellerPayoutRows.AccountRow;
@@ -46,6 +47,7 @@ class SellerPayoutService implements SellerPayoutApi {
     private final IdGenerator ids;
     private final String provider;
     private final SplitPayments splits;
+    private final SellerApplymentService applyments;
 
     SellerPayoutService(
             SellerPayoutMapper mapper,
@@ -53,6 +55,7 @@ class SellerPayoutService implements SellerPayoutApi {
             PaySupport s,
             IdGenerator ids,
             SplitPayments splits,
+            SellerApplymentService applyments,
             @Value("${shop.seller.payout-provider:}") String provider) {
         this.mapper = mapper;
         this.channels = channels;
@@ -60,6 +63,7 @@ class SellerPayoutService implements SellerPayoutApi {
         this.ids = ids;
         this.provider = provider;
         this.splits = splits;
+        this.applyments = applyments;
     }
 
     @Override
@@ -72,14 +76,17 @@ class SellerPayoutService implements SellerPayoutApi {
 
     @Override
     public Optional<SellerPayoutAccount> account(long sellerId) {
-        return Optional.ofNullable(mapper.account(sellerId)).map(SellerPayoutService::view);
+        return Optional.ofNullable(mapper.account(sellerId))
+                .map(SellerPayoutService::view)
+                .or(() -> applyments.applyment(sellerId).map(a -> applying(sellerId, a)));
     }
 
     @Override
     public Optional<SellerPayoutAccount> refreshAccount(long sellerId) {
         AccountRow a = mapper.account(sellerId);
-        if (a == null) {
-            return Optional.empty();
+        if (a == null || !channels.supportsSellerPayout(a.provider)) {
+            applyments.refreshApplyment(sellerId); // 平台代交资料的渠道，状态跟着申请走
+            return account(sellerId);
         }
         save(sellerId, a.provider, channels.querySellerAccount(a.provider, a.channelAccountId));
         return account(sellerId);
@@ -100,6 +107,15 @@ class SellerPayoutService implements SellerPayoutApi {
             a = mapper.account(r.sellerId());
         }
         return channels.sellerOnboardingLink(a.provider, a.channelAccountId, r.returnUrl(), r.refreshUrl());
+    }
+
+    /** 申请还没开通：账户号为空，不能收款。 */
+    private static SellerPayoutAccount applying(long sellerId, SellerApplymentApi.SellerApplymentView a) {
+        String status = switch (a.status()) {
+            case "REVIEWING", "DISABLED" -> a.status();
+            default -> "ONBOARDING";
+        };
+        return new SellerPayoutAccount(sellerId, a.provider(), "", status, a.notes(), a.checkedAt());
     }
 
     private void save(long sellerId, String provider, SellerAccountView v) {
