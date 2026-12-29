@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "scripts" / "lib" / "deploy-common.sh"
 OUTPUTS = [
     "GATEWAY_DOMAINS", "GATEWAY_TLS", "COMPOSE_FILE", "SHOP_PUBLIC_PORT_SUFFIX",
-    "SHOP_HOST_WWW", "SHOP_HOST_APEX", "SHOP_HOST_ADMIN", "SHOP_HOST_OPEN", "SHOP_HOST_HOOKS",
+    "SHOP_HOST_WWW", "SHOP_HOST_APEX", "SHOP_HOST_ADMIN", "SHOP_HOST_SELLER", "SHOP_HOST_OPEN", "SHOP_HOST_HOOKS",
     "SHOP_HOST_STATIC", "SHOP_HOST_MEDIA", "SHOP_HOST_OPS", "SHOP_HOST_GO", "SHOP_HOST_B2B_API",
-    "PUBLIC_BUYER_URL", "PUBLIC_ADMIN_URL", "PUBLIC_OPEN_URL", "PUBLIC_HOOKS_URL", "PUBLIC_GO_URL",
+    "PUBLIC_BUYER_URL", "PUBLIC_ADMIN_URL", "PUBLIC_SELLER_URL", "PUBLIC_OPEN_URL", "PUBLIC_HOOKS_URL", "PUBLIC_GO_URL",
     "S3_PUBLIC_BASE_URL", "S3_PUBLIC_ENDPOINT", "GRAFANA_ROOT_URL", "MAIL_FROM", "CSP_IMG_SRC", "CSP_CONNECT_SRC",
     "IMAGE_VARIANT_BASES",
 ]
@@ -50,6 +50,7 @@ class DeriveDomainsTest(unittest.TestCase):
         self.assertEqual(v["SHOP_HOST_OPS"], "ops.vsmall.cc")
         self.assertEqual(v["PUBLIC_BUYER_URL"], "https://www.vsmall.cc")
         self.assertEqual(v["PUBLIC_ADMIN_URL"], "https://admin.vsmall.cc")
+        self.assertEqual(v["PUBLIC_SELLER_URL"], "https://seller.vsmall.cc")
         self.assertEqual(v["PUBLIC_OPEN_URL"], "https://open.vsmall.cc")
         self.assertEqual(v["PUBLIC_HOOKS_URL"], "https://hooks.vsmall.cc")
         # 短链站点（平台 SPI C1）

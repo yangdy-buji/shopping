@@ -20,6 +20,7 @@ HOSTS = {
     "SHOP_HOST_WWW": "www.a.test",
     "SHOP_HOST_APEX": "a.test",
     "SHOP_HOST_ADMIN": "admin.a.test",
+    "SHOP_HOST_SELLER": "seller.a.test",
     "SHOP_HOST_OPEN": "open.a.test",
     "SHOP_HOST_HOOKS": "hooks.a.test",
     "SHOP_HOST_STATIC": "static.a.test",
@@ -102,7 +103,7 @@ class McpRouteTest(unittest.TestCase):
         self.assert_forwarded_with_limit(block_for(self.conf, r"listen 8000;"))
 
     def test_other_hosts_do_not_expose_mcp(self):
-        for host in ("www", "admin", "hooks", "static", "media", "ops"):
+        for host in ("www", "admin", "seller", "hooks", "static", "media", "ops"):
             block = block_for(self.conf, rf"server_name {host}\.a\.test;")
             self.assertIsNone(MCP_LOCATION.search(block), f"{host} 不应转发 /mcp")
 
@@ -113,6 +114,33 @@ class McpRouteTest(unittest.TestCase):
         conf = render(legacy="0")
         self.assertNotIn("listen 8000;", conf)
         self.assert_forwarded_with_limit(block_for(conf, r"server_name open\.a\.test;"))
+
+
+class SellerConsoleRouteTest(unittest.TestCase):
+    """商家后台（#1066）：只放 /api/seller 与静态文件，静态文件在 admin-web 镜像的 8081；其他主机不放 /api/seller。"""
+
+    def setUp(self):
+        self.conf = render()
+
+    def test_seller_host_and_legacy_port_only_forward_seller_api(self):
+        for marker in (r"server_name seller\.a\.test;", r"listen 8003;"):
+            block = block_for(self.conf, marker)
+            self.assertIn("location /api/seller/ { proxy_pass http://$web;", block)
+            self.assertRegex(block, r"location /api/ +\{ return 404; \}")
+            self.assertIn("admin-web$shop_sfx:8081", block)
+            self.assertIn("path-guard.inc", block)
+            for other in ("/api/admin/", "/api/buyer/", "/api/b2b/"):
+                self.assertNotIn(other, block)
+
+    def test_other_hosts_do_not_forward_seller_api(self):
+        for marker in (r"server_name www\.a\.test;", r"server_name admin\.a\.test;", r"server_name open\.a\.test;", r"listen 8000;", r"listen 8001;"):
+            self.assertNotIn("/api/seller", block_for(self.conf, marker))
+
+    def test_image_serves_seller_console_on_undeclared_port(self):
+        dockerfile = (ROOT / "frontend/admin-web/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("listen 8081;", (ROOT / "frontend/seller-web/nginx.conf").read_text(encoding="utf-8"))
+        # 声明 8081 会让 frontend_port 把它当成管理后台端口
+        self.assertNotRegex(dockerfile, r"(?m)^EXPOSE.*8081")
 
 
 class GoShortLinkSiteTest(unittest.TestCase):

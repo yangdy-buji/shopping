@@ -219,7 +219,7 @@ class ImagesTest(unittest.TestCase):
             "scenes/shop-scene-gift/x.json", "deploy/pandora/README.txt", "third_party/maven-repo/x.pom", "app/docker/pandora-logback.xml",
             "mvnw", ".mvn/wrapper/maven-wrapper.properties", ".dockerignore", "scripts/collect-plugins.sh", "scripts/stage-pandora-sar.sh",
             "scripts/patch-pandora-sar.sh",
-            "scripts/ci/check-image-plugins.sh", "frontend/admin-web/nginx.conf", "frontend/admin-web/security-headers.conf.template",
+            "scripts/ci/check-image-plugins.sh", "frontend/admin-web/nginx.conf", "frontend/seller-web/nginx.conf", "frontend/admin-web/security-headers.conf.template",
             "frontend/buyer-web/next.config.ts",
         ]:
             with self.subTest(p):

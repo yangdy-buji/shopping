@@ -326,6 +326,11 @@ check_gateway_tls() {
   else
     WARNINGS+=("本机 openssl 不支持 -checkhost（LibreSSL）：未核对证书是否覆盖全部主机名")
   fi
+  # 商家后台（#1066）还没有商家入驻前可以先不解析、不签证书：只提醒，不拦部署
+  if [ "$PROFILE" != "b2b" ] && [ -n "${SHOP_HOST_SELLER:-}" ] && grep -q -- '-checkhost' <<< "$(openssl x509 -help 2>&1)" \
+      && ! grep -q 'does match' <<< "$(openssl x509 -in "$cert" -noout -checkhost "$SHOP_HOST_SELLER" 2>/dev/null)"; then
+    WARNINGS+=("网关证书不包含商家后台主机名 ${SHOP_HOST_SELLER}：商家入驻前补上")
+  fi
   if ! openssl x509 -in "$cert" -noout -checkend $((30 * 86400)) >/dev/null 2>&1; then
     end=$(openssl x509 -in "$cert" -noout -enddate 2>/dev/null | cut -d= -f2)
     WARNINGS+=("网关证书 30 天内过期（${end}）：尽快续期")

@@ -106,11 +106,11 @@ up() { # up 项目名：用当前环境变量起网关与回显上游
 down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml --profile app --profile obs down -v --remove-orphans >/dev/null 2>&1; }
 
 base_env() {
-  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API \
-    PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL PUBLIC_GO_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
+  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_SELLER SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API \
+    PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_SELLER_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL PUBLIC_GO_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
     MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST \
     GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_RATE GATEWAY_TRADE_BURST GATEWAY_BUSY_RETRY_AFTER
-  export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
+  export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 SELLER_PORT=19403 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
 }
 
 # shellcheck source=../lib/deploy-common.sh
@@ -150,6 +150,12 @@ check "admin 首页 → admin-web" 200 'svc=admin-web port=8080' "${R[@]}" $(rs 
 check "admin /api/admin → web" 200 'svc=web .*uri=/api/admin/v1/orders' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/admin/v1/orders"
 check "admin /api/buyer 404" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/buyer/v1/cart"
 check "admin /webhooks 404" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/webhooks/stripe"
+SE=seller.staging.vsmall.cc
+check "seller 首页 → admin-web 容器的 8081" 200 'svc=admin-web port=8081' "${R[@]}" $(rs $SE) "https://$SE:19443/"
+check "seller /api/seller → web" 200 'svc=web .*uri=/api/seller/v1/home' "${R[@]}" $(rs $SE) "https://$SE:19443/api/seller/v1/home"
+check "seller /api/admin 404" 404 '' "${R[@]}" $(rs $SE) "https://$SE:19443/api/admin/v1/orders"
+check "seller 路径护栏 404" 404 '' "${R[@]}" $(rs $SE) --path-as-is "https://$SE:19443/api/seller/..;/admin/v1/orders"
+check "admin 不放 /api/seller" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/seller/v1/home"
 O=open.staging.vsmall.cc
 check "open /open/listing/v1/spec → web" 200 'svc=web .*uri=/open/listing/v1/spec' "${R[@]}" $(rs $O) "https://$O:19443/open/listing/v1/spec"
 check "open /skills/listing/v1/… → web" 200 'svc=web .*uri=/skills/listing/v1/SKILL.md' "${R[@]}" $(rs $O) "https://$O:19443/skills/listing/v1/SKILL.md"
@@ -363,7 +369,7 @@ unset SHOP_PUBLIC_SCHEME GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_
 # ---------------------------------------------------------------- D：配置错误时网关拒绝启动
 { echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
 for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO" "缺少 SHOP_HOST_B2B_API" "非法浏览桶速率" "非法 Retry-After"; do
-  args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
+  args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test -e SHOP_HOST_SELLER=seller.a.test
     -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test
     -e SHOP_HOST_GO=go.a.test -e SHOP_HOST_B2B_API=b2b-api.a.test)
   case "$case" in
