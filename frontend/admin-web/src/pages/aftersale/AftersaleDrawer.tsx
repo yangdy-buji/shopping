@@ -2,6 +2,7 @@ import { siteCurrency, useChinaSite } from "../../site";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import {
+  Alert,
   App,
   Card,
   Checkbox,
@@ -45,12 +46,14 @@ import {
 import { t } from "../../i18n";
 import { INSPECT_LABELS } from "./aftersaleShared";
 import { formatSiteTime } from "../../siteTime";
+import { useSellerOptions } from "../merchant/sellerOptions";
 
 /** 售后单详情抽屉与审核、协商、验货面板（从 AftersalePage 拆出）。 */
 export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClose: () => void }) {
   const { message } = App.useApp();
   const currency = siteCurrency(useChinaSite());
   const qc = useQueryClient();
+  const { hasSellers, nameOf } = useSellerOptions();
   const detail = useQuery({ queryKey: ["aftersale", aftersaleNo], queryFn: () => aftersaleAdminApi.detail(aftersaleNo) });
   const [panel, setPanel] = useState<"approve" | "reject" | "negotiate" | "inspect" | "redo">();
   const staff = useStaffSession();
@@ -59,6 +62,7 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
   const canSeeRisk = staffPerms.has("*") || staffPerms.has("aftersale:handle") || staffPerms.has("risk:manage");
   const d = detail.data;
   const actions = new Set(d?.actions ?? []);
+  const thirdParty = !!d?.summary?.sellerId && d.summary.sellerId !== "1";
 
   const done = async (p: Promise<unknown>, ok: string) => {
     try {
@@ -87,6 +91,7 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
             </Descriptions.Item>
             <Descriptions.Item label={t("类型")}>{AFS_TYPE[d.summary?.type ?? ""]}</Descriptions.Item>
             <Descriptions.Item label={t("订单号")}>{d.summary?.orderNo}</Descriptions.Item>
+            {hasSellers && <Descriptions.Item label={t("商家")}>{nameOf(d.summary?.sellerId)}</Descriptions.Item>}
             <Descriptions.Item label={t("原因")}>
               {label(AFS_REASON, d.summary?.reasonCode)}（{d.responsibility === "BUYER" ? t("买家责任") : t("卖家责任")}）
             </Descriptions.Item>
@@ -153,6 +158,9 @@ export function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string;
             </Descriptions>
           )}
           {canSeeRisk && <BuyerRisk detail={d} />}
+          {thirdParty && actions.size > 0 && (
+            <Alert type="info" showIcon message={t("这是商家的售后单。平台代为处理会在时间线上记为平台操作，退款从商家的货款里扣。")} />
+          )}
           <Space wrap>
             {actions.has("APPROVE") && <Button type="primary" onClick={() => setPanel("approve")}>{t("同意")}</Button>}
             {actions.has("REJECT") && <Button danger onClick={() => setPanel("reject")}>{t("拒绝")}</Button>}

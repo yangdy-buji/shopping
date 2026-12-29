@@ -100,6 +100,7 @@ class OrderRemarkExportController {
             @RequestParam(required = false) Instant createdTo,
             @RequestParam(required = false) String product,
             @RequestParam(required = false) String tag,
+            @RequestParam(required = false) String sellerId,
             HttpServletRequest http) {
         Set<OrderStatus> st = statuses == null || statuses.isEmpty()
                 ? Set.of()
@@ -116,7 +117,8 @@ class OrderRemarkExportController {
                 createdTo,
                 null,
                 OrderAdminController.blank(product),
-                OrderAdminController.blank(tag));
+                OrderAdminController.blank(tag),
+                OrderAdminController.blank(sellerId) == null ? null : OrderAdminController.id(sellerId));
         List<OpsOrderApi.OrderExportRow> rows = ops.export(q, limits.maxRows());
         String content = csv(rows);
         String sha = Csv.sha256(content);
@@ -127,6 +129,7 @@ class OrderRemarkExportController {
         detail.put("createdTo", createdTo == null ? null : createdTo.toString());
         detail.put("product", OrderAdminController.blank(product));
         detail.put("tag", OrderAdminController.blank(tag));
+        detail.put("sellerId", OrderAdminController.blank(sellerId));
         detail.put("rows", rows.size());
         detail.put("sha256", sha);
         tx.executeWithoutResult(s -> audit.record(new AuditApi.AuditRecordCommand(

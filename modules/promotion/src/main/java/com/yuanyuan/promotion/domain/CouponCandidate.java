@@ -39,7 +39,56 @@ public record CouponCandidate(
         String lockedOrderNo,
         int templateVersion,
         Money budgetRemaining,
-        boolean claimed) {
+        boolean claimed,
+        boolean crossSeller) {
+
+    /** 旧签名：只用在券所属卖家的商品上（跨商家为变更 iteration-5 #1067 追加）。 */
+    public CouponCandidate(
+            Long couponId,
+            long templateId,
+            Long codeId,
+            long sellerId,
+            String name,
+            CouponType type,
+            Money faceValue,
+            BigDecimal percentOff,
+            Money maxDiscount,
+            Money threshold,
+            ScopeRule scope,
+            boolean stackWithThreshold,
+            Bearer bearer,
+            CouponPurpose purpose,
+            Instant validFrom,
+            Instant validTo,
+            CouponStatus status,
+            String lockedOrderNo,
+            int templateVersion,
+            Money budgetRemaining,
+            boolean claimed) {
+        this(
+                couponId,
+                templateId,
+                codeId,
+                sellerId,
+                name,
+                type,
+                faceValue,
+                percentOff,
+                maxDiscount,
+                threshold,
+                scope,
+                stackWithThreshold,
+                bearer,
+                purpose,
+                validFrom,
+                validTo,
+                status,
+                lockedOrderNo,
+                templateVersion,
+                budgetRemaining,
+                claimed,
+                false);
+    }
 
     public static final String REF_COUPON = "COUPON";
     public static final String REF_PROMO_CODE = "PROMO_CODE";

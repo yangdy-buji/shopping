@@ -177,7 +177,9 @@ final class ItemSearchRequests {
     private static void promotionFilter(ArrayNode filter, PromotionScopeFilter p) {
         ObjectNode b = filter.addObject().putObject("bool");
         ArrayNode must = b.putArray("filter");
-        must.addObject().putObject("term").put("seller_ids", String.valueOf(p.sellerId()));
+        if (p.sellerId() != 0) {
+            must.addObject().putObject("term").put("seller_ids", String.valueOf(p.sellerId()));
+        }
         if (!p.fulfillmentTypes().isEmpty()) {
             ArrayNode arr = must.addObject().putObject("terms").putArray("fulfillment_types");
             p.fulfillmentTypes().stream().sorted().forEach(arr::add);

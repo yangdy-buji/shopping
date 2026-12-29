@@ -130,7 +130,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
                 cmd.returnWarehouseId(),
                 cmd.reshipWithReturn(),
                 charge,
-                Actor.seller(cmd.operatorId()),
+                actor(cmd.operatorId(), cmd.byPlatform()),
                 "Approved by staff");
         return views.sellerView(a);
     }
@@ -143,7 +143,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
             return views.sellerView(a);
         }
         AftersaleActionPolicy.require(AftersaleViews.sellerActions(a), AftersaleActionPolicy.REDO_SERVICE);
-        Actor actor = Actor.seller(cmd.operatorId());
+        Actor actor = actor(cmd.operatorId(), cmd.byPlatform());
         for (var it : a.items) {
             String redo = flow.services.redo(a.no(), it.workOrderNo, cmd.remark());
             store.log(a.no(), actor, AftersaleAction.SERVICE_REDO, null, null, "Redo work order " + redo, null, true);
@@ -163,7 +163,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
         if (cmd.reason() == null || cmd.reason().isBlank()) {
             throw new BizException(AftersaleError.AFTERSALE_REASON_INVALID);
         }
-        Actor actor = Actor.seller(cmd.operatorId());
+        Actor actor = actor(cmd.operatorId(), cmd.byPlatform());
         Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.REJECTED.name(), TimeoutRules.ANY, s.now());
         store.move(a, AftersaleStatus.REJECTED, null, d, actor, AftersaleAction.REJECT, cmd.reason());
         if (cmd.evidenceFileKeys() != null && !cmd.evidenceFileKeys().isEmpty()) {
@@ -183,7 +183,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
         AftersaleActionPolicy.require(AftersaleViews.sellerActions(a), AftersaleActionPolicy.NEGOTIATE);
         store.log(
                 a.no(),
-                Actor.seller(cmd.operatorId()),
+                actor(cmd.operatorId(), cmd.byPlatform()),
                 AftersaleAction.NEGOTIATE,
                 null,
                 null,
@@ -210,7 +210,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
                         cmd.restockItemIds(),
                         cmd.giftReturned(),
                         cmd.inspectedAmounts(),
-                        Actor.seller(cmd.operatorId())));
+                        actor(cmd.operatorId(), cmd.byPlatform())));
         return views.sellerView(a);
     }
 
@@ -234,7 +234,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
                     null,
                     cmd.reasonCode() == null ? "OUT_OF_STOCK" : cmd.reasonCode(),
                     Initiator.SELLER,
-                    Actor.seller(cmd.operatorId()));
+                    actor(cmd.operatorId(), cmd.byPlatform()));
             if (created == null) {
                 throw new BizException(
                         AftersaleError.AFTERSALE_NOT_ELIGIBLE,
@@ -243,7 +243,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
             if (cmd.description() != null) {
                 store.log(
                         created,
-                        Actor.seller(cmd.operatorId()),
+                        actor(cmd.operatorId(), cmd.byPlatform()),
                         AftersaleAction.APPLY,
                         null,
                         null,
@@ -254,6 +254,11 @@ class SellerAftersaleService implements AftersaleSellerApi {
             return created;
         });
         return views.sellerView(store.get(no));
+    }
+
+    /** 平台员工处理第三方商家的单时记为平台，商家在时间线上能看出不是自己人操作的。 */
+    private static Actor actor(long operatorId, boolean byPlatform) {
+        return byPlatform ? Actor.platform(operatorId) : Actor.seller(operatorId);
     }
 
     private boolean first(String op, long operatorId, String requestId, Agg a) {

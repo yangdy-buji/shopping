@@ -8,6 +8,7 @@ import java.util.Map;
 
 /**
  * 管理后台“售后处理（异常队列）”（售后“服务接口（Java）”AftersaleSellerApi；调用方 web-admin，一期自营 sellerId = 1，客服与仓库按角色使用；二期商家端复用）。
+ * 命令里的 byPlatform = 平台员工代商家处理（变更 iteration-5 #1067），时间线记为平台。
  * 写操作带 requestId 幂等，与 AuditApi 同一事务由 web-admin 记审计。
  *
  * <p>退款金额四层上限：按件（RefundCalculator.maxRefundable）、行可退余额与子单运费余额（交易 getRefundable）在售后校验，支付单可退由支付最终校验；
@@ -87,7 +88,33 @@ public interface AftersaleSellerApi {
             Money refundFreight,
             ReturnMethod returnMethod,
             Long returnWarehouseId,
-            boolean reshipWithReturn) {}
+            boolean reshipWithReturn,
+            boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public ApproveAftersaleCommand(
+                String requestId,
+                long sellerId,
+                long operatorId,
+                String aftersaleNo,
+                List<ItemAmount> approvedItems,
+                Money refundFreight,
+                ReturnMethod returnMethod,
+                Long returnWarehouseId,
+                boolean reshipWithReturn) {
+            this(
+                    requestId,
+                    sellerId,
+                    operatorId,
+                    aftersaleNo,
+                    approvedItems,
+                    refundFreight,
+                    returnMethod,
+                    returnWarehouseId,
+                    reshipWithReturn,
+                    false);
+        }
+    }
 
     record RejectAftersaleCommand(
             String requestId,
@@ -95,7 +122,20 @@ public interface AftersaleSellerApi {
             long operatorId,
             String aftersaleNo,
             String reason,
-            List<String> evidenceFileKeys) {}
+            List<String> evidenceFileKeys,
+            boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public RejectAftersaleCommand(
+                String requestId,
+                long sellerId,
+                long operatorId,
+                String aftersaleNo,
+                String reason,
+                List<String> evidenceFileKeys) {
+            this(requestId, sellerId, operatorId, aftersaleNo, reason, evidenceFileKeys, false);
+        }
+    }
 
     record NegotiateCommand(
             String requestId,
@@ -104,7 +144,21 @@ public interface AftersaleSellerApi {
             String aftersaleNo,
             String message,
             Money proposedAmount,
-            boolean internalNote) {}
+            boolean internalNote,
+            boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public NegotiateCommand(
+                String requestId,
+                long sellerId,
+                long operatorId,
+                String aftersaleNo,
+                String message,
+                Money proposedAmount,
+                boolean internalNote) {
+            this(requestId, sellerId, operatorId, aftersaleNo, message, proposedAmount, internalNote, false);
+        }
+    }
 
     /**
      * @param restockItemIds 回补可售的行（其余按验收结果计残次）
@@ -121,12 +175,47 @@ public interface AftersaleSellerApi {
             List<String> evidenceFileKeys,
             List<Long> restockItemIds,
             Map<Long, Boolean> giftReturned,
-            Map<Long, Money> inspectedAmounts) {}
+            Map<Long, Money> inspectedAmounts,
+            boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public InspectCommand(
+                String requestId,
+                long sellerId,
+                long operatorId,
+                String aftersaleNo,
+                InspectResult result,
+                String remark,
+                List<String> evidenceFileKeys,
+                List<Long> restockItemIds,
+                Map<Long, Boolean> giftReturned,
+                Map<Long, Money> inspectedAmounts) {
+            this(
+                    requestId,
+                    sellerId,
+                    operatorId,
+                    aftersaleNo,
+                    result,
+                    remark,
+                    evidenceFileKeys,
+                    restockItemIds,
+                    giftReturned,
+                    inspectedAmounts,
+                    false);
+        }
+    }
 
     /** 已完成服务的质量问题（INSTALL_QUALITY）：安排免费重新上门，售后单以 SERVICE_REDONE 关闭（迭代 6 切片 6A）。 */
     AftersaleView redoService(RedoServiceCommand cmd);
 
-    record RedoServiceCommand(String requestId, long sellerId, long operatorId, String aftersaleNo, String remark) {}
+    record RedoServiceCommand(
+            String requestId, long sellerId, long operatorId, String aftersaleNo, String remark, boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public RedoServiceCommand(String requestId, long sellerId, long operatorId, String aftersaleNo, String remark) {
+            this(requestId, sellerId, operatorId, aftersaleNo, remark, false);
+        }
+    }
 
     record SellerInitiateRefundCommand(
             String requestId,
@@ -135,5 +224,19 @@ public interface AftersaleSellerApi {
             String orderNo,
             List<ItemApply> items,
             String reasonCode,
-            String description) {}
+            String description,
+            boolean byPlatform) {
+
+        /** 商家自己（或自营员工）操作。 */
+        public SellerInitiateRefundCommand(
+                String requestId,
+                long sellerId,
+                long operatorId,
+                String orderNo,
+                List<ItemApply> items,
+                String reasonCode,
+                String description) {
+            this(requestId, sellerId, operatorId, orderNo, items, reasonCode, description, false);
+        }
+    }
 }

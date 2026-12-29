@@ -5474,6 +5474,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/seller-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 第三方商家的 id 与名称（不含自营）；没有商家时为空 */
+        get: operations["merchantSellerOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/sellers": {
         parameters: {
             query?: never;
@@ -11585,6 +11602,7 @@ export interface components {
             refundStatus?: string;
             refundTotal?: components["schemas"]["AfsMoney"];
             riskFlag?: string;
+            sellerId?: string;
             status?: string;
             type?: string;
         };
@@ -15687,6 +15705,7 @@ export interface components {
             paidAt?: string;
             parentOrderNo?: string;
             payAmount?: components["schemas"]["OrderMoney"];
+            sellerId?: string;
             status?: string;
             tags?: string[];
         };
@@ -15701,6 +15720,7 @@ export interface components {
             page?: number;
             parentOrderNo?: string;
             product?: string;
+            sellerId?: string;
             /** Format: int32 */
             size?: number;
             statuses?: string[];
@@ -16935,6 +16955,7 @@ export interface components {
         PromoTemplateItem: {
             bearer?: string;
             budget?: components["schemas"]["PromoMoney"];
+            crossSeller?: boolean;
             distribution?: string;
             faceValue?: components["schemas"]["PromoMoney"];
             id?: string;
@@ -16970,6 +16991,7 @@ export interface components {
         PromoTemplateRequest: {
             bearer?: string;
             budget?: components["schemas"]["PromoMoney"];
+            crossSeller?: boolean;
             distribution?: string;
             faceValue?: components["schemas"]["PromoMoney"];
             maxDiscount?: components["schemas"]["PromoMoney"];
@@ -18316,6 +18338,10 @@ export interface components {
             pendingApplicationId?: string;
             sellerId?: string;
             status?: string;
+        };
+        SellerOption: {
+            name?: string;
+            sellerId?: string;
         };
         SellerPayout: {
             accountHolder?: string;
@@ -20409,6 +20435,7 @@ export interface operations {
                 type?: string;
                 orderNo?: string;
                 keyword?: string;
+                sellerId?: string;
                 page?: number;
                 /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
@@ -29197,6 +29224,26 @@ export interface operations {
             };
         };
     };
+    merchantSellerOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOption"][];
+                };
+            };
+        };
+    };
     merchantSellers: {
         parameters: {
             query?: {
@@ -30210,6 +30257,7 @@ export interface operations {
                 createdTo?: string;
                 product?: string;
                 tag?: string;
+                sellerId?: string;
             };
             header?: never;
             path?: never;

@@ -218,7 +218,8 @@ class PromotionAdminControllerTest {
                 null,
                 m("500"),
                 null,
-                "v1");
+                "v1",
+                true);
         assertThat(controller.createTemplate(req, null, http).id()).isEqualTo("9");
         ArgumentCaptor<PromotionAdminApi.CouponTemplateUpsertCommand> cmd =
                 ArgumentCaptor.forClass(PromotionAdminApi.CouponTemplateUpsertCommand.class);
@@ -228,6 +229,7 @@ class PromotionAdminControllerTest {
         assertThat(cmd.getValue().validity().days()).isEqualTo(30);
         assertThat(cmd.getValue().perUserLimit()).isEqualTo(1);
         assertThat(cmd.getValue().stackWithThreshold()).isTrue();
+        assertThat(cmd.getValue().crossSeller()).isTrue();
         controller.updateTemplate(
                 "9",
                 new PromotionAdminDtos.PromoTemplateRequest(
@@ -252,6 +254,7 @@ class PromotionAdminControllerTest {
                         false,
                         null,
                         "SELLER",
+                        null,
                         null),
                 "k",
                 http);

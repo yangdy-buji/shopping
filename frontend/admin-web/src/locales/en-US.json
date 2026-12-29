@@ -1164,5 +1164,12 @@
   "设为门头照": "Make storefront",
   "删除门店照片 {{n}}": "Delete store photo {{n}}",
   "上传门头照": "Upload storefront photo",
-  "上传照片": "Upload photo"
+  "上传照片": "Upload photo",
+  "全站可用": "All sellers",
+  "所有商家的商品都能用（优惠由平台补给商家）": "Works on every seller's items (the platform reimburses sellers for the discount)",
+  "自营": "Own store",
+  "商家": "Seller",
+  "全部商家": "All sellers",
+  "商家 {{id}}": "Seller {{id}}",
+  "这是商家的售后单。平台代为处理会在时间线上记为平台操作，退款从商家的货款里扣。": "This request belongs to a seller. Anything you do here shows on the timeline as a platform action, and refunds come out of the seller's payout."
 }

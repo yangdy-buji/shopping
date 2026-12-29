@@ -97,3 +97,8 @@
 - 测试：`QualifyingScopeTest`（阶梯排序、范围映射、赠品文案）、`CnSiteIntegrationTest#promotionDetailIsPublicAndLabelledInChinese`
 - 小程序对接（C5-3，cn-#56）：`BuyerCouponApi.couponDetail(buyerId, couponId)` → `CouponDetailView(coupon, scope)`（只给本人的券，`scopeSummary` 与活动详情共用）；`PromotionQueryApi.couponQualifyingScope(templateId)`：草稿或不存在为空，已暂停 / 已结束仍给范围（已发出的券照常可用）；返回的 `QualifyingScopeView.type` 为 null、label 为券名。
 - 券适用范围摘要 `BuyerCouponService.scopeText` 按站点语言（cn-#57）：中国站“全场通用 / 全场通用（部分商品除外）/ 指定商品可用”，美国站不变；测试 `PromotionApplicationTest`
+
+## 平台券用于所有商家（变更 iteration-5 #1067）
+- `coupon_template.cross_seller`；`CouponCandidate.crossSeller`。`QuoteEngine` 里 `CouponEval.dropsPromoOf` 是这张券会使满减失效的商家集合
+- `QualifyingScopeView.ALL_SELLERS = 0`：搜索侧 sellerId 为 0 时不加商家条件（`ItemSearchRequests`、`PromotionScopeFilter`）
+- 规则校验在 `PromotionRules.validateTemplate`：须 bearer = PLATFORM，不能是 SHIPPING_OFF

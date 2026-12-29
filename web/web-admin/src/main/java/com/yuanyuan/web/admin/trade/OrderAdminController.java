@@ -97,7 +97,8 @@ class OrderAdminController {
             Instant paidAt,
             String bizCode,
             String itemSummary,
-            List<String> tags) {}
+            List<String> tags,
+            String sellerId) {}
 
     /**
      * @param buyerUserId 按买家邮箱查询时解析出的买家 id（导出 CSV 用它，完整邮箱不进 URL）；没有按邮箱查询或没有该买家时为空
@@ -109,6 +110,7 @@ class OrderAdminController {
      *
      * @param product 商品：纯数字为 offerId / productId，否则按商品标题包含
      * @param tag 订单标编码，如 plat.test（测试单）
+     * @param sellerId 只看某个商家；空为全部商家
      */
     record OrderSearchRequest(
             String orderNo,
@@ -121,7 +123,8 @@ class OrderAdminController {
             String product,
             Integer page,
             Integer size,
-            String tag) {}
+            String tag,
+            String sellerId) {}
 
     record OrderLine(
             String itemId,
@@ -223,6 +226,7 @@ class OrderAdminController {
                         product,
                         page,
                         size,
+                        null,
                         null),
                 null);
     }
@@ -270,7 +274,8 @@ class OrderAdminController {
                 req.createdTo(),
                 new PageQuery(req.page() == null ? 1 : req.page(), req.size() == null ? 20 : req.size()),
                 blank(req.product()),
-                blank(req.tag())));
+                blank(req.tag()),
+                blank(req.sellerId()) == null ? null : id(req.sellerId())));
         return new OrderPage(
                 r.items().stream()
                         .map(o -> new OrderRow(
@@ -284,7 +289,8 @@ class OrderAdminController {
                                 o.paidAt(),
                                 o.bizCode(),
                                 o.itemSummary(),
-                                o.tags()))
+                                o.tags(),
+                                String.valueOf(o.sellerId())))
                         .toList(),
                 r.total(),
                 r.page(),

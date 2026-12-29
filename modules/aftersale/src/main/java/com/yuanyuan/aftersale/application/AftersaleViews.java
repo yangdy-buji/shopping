@@ -182,7 +182,8 @@ class AftersaleViews {
                 Boolean.TRUE.equals(o.policyIn),
                 internal ? o.riskFlag : null,
                 actions,
-                image);
+                image,
+                o.sellerId == null ? 0 : o.sellerId);
     }
 
     /** 订单行下单时的商品图；交易模块不可用或查询失败时为空，不影响售后视图。 */

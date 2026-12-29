@@ -41,7 +41,8 @@ public record PromotionScopeFilter(
 
     /** 降级查询（内存过滤）用的同一判定。 */
     public boolean matches(ItemDocument d) {
-        if (d.sellerIds() == null || !d.sellerIds().contains(sellerId)) {
+        // 0 = 所有商家（跨商家平台券，变更 iteration-5 #1067）
+        if (sellerId != 0 && (d.sellerIds() == null || !d.sellerIds().contains(sellerId))) {
             return false;
         }
         if (!fulfillmentTypes.isEmpty()

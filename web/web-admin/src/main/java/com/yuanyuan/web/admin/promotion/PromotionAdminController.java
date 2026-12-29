@@ -273,7 +273,8 @@ class PromotionAdminController {
                 money(req.budget()),
                 req.termsVersion(),
                 enumOf(Bearer.class, req.bearer(), "bearer"),
-                operator);
+                operator,
+                Boolean.TRUE.equals(req.crossSeller()));
         Long saved = audited(
                 http,
                 "promotion:template:save",

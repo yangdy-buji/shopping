@@ -147,7 +147,8 @@ final class AftersaleAdminDtos {
             Instant createdAt,
             Instant nodeDeadlineAt,
             boolean policyIn,
-            String riskFlag) {
+            String riskFlag,
+            String sellerId) {
         static AfsSummary of(AftersaleSummaryView v) {
             return new AfsSummary(
                     v.aftersaleNo(),
@@ -163,7 +164,8 @@ final class AftersaleAdminDtos {
                     v.createdAt(),
                     v.nodeDeadlineAt(),
                     v.policyIn(),
-                    v.riskFlag());
+                    v.riskFlag(),
+                    String.valueOf(v.sellerId()));
         }
     }
 

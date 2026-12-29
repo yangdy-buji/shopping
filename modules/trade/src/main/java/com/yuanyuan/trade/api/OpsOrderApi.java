@@ -24,6 +24,7 @@ public interface OpsOrderApi {
 
     /**
      * @param product 按商品筛选（D3）：纯数字匹配订单行 offerId / productId，否则按订单行标题包含（不区分大小写）；空为不限
+     * @param sellerId 只看某个商家；空为全部商家
      * @param email 按买家邮箱查询：由 web-admin 经用户模块解析为 userId 后再传 userId（交易不存邮箱索引），此字段保留设计签名，交易忽略（变更 #26）
      */
     record OpsOrderQuery(
@@ -36,7 +37,23 @@ public interface OpsOrderApi {
             Instant createdTo,
             PageQuery page,
             String product,
-            String tag) {
+            String tag,
+            Long sellerId) {
+
+        /** 不按商家筛选（多商家之前的签名，变更 iteration-5 #1067）。 */
+        public OpsOrderQuery(
+                String orderNo,
+                String parentOrderNo,
+                Long userId,
+                String email,
+                Set<OrderStatus> statuses,
+                Instant createdFrom,
+                Instant createdTo,
+                PageQuery page,
+                String product,
+                String tag) {
+            this(orderNo, parentOrderNo, userId, email, statuses, createdFrom, createdTo, page, product, tag, null);
+        }
 
         /** 不按订单标筛选。 */
         public OpsOrderQuery(

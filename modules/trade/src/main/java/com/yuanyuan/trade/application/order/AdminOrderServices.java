@@ -372,7 +372,8 @@ final class AdminOrderServices {
                     requested.createdTo() == null || requested.createdTo().isAfter(cap) ? cap : requested.createdTo(),
                     requested.page(),
                     requested.product(),
-                    requested.tag());
+                    requested.tag(),
+                    requested.sellerId());
             QueryWrapper<TradeOrderRow> count = filter(query);
             long total = mapper.selectCount(count);
             if (total > maxRows) {
@@ -448,26 +449,16 @@ final class AdminOrderServices {
             timeRange(q, query.createdFrom(), query.createdTo());
             product(q, query.product());
             tag(q, query.tag());
+            if (query.sellerId() != null) {
+                q.eq("seller_id", query.sellerId());
+            }
             return q;
         }
 
         /** email 由 web-admin 经用户模块解析为 userId 后再传，交易忽略（变更 #26）。 */
         @Override
         public PageResult<SellerOrderRowView> search(OpsOrderQuery query) {
-            QueryWrapper<TradeOrderRow> q = new QueryWrapper<>();
-            if (query.orderNo() != null && !query.orderNo().isBlank()) {
-                q.eq("order_no", query.orderNo().trim());
-            }
-            if (query.parentOrderNo() != null && !query.parentOrderNo().isBlank()) {
-                q.eq("parent_order_no", query.parentOrderNo().trim());
-            }
-            if (query.userId() != null) {
-                q.eq("user_id", query.userId());
-            }
-            statuses(q, query.statuses());
-            timeRange(q, query.createdFrom(), query.createdTo());
-            product(q, query.product());
-            tag(q, query.tag());
+            QueryWrapper<TradeOrderRow> q = filter(query);
             return page(mapper, orders, views, q, query.page());
         }
 

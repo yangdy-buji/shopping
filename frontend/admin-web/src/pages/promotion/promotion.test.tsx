@@ -73,6 +73,11 @@ describe("营销工具函数", () => {
     expect(
       toTemplateRequest({ name: "T", type: "AMOUNT_OFF", faceValue: "5", validityType: "FIXED", validFrom: "2026-12-01T00:00", validTo: "2026-12-31T00:00", distribution: "CODE", bearer: "SELLER", stackWithThreshold: false, returnOnRefund: false, newBuyerOnly: true, perUserLimit: 2 }),
     ).toMatchObject({ faceValue: m("5"), percentOff: undefined, validDays: undefined, stackWithThreshold: false, returnOnRefund: false, newBuyerOnly: true, perUserLimit: 2 });
+    // 全站可用只对平台出钱的商品券有效（变更 iteration-5 #1067）
+    const site = { name: "T", type: "AMOUNT_OFF", faceValue: "5", validityType: "RELATIVE", validDays: 30, distribution: "CLAIM", bearer: "PLATFORM", crossSeller: true };
+    expect(toTemplateRequest(site).crossSeller).toBe(true);
+    expect(toTemplateRequest({ ...site, bearer: "SELLER" }).crossSeller).toBe(false);
+    expect(toTemplateRequest({ ...site, type: "SHIPPING_OFF" }).crossSeller).toBe(false);
   });
 });
 

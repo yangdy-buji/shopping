@@ -186,7 +186,7 @@ final class ShippingPromoStage {
             Money zero) {
         UnusableReason state = QuoteEngine.stateReason(in, c);
         if (state != null) {
-            return new CouponEval(c, false, state, null, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, state, null, zero, Map.of(), Set.of(), zero);
         }
         Money eligible = zero;
         boolean any = false;
@@ -207,23 +207,30 @@ final class ShippingPromoStage {
             }
         }
         if (!any || groups.isEmpty()) {
-            return new CouponEval(c, false, UnusableReason.OUT_OF_SCOPE, null, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, UnusableReason.OUT_OF_SCOPE, null, zero, Map.of(), Set.of(), zero);
         }
         Money threshold = c.threshold() == null ? zero : c.threshold();
         if (eligible.lessThan(threshold)) {
             return new CouponEval(
-                    c, false, UnusableReason.THRESHOLD_NOT_MET, threshold.minus(eligible), zero, Map.of(), false, zero);
+                    c,
+                    false,
+                    UnusableReason.THRESHOLD_NOT_MET,
+                    threshold.minus(eligible),
+                    zero,
+                    Map.of(),
+                    Set.of(),
+                    zero);
         }
         Money discount = c.faceValue() == null ? freightSum : c.faceValue().min(freightSum);
         if (!discount.isPositive()) {
-            return new CouponEval(c, false, UnusableReason.THRESHOLD_NOT_MET, zero, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, UnusableReason.THRESHOLD_NOT_MET, zero, zero, Map.of(), Set.of(), zero);
         }
         if (QuoteEngine.insufficient(c.budgetRemaining(), discount)) {
             return null;
         }
         ShipHit promo = freeShip.get(c.sellerId());
         Money gain = promo == null ? discount : discount.minus(promo.discount());
-        return new CouponEval(c, true, null, null, discount, groups, false, gain);
+        return new CouponEval(c, true, null, null, discount, groups, Set.of(), gain);
     }
 
     private static CouponEval chooseShipping(Input in, Selection sel, List<CouponEval> evals) {

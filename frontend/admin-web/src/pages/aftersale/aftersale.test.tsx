@@ -85,6 +85,22 @@ describe("售后处理（异常队列）", () => {
     expect(platformPaysReturnLabel({ responsibility: "BUYER", returnLabelFee: null, returnShipment: null })).toBe(false);
   });
 
+  it("第三方商家的售后单：商家列、筛选与代处理提示（变更 iteration-5 #1067）", async () => {
+    const d = detail();
+    serve(
+      { path: "/api/admin/v1/aftersales/AS1", body: { ...d, summary: { ...d.summary, sellerId: "7" } } },
+      { path: "/api/admin/v1/aftersales", body: { ...page, items: page.items.map((i) => ({ ...i, sellerId: "7" })) } },
+      { path: "/api/admin/v1/merchant/seller-options", body: [{ sellerId: "7", name: "Mug House" }] },
+    );
+    renderPage(<AftersalePage />);
+    expect((await screen.findAllByText("Mug House")).length).toBeGreaterThan(0);
+    fireEvent.mouseDown(screen.getByLabelText("商家"));
+    fireEvent.click(await screen.findByTitle("自营"));
+    await waitFor(() => expect(calls.some((c) => c.path.includes("sellerId=1"))).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: "AS1" }));
+    expect(await screen.findByText(/平台代为处理会在时间线上记为平台操作/)).toBeTruthy();
+  });
+
   it("队列页签、搜索、详情；试算后同意（按行金额与追加运费）", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/aftersales/AS1/refund-preview", body: { aftersaleNo: "AS1", lines: [{ itemId: "9", maxByQuantity: usd("30.00"), lineBalance: usd("30.00"), violation: "EXCEEDS_LINE_BALANCE" }], freightBalance: usd("5.00"), refundTotal: usd("33.00"), valid: false } },

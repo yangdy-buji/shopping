@@ -252,3 +252,5 @@
 
 ## 入驻商家（变更 iteration-5 #1065、#1066）
 - 暂停商家时把它的在售报价全部下架（`SellerAdminController`），恢复后由商家自己重新上架
+- 售后处理不写死自营：`AftersaleAdminController` 由售后单 / 订单解析所属商家，审计 seller_id 记该商家（#1067）
+- `GET /api/admin/v1/merchant/seller-options`（`SellerOptionController`）：订单、售后页的商家名称与筛选；没有第三方商家时前端不显示商家列

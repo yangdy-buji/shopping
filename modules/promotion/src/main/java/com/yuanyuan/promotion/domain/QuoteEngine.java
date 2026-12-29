@@ -75,7 +75,7 @@ public final class QuoteEngine {
     /** 满减命中。 */
     record ThresholdHit(PromotionRule rule, List<String> keys, Money eligible, Money discount) {}
 
-    /** 券评估结果；discount 仅 usable 时有意义。 */
+    /** 券评估结果；discount 仅 usable 时有意义；dropsPromoOf = 用这张券时满减失效的卖家（“不与满减同享”）。 */
     record CouponEval(
             CouponCandidate c,
             boolean usable,
@@ -83,7 +83,7 @@ public final class QuoteEngine {
             Money shortfall,
             Money discount,
             Map<String, Money> weights,
-            boolean dropsPromo,
+            Set<Long> dropsPromoOf,
             Money gain) {}
 
     /** 运费优惠命中（满包邮）。 */
@@ -108,8 +108,8 @@ public final class QuoteEngine {
         // 40 商品券：门槛按满减后的金额判断；“不与满减同享”的券选中时该卖家满减失效
         List<CouponEval> goodsEvals = goodsEvals(in, lines, facts, promoBySeller, zero);
         CouponEval goods = chooseGoods(in, sel, goodsEvals);
-        if (goods != null && goods.dropsPromo()) {
-            promoBySeller.remove(goods.c().sellerId());
+        if (goods != null) {
+            promoBySeller.keySet().removeAll(goods.dropsPromoOf());
         }
 
         List<LineAllocation> lineAllocs = new ArrayList<>();
@@ -417,12 +417,30 @@ public final class QuoteEngine {
             Money zero) {
         UnusableReason state = stateReason(in, c);
         if (state != null) {
-            return new CouponEval(c, false, state, null, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, state, null, zero, Map.of(), Set.of(), zero);
         }
-        ThresholdHit hit = promoBySeller.get(c.sellerId());
-        boolean drops = hit != null && !c.stackWithThreshold();
+        // 券涉及的卖家：普通券为所属卖家；平台券（全站可用）为有适用行的全部卖家
+        Set<Long> covered = new LinkedHashSet<>();
+        if (c.crossSeller()) {
+            lines.stream()
+                    .filter(l -> ScopeMatcher.matches(c.scope(), l, facts.get(l.lineKey())))
+                    .forEach(l -> covered.add(l.sellerId()));
+        } else {
+            covered.add(c.sellerId());
+        }
+        List<ThresholdHit> hits = covered.stream()
+                .map(promoBySeller::get)
+                .filter(Objects::nonNull)
+                .toList();
+        Set<Long> drops = new LinkedHashSet<>();
+        Money dropped = zero;
         Map<String, Money> promoAlloc = new LinkedHashMap<>();
-        if (hit != null && !drops) {
+        for (ThresholdHit hit : hits) {
+            if (!c.stackWithThreshold()) {
+                drops.add(hit.rule().sellerId());
+                dropped = dropped.plus(hit.discount());
+                continue;
+            }
             List<BigDecimal> w =
                     hit.keys().stream().map(k -> amountOf(lines, k).amount()).toList();
             List<Money> parts = Allocator.allocate(hit.discount(), w);
@@ -433,7 +451,7 @@ public final class QuoteEngine {
         Map<String, Money> weights = new LinkedHashMap<>();
         Money eligible = zero;
         for (QuoteLine l : lines) {
-            if (l.sellerId() == c.sellerId() && ScopeMatcher.matches(c.scope(), l, facts.get(l.lineKey()))) {
+            if (covered.contains(l.sellerId()) && ScopeMatcher.matches(c.scope(), l, facts.get(l.lineKey()))) {
                 Money base = l.amount().minus(promoAlloc.getOrDefault(l.lineKey(), zero));
                 if (base.isPositive()) {
                     weights.put(l.lineKey(), base);
@@ -442,25 +460,32 @@ public final class QuoteEngine {
             }
         }
         if (weights.isEmpty()) {
-            return new CouponEval(c, false, UnusableReason.OUT_OF_SCOPE, null, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, UnusableReason.OUT_OF_SCOPE, null, zero, Map.of(), Set.of(), zero);
         }
         Money threshold = c.threshold() == null ? zero : c.threshold();
         if (eligible.lessThan(threshold)) {
             return new CouponEval(
-                    c, false, UnusableReason.THRESHOLD_NOT_MET, threshold.minus(eligible), zero, Map.of(), false, zero);
+                    c,
+                    false,
+                    UnusableReason.THRESHOLD_NOT_MET,
+                    threshold.minus(eligible),
+                    zero,
+                    Map.of(),
+                    Set.of(),
+                    zero);
         }
         Money discount = goodsDiscount(c, eligible, zero);
         if (!discount.isPositive()) {
-            return new CouponEval(c, false, UnusableReason.THRESHOLD_NOT_MET, zero, zero, Map.of(), false, zero);
+            return new CouponEval(c, false, UnusableReason.THRESHOLD_NOT_MET, zero, zero, Map.of(), Set.of(), zero);
         }
         if (insufficient(c.budgetRemaining(), discount)) {
             return null;
         }
-        Money gain = drops ? discount.minus(hit.discount()) : discount;
+        Money gain = discount.minus(dropped);
         return new CouponEval(
                 c,
                 true,
-                drops ? UnusableReason.NOT_STACKABLE_WITH_PROMOTION : null,
+                drops.isEmpty() ? null : UnusableReason.NOT_STACKABLE_WITH_PROMOTION,
                 null,
                 discount,
                 weights,

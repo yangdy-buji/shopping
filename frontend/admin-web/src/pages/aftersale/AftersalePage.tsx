@@ -28,9 +28,10 @@ import { AftersaleDrawer } from "./AftersaleDrawer";
 import { CreateModal } from "./AftersaleCreateModal";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
 import { formatSiteTime } from "../../siteTime";
+import { SellerSelect, useSellerOptions } from "../merchant/sellerOptions";
 
-/** 地址栏参数：队列页签（缺省政策外待审核）、关键字、页码、打开的售后单详情。 */
-const URL_DEFAULTS = { queue: "POLICY_REVIEW", keyword: undefined, page: undefined, detail: undefined };
+/** 地址栏参数：队列页签（缺省政策外待审核）、关键字、商家、页码、打开的售后单详情。 */
+const URL_DEFAULTS = { queue: "POLICY_REVIEW", keyword: undefined, seller: undefined, page: undefined, detail: undefined };
 
 /**
  * 售后处理（异常队列，管理后台 #11）：政策内的退货与退款由系统自动批准，本页只处理例外——政策外与未收到货待审核、到仓验收（成色分级、
@@ -44,6 +45,7 @@ export function AftersalePage() {
   const keyword = q.keyword;
   const page = pageOf(q.page);
   const open = q.detail;
+  const { hasSellers, sellers, nameOf } = useSellerOptions();
   const setOpen = (aftersaleNo?: string) => setQ({ detail: aftersaleNo });
   const [create, setCreate] = useState<"onBehalf" | "sellerRefund">();
   const session = useStaffSession();
@@ -51,8 +53,8 @@ export function AftersalePage() {
   const canForce = perms.has("*") || perms.has("aftersale:force_refund");
   const reviewing = queue === FORCE_REVIEW_TAB;
   const list = useQuery({
-    queryKey: ["aftersales", queue, keyword, page],
-    queryFn: () => aftersaleAdminApi.list(queue, keyword, page),
+    queryKey: ["aftersales", queue, keyword, page, q.seller],
+    queryFn: () => aftersaleAdminApi.list(queue, keyword, page, q.seller),
     enabled: !reviewing,
   });
   const tabs: [string, string][] = canForce ? [...QUEUES, [FORCE_REVIEW_TAB, t("强制退款复核")]] : QUEUES;
@@ -72,15 +74,17 @@ export function AftersalePage() {
         items={tabs.map(([key, label]) => ({ key, label }))}
       />
       {reviewing ? <ForceRefundReviews /> : null}
-      <Input.Search
-        hidden={reviewing}
-        aria-label={t("售后单号或订单号")}
-        placeholder={t("售后单号 / 订单号")}
-        allowClear
-        defaultValue={keyword}
-        style={{ maxWidth: 320, marginBottom: 12 }}
-        onSearch={(v) => setQ({ keyword: v.trim() || undefined, page: undefined })}
-      />
+      <Space style={{ marginBottom: 12, display: reviewing ? "none" : undefined }} wrap>
+        <Input.Search
+          aria-label={t("售后单号或订单号")}
+          placeholder={t("售后单号 / 订单号")}
+          allowClear
+          defaultValue={keyword}
+          style={{ width: 320 }}
+          onSearch={(v) => setQ({ keyword: v.trim() || undefined, page: undefined })}
+        />
+        {hasSellers && <SellerSelect sellers={sellers} value={q.seller} onChange={(v) => setQ({ seller: v, page: undefined })} />}
+      </Space>
       <Table<AfsSummary>
         style={reviewing ? { display: "none" } : undefined}
         rowKey="aftersaleNo"
@@ -103,6 +107,7 @@ export function AftersalePage() {
             ),
           },
           { title: t("订单号"), dataIndex: "orderNo", width: 190 },
+          ...(hasSellers ? [{ title: t("商家"), dataIndex: "sellerId", width: 140, ellipsis: true, render: nameOf }] : []),
           { title: t("类型"), dataIndex: "type", render: (v: string) => AFS_TYPE[v] ?? v },
           {
             title: t("状态"),

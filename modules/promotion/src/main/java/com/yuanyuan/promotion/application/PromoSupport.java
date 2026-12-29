@@ -129,7 +129,8 @@ final class PromoSupport {
                 c.lockedOrderNo,
                 t.version == null ? 0 : t.version,
                 templateBudgetRemaining(t),
-                true);
+                true,
+                Boolean.TRUE.equals(t.crossSeller));
     }
 
     /** 未领的模板（DISPLAY）或优惠码（codeId 非空）。 */
@@ -160,7 +161,8 @@ final class PromoSupport {
                 null,
                 t.version == null ? 0 : t.version,
                 remaining,
-                codeId != null);
+                codeId != null,
+                Boolean.TRUE.equals(t.crossSeller));
     }
 
     /** 券的有效期：FIXED 取模板起止；RELATIVE 为 [领取时刻, 领取时刻 + N 天]。 */

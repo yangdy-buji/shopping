@@ -1,6 +1,7 @@
 package com.yuanyuan.aftersale.api;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageResult;
 import java.time.Instant;
 import java.util.List;
 
@@ -12,6 +13,13 @@ import java.util.List;
  * 退款滥用名单的查询与维护归用户模块风控（user.api RiskApi.refundRisk / RiskAdminApi，表 refund_risk），售后不另建（变更 #18）。
  */
 public interface AftersaleAdminApi {
+
+    /**
+     * 平台视角的售后队列与列表（变更 iteration-5 #1067）：含第三方商家的售后单，每行带 sellerId。
+     *
+     * @param sellerId 只看某个商家；null = 全部商家
+     */
+    PageResult<AftersaleSummaryView> list(Long sellerId, AftersaleListQuery query);
 
     /**
      * 客服代客发起或平台强制退款：initiator = PLATFORM，force = true 时跳过审核直接进入退款（未发货行仍先拦截）。

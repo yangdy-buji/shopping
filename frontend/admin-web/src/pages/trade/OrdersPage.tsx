@@ -13,6 +13,7 @@ import { OrderOpsPanel } from "./OrderOpsPanel";
 import { t as tr } from "../../i18n";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
 import { formatSiteTime } from "../../siteTime";
+import { SellerSelect, useSellerOptions } from "../merchant/sellerOptions";
 
 /** 订单行类型（pricing-core ItemType）的显示名；未知值原样显示（cn-trial 复测：抽屉里显示 GOODS）。 */
 const ITEM_TYPE: Record<string, string> = { GOODS: tr("商品"), GIFT: tr("赠品"), SERVICE: tr("服务") };
@@ -80,6 +81,7 @@ const URL_DEFAULTS = {
   userId: undefined,
   product: undefined,
   tag: undefined,
+  sellerId: undefined,
   status: undefined,
   from: undefined,
   to: undefined,
@@ -95,6 +97,7 @@ export function OrdersPage() {
   const [q, setQ] = useUrlState(URL_DEFAULTS);
   const [buyerEmail, setBuyerEmail] = useState<string>();
   const page = pageOf(q.page);
+  const { hasSellers, sellers, nameOf } = useSellerOptions();
   const setPage = (p: number) => setQ({ page: pageParam(p) });
   const open = q.detail;
   const setOpen = (orderNo?: string) => setQ({ detail: orderNo });
@@ -107,11 +110,12 @@ export function OrdersPage() {
       status: q.status,
       product: q.product,
       tag: q.tag,
+      sellerId: q.sellerId,
       buyerEmail,
       createdFrom: isDay(q.from) ? businessDayStart(q.from, zone).toISOString() : undefined,
       createdTo: isDay(q.to) ? businessDayStart(dayjs(q.to).add(1, "day").format("YYYY-MM-DD"), zone).toISOString() : undefined,
     }),
-    [q.orderNo, q.parentOrderNo, q.userId, q.status, q.product, q.tag, q.from, q.to, buyerEmail, zone],
+    [q.orderNo, q.parentOrderNo, q.userId, q.status, q.product, q.tag, q.sellerId, q.from, q.to, buyerEmail, zone],
   );
   const orders = useQuery({ queryKey: ["admin-orders", filter, page], queryFn: () => tradeAdminApi.orders(filter, page) });
   // 按邮箱查询时导出用解析出的买家 id（邮箱不进 URL）；邮箱查无此人时不导出
@@ -128,6 +132,7 @@ export function OrdersPage() {
           userId: q.userId,
           product: q.product,
           tag: q.tag,
+          sellerId: q.sellerId,
           status: q.status,
           range: isDay(q.from) || isDay(q.to) ? [isDay(q.from) ? dayjs(q.from) : null, isDay(q.to) ? dayjs(q.to) : null] : undefined,
         }}
@@ -139,6 +144,7 @@ export function OrdersPage() {
             userId: v.userId?.trim() || undefined,
             product: v.product?.trim() || undefined,
             tag: v.tag || undefined,
+            sellerId: v.sellerId || undefined,
             status: v.status || undefined,
             from: range?.[0]?.format("YYYY-MM-DD"),
             to: range?.[1]?.format("YYYY-MM-DD"),
@@ -176,6 +182,11 @@ export function OrdersPage() {
         <Form.Item name="tag">
           <Select allowClear aria-label={tr("订单标")} style={{ width: 160 }} placeholder={tr("全部订单")} options={ORDER_TAG_FILTER} />
         </Form.Item>
+        {hasSellers && (
+          <Form.Item name="sellerId">
+            <SellerSelect sellers={sellers} />
+          </Form.Item>
+        )}
         <Space>
           <Button type="primary" htmlType="submit">
             {tr("查询")}</Button>
@@ -221,6 +232,7 @@ export function OrdersPage() {
                 "—"
               ),
           },
+          ...(hasSellers ? [{ title: tr("商家"), dataIndex: "sellerId", width: 140, ellipsis: true, render: nameOf }] : []),
           { title: tr("买家"), dataIndex: "buyerMasked" },
           { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
           { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
@@ -236,6 +248,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
   const detail = useQuery({ queryKey: ["admin-order", orderNo], queryFn: () => tradeAdminApi.order(orderNo) });
   const logs = useQuery({ queryKey: ["admin-order-logs", orderNo], queryFn: () => tradeAdminApi.logs(orderNo) });
   const china = useChinaSite();
+  const { hasSellers, nameOf } = useSellerOptions();
   const d = detail.data;
   // 卡校验等支付风控信息在“支付与退款”页（payment:read），订单详情只给有该权限的人一个跳转，不放宽权限（决定 A1 后续）
   const canSeePayment = hasPermission("payment:read", new Set(useStaffSession().data?.permissions ?? []));
@@ -263,6 +276,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               <Tag color={ORDER_STATUS[d.status ?? ""]?.color}>{d.statusText}</Tag>
             </Descriptions.Item>
             <Descriptions.Item label={tr("父单号")}>{d.parentOrderNo}</Descriptions.Item>
+            {hasSellers && <Descriptions.Item label={tr("商家")}>{nameOf(d.sellerId)}</Descriptions.Item>}
             <Descriptions.Item label={tr("收货人")}>{d.receiver ? `${d.receiver.name} ${d.receiver.phone ?? ""}` : "—"}</Descriptions.Item>
             <Descriptions.Item label={tr("地址")}>{receiverAddressText(d.receiver, china)}</Descriptions.Item>
             <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>

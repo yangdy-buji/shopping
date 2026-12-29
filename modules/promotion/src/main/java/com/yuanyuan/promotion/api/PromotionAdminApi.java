@@ -122,7 +122,10 @@ public interface PromotionAdminApi {
 
     record PromotionQuery(Long sellerId, PromotionType type, PromotionStatus status, String keyword) {}
 
-    /** @param returnOnRefund 整单全额退款时券可返还 */
+    /**
+     * @param returnOnRefund 整单全额退款时券可返还
+     * @param crossSeller 平台券：所有商家的商品都能用；须平台出资（按商家货款足额补给商家），不支持运费券
+     */
     record CouponTemplateUpsertCommand(
             String requestId,
             Long id,
@@ -145,7 +148,59 @@ public interface PromotionAdminApi {
             Money budget,
             String termsVersion,
             Bearer bearer,
-            Long operatorId) {}
+            Long operatorId,
+            boolean crossSeller) {
+
+        /** 旧签名：只用在券所属卖家的商品上（iteration-5 #1067 追加 crossSeller）。 */
+        public CouponTemplateUpsertCommand(
+                String requestId,
+                Long id,
+                Long sellerId,
+                String name,
+                CouponType type,
+                CouponPurpose purpose,
+                Money faceValue,
+                BigDecimal percentOff,
+                Money maxDiscount,
+                Money threshold,
+                ScopeRule scope,
+                CouponValidity validity,
+                Integer totalQuantity,
+                int perUserLimit,
+                Distribution distribution,
+                AudienceRule audience,
+                boolean stackWithThreshold,
+                boolean returnOnRefund,
+                Money budget,
+                String termsVersion,
+                Bearer bearer,
+                Long operatorId) {
+            this(
+                    requestId,
+                    id,
+                    sellerId,
+                    name,
+                    type,
+                    purpose,
+                    faceValue,
+                    percentOff,
+                    maxDiscount,
+                    threshold,
+                    scope,
+                    validity,
+                    totalQuantity,
+                    perUserLimit,
+                    distribution,
+                    audience,
+                    stackWithThreshold,
+                    returnOnRefund,
+                    budget,
+                    termsVersion,
+                    bearer,
+                    operatorId,
+                    false);
+        }
+    }
 
     record CouponTemplateView(
             Long id,
@@ -171,7 +226,63 @@ public interface PromotionAdminApi {
             String termsVersion,
             Bearer bearer,
             TemplateStatus status,
-            int version) {}
+            int version,
+            boolean crossSeller) {
+
+        /** 旧签名：只用在券所属卖家的商品上（iteration-5 #1067 追加 crossSeller）。 */
+        public CouponTemplateView(
+                Long id,
+                Long sellerId,
+                String name,
+                CouponType type,
+                CouponPurpose purpose,
+                Money faceValue,
+                BigDecimal percentOff,
+                Money maxDiscount,
+                Money threshold,
+                ScopeRule scope,
+                CouponValidity validity,
+                Integer totalQuantity,
+                int issuedCount,
+                int perUserLimit,
+                Distribution distribution,
+                AudienceRule audience,
+                boolean stackWithThreshold,
+                boolean returnOnRefund,
+                Money budget,
+                Money usedAmount,
+                String termsVersion,
+                Bearer bearer,
+                TemplateStatus status,
+                int version) {
+            this(
+                    id,
+                    sellerId,
+                    name,
+                    type,
+                    purpose,
+                    faceValue,
+                    percentOff,
+                    maxDiscount,
+                    threshold,
+                    scope,
+                    validity,
+                    totalQuantity,
+                    issuedCount,
+                    perUserLimit,
+                    distribution,
+                    audience,
+                    stackWithThreshold,
+                    returnOnRefund,
+                    budget,
+                    usedAmount,
+                    termsVersion,
+                    bearer,
+                    status,
+                    version,
+                    false);
+        }
+    }
 
     record TemplateQuery(
             Long sellerId, CouponType type, Distribution distribution, TemplateStatus status, String keyword) {}

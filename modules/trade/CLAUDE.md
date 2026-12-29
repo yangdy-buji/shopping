@@ -332,3 +332,4 @@
 ## 多商家打底（变更 iteration-5 #1063）
 - 依赖追加 merchant（只用 `MerchantApi.getSeller`）：`OrderPlacementService` 把商家合作模式快照到 `trade_order.cooperation_mode`，`OrderPaid.cooperationMode` 带给结算
 - 商品快照 `ProductSnapshot.categoryId` → `OrderPaid.lines[].categoryId`，结算按类目取扣点；旧订单为空
+- `OpsOrderQuery.sellerId`（空为全部商家）、`SellerOrderRowView.sellerId`：后台订单列表与导出按商家筛选（#1067）

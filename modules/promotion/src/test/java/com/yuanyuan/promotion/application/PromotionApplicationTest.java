@@ -241,6 +241,46 @@ class PromotionApplicationTest {
                 1L);
     }
 
+    /** 全站可用的券只能由平台出钱，运费券不支持（变更 iteration-5 #1067）。 */
+    @Test
+    void crossSellerTemplateMustBePlatformFundedGoodsCoupon() {
+        PromotionRules.validateTemplate(crossSeller(CouponType.AMOUNT_OFF, Bearer.PLATFORM));
+        PromotionRules.validateTemplate(crossSeller(CouponType.AMOUNT_OFF, null));
+        invalid(
+                () -> PromotionRules.validateTemplate(crossSeller(CouponType.AMOUNT_OFF, Bearer.SELLER)),
+                PromotionError.PROMO_RULE_INVALID);
+        invalid(
+                () -> PromotionRules.validateTemplate(crossSeller(CouponType.SHIPPING_OFF, Bearer.PLATFORM)),
+                PromotionError.PROMO_RULE_INVALID);
+    }
+
+    static CouponTemplateUpsertCommand crossSeller(CouponType type, Bearer bearer) {
+        return new CouponTemplateUpsertCommand(
+                null,
+                null,
+                1L,
+                "T",
+                type,
+                CouponPurpose.MARKETING,
+                type == CouponType.AMOUNT_OFF ? Money.usd("5") : null,
+                null,
+                null,
+                null,
+                null,
+                new CouponValidity(ValidityType.RELATIVE, null, null, 30),
+                null,
+                1,
+                Distribution.CLAIM,
+                null,
+                true,
+                true,
+                Money.usd("100"),
+                null,
+                bearer,
+                1L,
+                true);
+    }
+
     @Test
     void templateValidation() {
         CouponValidity rel = new CouponValidity(ValidityType.RELATIVE, null, null, 30);

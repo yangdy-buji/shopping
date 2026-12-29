@@ -272,4 +272,13 @@ class QualifyingScopeTest {
         assertThat(service.couponDetail(42L, 3L).orElseThrow().scope().allItems())
                 .isTrue();
     }
+
+    @Test
+    void crossSellerCouponScopeCoversAllSellers() {
+        CouponTemplateRow t = template("ACTIVE", null);
+        t.crossSeller = true;
+        when(catalog.templatesById(List.of(77L))).thenReturn(Map.of(77L, t));
+        assertThat(service.couponQualifyingScope(77L).orElseThrow().sellerId())
+                .isEqualTo(QualifyingScopeView.ALL_SELLERS);
+    }
 }
