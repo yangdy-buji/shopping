@@ -32,6 +32,8 @@ ssh -t m6 'bash -c "read -rp AccessKeyId: i; read -rsp AccessKeySecret: s; echo;
 | `user.sms.phone-hourly-limit` | 同一手机号每小时条数 | 5 |
 | `user.sms.phone-daily-limit` | 同一手机号每天条数 | 10 |
 | `user.sms.site-daily-limit` | 全站每天条数，到上限只停短信并告警 `shop-sms-daily-cap` | 2000 |
+| `user.phone-precheck.ip-hourly-limit` | 同一 IP 每小时最多几次在人机验证前就告知手机号能不能用（cn-#155），超过后须先拖滑块；0 为关闭 | 10 |
+| `user.phone-precheck.site-hourly-limit` | 同上，全站每小时合计 | 200 |
 
 ## 验证
 - web / worker 启动日志有 `SPI package messaging-aliyun-sms … active`（包已加载；提供方 health 只检查凭证与签名是否配置，不发短信）。

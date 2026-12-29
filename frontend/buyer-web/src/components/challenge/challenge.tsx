@@ -107,8 +107,17 @@ export function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken
   );
 }
 
-function ChallengeWidget(props: { siteKey: string; onToken: (token: string | undefined) => void }) {
-  return isAliyunSiteKey(props.siteKey) ? <AliyunCaptchaWidget {...props} /> : <TurnstileWidget {...props} />;
+function ChallengeWidget({ autoOpen, onOpened, ...props }: {
+  siteKey: string;
+  onToken: (token: string | undefined) => void;
+  autoOpen: boolean;
+  onOpened: () => void;
+}) {
+  return isAliyunSiteKey(props.siteKey) ? (
+    <AliyunCaptchaWidget {...props} autoOpen={autoOpen} onOpened={onOpened} />
+  ) : (
+    <TurnstileWidget {...props} />
+  );
 }
 
 /**
@@ -118,7 +127,13 @@ function ChallengeWidget(props: { siteKey: string; onToken: (token: string | und
 export interface ChallengeState {
   required: boolean;
   token?: string;
-  handle: (e: unknown) => boolean;
+  /**
+   * 错误要求人机验证时返回 true 并显示组件。给了 retry 时一步完成（cn-#155）：阿里云验证码直接弹出，通过后带令牌自动调用 retry，
+   * 买家不用再点一次；没给时由表单读 token 后自己重新提交。
+   */
+  handle: (e: unknown, retry?: (token: string) => void) => boolean;
+  /** 正在加载验证，还没弹出来。 */
+  opening: boolean;
   /** 令牌用过：换一个新的组件，仍要求验证。 */
   reset: () => void;
   /** 这一步不再要求验证（令牌已用掉且请求已处理、或切换了表单）；后端再要求时重新出现。 */
@@ -131,11 +146,25 @@ export function useChallenge(): ChallengeState {
   const [required, setRequired] = useState(false);
   const [token, setToken] = useState<string>();
   const [round, setRound] = useState(0);
+  const [opening, setOpening] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const pending = useRef<((token: string) => void) | undefined>(undefined);
+  const onToken = (value: string | undefined) => {
+    const retry = pending.current;
+    if (!retry) return setToken(value);
+    if (!value) return;
+    pending.current = undefined;
+    retry(value);
+  };
   return {
     required,
     token,
-    handle: (e: unknown) => {
+    opening,
+    handle: (e: unknown, retry?: (token: string) => void) => {
       if (!needsChallenge(e, siteKey)) return false;
+      pending.current = retry;
+      setAutoOpen(!!retry);
+      setOpening(!!retry && !!siteKey && isAliyunSiteKey(siteKey));
       setRequired(true);
       setToken(undefined);
       setRound((r) => r + 1);
@@ -146,10 +175,12 @@ export function useChallenge(): ChallengeState {
       setRound((r) => r + 1);
     },
     clear: () => {
+      pending.current = undefined;
+      setOpening(false);
       setRequired(false);
       setToken(undefined);
       setRound((r) => r + 1);
     },
-    widget: required && siteKey ? <ChallengeWidget key={round} siteKey={siteKey} onToken={setToken} /> : null,
+    widget: required && siteKey ? <ChallengeWidget key={round} siteKey={siteKey} onToken={onToken} autoOpen={autoOpen} onOpened={() => setOpening(false)} /> : null,
   };
 }

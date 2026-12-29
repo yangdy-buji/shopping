@@ -23,9 +23,8 @@ export function ForgotPasswordForm() {
   const [password, setPassword] = useState("");
 
   const sendCode = () =>
-    auth.run(async () => {
-      const r = await accountApi.resetSendCode(phone.trim(), challenge.token);
-      challenge.clear();
+    auth.run(async (challengeToken) => {
+      const r = await accountApi.resetSendCode(phone.trim(), challengeToken);
       setChallengeId(r.challengeId);
       setCode("");
       auth.setCooldown(r.cooldownSeconds ?? 60);
@@ -73,7 +72,7 @@ export function ForgotPasswordForm() {
           type="submit"
           loading={busy}
           className="w-full"
-          disabled={(challengeId ? code.length !== 6 || !isPasswordAcceptable(password) : !phone.trim()) || auth.challengePending}
+          disabled={challengeId ? code.length !== 6 || !isPasswordAcceptable(password) : !phone.trim()}
         >
           {challengeId ? t("resetAndSignIn") : t("getCode")}
         </Button>

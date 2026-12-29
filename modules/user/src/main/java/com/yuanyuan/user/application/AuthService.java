@@ -40,6 +40,7 @@ class AuthService implements AuthApi {
     private final RedisRateLimiter limiter;
     private final NotificationSendApi notifications;
     private final RiskGate risk;
+    private final PhonePrecheck precheck;
     private final LoginMethods loginMethods;
     private final Clock clock;
 
@@ -53,6 +54,7 @@ class AuthService implements AuthApi {
             RedisRateLimiter limiter,
             NotificationSendApi notifications,
             RiskGate risk,
+            PhonePrecheck precheck,
             LoginMethods loginMethods,
             Clock clock) {
         this.otp = otp;
@@ -64,6 +66,7 @@ class AuthService implements AuthApi {
         this.limiter = limiter;
         this.notifications = notifications;
         this.risk = risk;
+        this.precheck = precheck;
         this.loginMethods = loginMethods;
         this.clock = clock;
     }
@@ -132,15 +135,10 @@ class AuthService implements AuthApi {
     public SendOtpResult sendPhoneOtp(SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PHONE_OTP);
         String phone = requirePhone(cmd.phone());
-        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
+        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）；限次内提前告知（cn-#155）
+        precheck.run(cmd.challengeToken(), cmd.ip(), () -> requireCanUse(phone, cmd.wechatBind()));
         boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
-        UserRow existing = accounts.findByPhone(phone);
-        if (existing == null) {
-            if (!cmd.wechatBind()) {
-                requireSignUpBySms();
-            }
-            accounts.requireSignUpOpen(phone);
-        }
+        UserRow existing = requireCanUse(phone, cmd.wechatBind());
         long id = otp.sendSms(
                 phone,
                 PURPOSE_LOGIN,
@@ -198,6 +196,18 @@ class AuthService implements AuthApi {
     }
 
     /** 注册与登录分开的站点（开放密码登录，cn-#97）：没注册的手机号走注册流程，登录短信不发、登录码也不建账号。 */
+    /** 手机号对应的账号；没有账号时本站须允许这样新建，否则拒绝。 */
+    private UserRow requireCanUse(String phone, boolean wechatBind) {
+        UserRow existing = accounts.findByPhone(phone);
+        if (existing == null) {
+            if (!wechatBind) {
+                requireSignUpBySms();
+            }
+            accounts.requireSignUpOpen(phone);
+        }
+        return existing;
+    }
+
     private void requireSignUpBySms() {
         if (loginMethods.isEnabled(LoginMethods.PASSWORD)) {
             throw new BizException(UserError.AUTH_PHONE_NOT_REGISTERED);

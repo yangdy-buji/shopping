@@ -46,6 +46,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
     private final RedisRateLimiter limiter;
     private final LoginSessions sessions;
     private final RiskGate risk;
+    private final PhonePrecheck precheck;
     private final LoginMethods loginMethods;
     private final Clock clock;
 
@@ -57,6 +58,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
             RedisRateLimiter limiter,
             LoginSessions sessions,
             RiskGate risk,
+            PhonePrecheck precheck,
             LoginMethods loginMethods,
             Clock clock) {
         this.otp = otp;
@@ -66,6 +68,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
         this.limiter = limiter;
         this.sessions = sessions;
         this.risk = risk;
+        this.precheck = precheck;
         this.loginMethods = loginMethods;
         this.clock = clock;
     }
@@ -76,12 +79,10 @@ class BuyerPasswordService implements BuyerPasswordApi {
     public AuthApi.SendOtpResult sendRegisterOtp(AuthApi.SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PASSWORD);
         String phone = AuthService.requirePhone(cmd.phone());
-        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）
+        // 先过人机验证再查手机号是否注册：防刷短信，也防批量试探号码（cn-#98）；限次内提前告知（cn-#155）
+        precheck.run(cmd.challengeToken(), cmd.ip(), () -> requireCanRegister(phone));
         boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
-        if (accounts.findByPhone(phone) != null) {
-            throw new BizException(UserError.AUTH_PHONE_REGISTERED);
-        }
-        accounts.requireSignUpOpen(phone);
+        requireCanRegister(phone);
         return sent(otp.sendSms(phone, PURPOSE_REGISTER, cmd.ip(), cmd.deviceId(), 0, cmd.challengeToken(), human));
     }
 
@@ -91,10 +92,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
         String phone = AuthService.requirePhone(cmd.phone());
         // 注册同意与注册风控在消耗验证码之前判定：没勾选或被拦时验证码仍可再用
         loginMethods.requireSignUpAgreement(cmd.agreementAccepted());
-        if (accounts.findByPhone(phone) != null) {
-            throw new BizException(UserError.AUTH_PHONE_REGISTERED);
-        }
-        accounts.requireSignUpOpen(phone);
+        requireCanRegister(phone);
         String target = OtpService.phoneHash(phone);
         risk.require(
                 new RiskApi.RiskAssessRequest(
@@ -164,6 +162,7 @@ class BuyerPasswordService implements BuyerPasswordApi {
     public AuthApi.SendOtpResult sendResetOtp(AuthApi.SendPhoneOtpCommand cmd) {
         loginMethods.require(LoginMethods.PASSWORD);
         String phone = AuthService.requirePhone(cmd.phone());
+        precheck.run(cmd.challengeToken(), cmd.ip(), () -> requireRegistered(phone));
         boolean human = risk.requireHuman(cmd.challengeToken(), cmd.ip());
         UserRow u = requireRegistered(phone);
         accounts.ensureCanLogin(u);
@@ -227,6 +226,13 @@ class BuyerPasswordService implements BuyerPasswordApi {
         if (!store.replace(u.id, expectedHash, u.status, hasher.hash(newPassword), now())) {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
+    }
+
+    private void requireCanRegister(String phone) {
+        if (accounts.findByPhone(phone) != null) {
+            throw new BizException(UserError.AUTH_PHONE_REGISTERED);
+        }
+        accounts.requireSignUpOpen(phone);
     }
 
     private UserRow requireRegistered(String phone) {

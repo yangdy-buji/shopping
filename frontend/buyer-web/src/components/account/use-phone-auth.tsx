@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { useChallenge } from "@/components/challenge/challenge";
+import { needsChallenge, useChallenge, useChallengeSiteKey } from "@/components/challenge/challenge";
 import { safeNext } from "@/lib/account";
 import { notifySessionChanged } from "@/lib/session";
 import { notifyCartChanged } from "@/lib/trade";
@@ -22,6 +22,7 @@ export function usePhoneAuth() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const challenge = useChallenge();
+  const siteKey = useChallengeSiteKey();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string }>();
   const [cooldown, setCooldown] = useState(0);
@@ -32,16 +33,21 @@ export function usePhoneAuth() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  async function run(action: () => Promise<void>) {
+  /** 提交；后端要求人机验证时直接弹出，通过后带令牌自动再提交一次，买家只点一下（cn-#155）。 */
+  async function run(action: (challengeToken?: string) => Promise<void>, challengeToken?: string) {
     setBusy(true);
     setError(undefined);
     try {
-      await action();
+      await action(challengeToken);
+      challenge.clear();
     } catch (e) {
-      if (challenge.handle(e)) {
-        setError({ message: t("challengeRequired") });
+      // 带着令牌还被要求验证，说明这次没通过：说明原因，由买家再点，不反复弹窗
+      if (challengeToken && needsChallenge(e, siteKey)) {
+        challenge.clear();
+        setError({ message: t("challengeFailed") });
         return;
       }
+      if (challenge.handle(e, (token) => void run(action, token))) return;
       // 后端已处理过这次请求，带去的令牌已用掉
       challenge.clear();
       setError({ message: errorMessage(e, tg("genericError")), code: e instanceof ApiError ? e.code : undefined });
@@ -64,14 +70,12 @@ export function usePhoneAuth() {
 
   return {
     next,
-    busy,
+    busy: busy || challenge.opening,
     error,
     clearError: () => setError(undefined),
     cooldown,
     setCooldown,
     challenge,
-    /** 需要人机验证但还没完成。 */
-    challengePending: challenge.required && !challenge.token,
     run,
     signedIn,
     leave,

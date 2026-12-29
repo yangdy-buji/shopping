@@ -48,6 +48,7 @@ class BuyerPasswordServiceTest {
     final RedisRateLimiter limiter = mock(RedisRateLimiter.class, RETURNS_DEEP_STUBS);
     final LoginSessions sessions = mock(LoginSessions.class);
     final RiskGate risk = mock(RiskGate.class);
+    final PhonePrecheck precheck = mock(PhonePrecheck.class);
     BuyerPasswordService svc;
 
     @BeforeEach
@@ -70,6 +71,7 @@ class BuyerPasswordServiceTest {
                 limiter,
                 sessions,
                 risk,
+                precheck,
                 new LoginMethods(List.of(methods), true),
                 Clock.fixed(Instant.parse("2026-12-23T00:00:00Z"), ZoneOffset.UTC));
     }
@@ -204,6 +206,21 @@ class BuyerPasswordServiceTest {
         verifyNoInteractions(accounts, otp);
     }
 
+    /** 限次内先告知号码能不能用，不用拖完滑块才知道（cn-#155）。 */
+    @Test
+    void withinTheAllowanceAnUnusablePhoneIsToldBeforeTheHumanCheck() {
+        org.mockito.Mockito.doAnswer(i -> {
+                    i.<Runnable>getArgument(2).run();
+                    return null;
+                })
+                .when(precheck)
+                .run(eq(null), eq("1.1.1.1"), any());
+        assertRejected(UserError.AUTH_PHONE_NOT_REGISTERED, () -> svc.sendResetOtp(send()));
+        when(accounts.findByPhone(PHONE)).thenReturn(user(7));
+        assertRejected(UserError.AUTH_PHONE_REGISTERED, () -> svc.sendRegisterOtp(send()));
+        verifyNoInteractions(risk, otp);
+    }
+
     @Test
     void tooManyFailuresLockThePasswordWithoutComparing() {
         when(limiter.withinLimit(startsWith("auth:pwd:fail:"), eq(10), any())).thenReturn(false);
@@ -313,6 +330,7 @@ class BuyerPasswordServiceTest {
                 null,
                 null,
                 risk,
+                precheck,
                 new LoginMethods(List.of("password", "phone-otp", "wechat"), true),
                 Clock.systemUTC());
         assertRejected(UserError.AUTH_PHONE_NOT_REGISTERED, () -> auth.sendPhoneOtp(send()));

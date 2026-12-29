@@ -742,7 +742,7 @@
       "agreementAsk": "Please read and agree to the <terms>Terms of Use</terms> and <privacy>Privacy Policy</privacy>, and confirm you are at least 14 years old.",
       "agreeAndContinue": "Agree and continue",
       "cancel": "Cancel",
-      "challengeRequired": "Please complete the security check below, then try again.",
+      "challengeFailed": "The security check didn''t go through. Please try again.",
       "agreement": "I have read and agree to the <terms>Terms of Use</terms> and <privacy>Privacy Policy</privacy>, and confirm I am at least 14 years old.",
       "rules": {
         "length": "8 to 64 characters",
