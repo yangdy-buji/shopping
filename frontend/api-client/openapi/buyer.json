@@ -314,7 +314,7 @@
     },
     "/api/buyer/v1/account/recalls": {
       "get": {
-        "operationId": "list_9",
+        "operationId": "list_10",
         "parameters": [
           {
             "in": "query",
@@ -585,7 +585,7 @@
     },
     "/api/buyer/v1/addresses": {
       "get": {
-        "operationId": "list_2",
+        "operationId": "list_3",
         "responses": {
           "200": {
             "content": {
@@ -732,7 +732,7 @@
     },
     "/api/buyer/v1/aftersales": {
       "get": {
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "description": "售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部",
@@ -1599,6 +1599,208 @@
         ]
       }
     },
+    "/api/buyer/v1/auth/passkeys": {
+      "get": {
+        "operationId": "list_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已开通指纹 / 面容登录的设备",
+        "tags": [
+          "buyer-auth"
+        ]
+      },
+      "post": {
+        "operationId": "register_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyItemResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开通：提交设备创建的通行密钥；成功后发站内信提醒",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/login": {
+      "post": {
+        "operationId": "login_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerSessionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "指纹 / 面容登录：提交设备签名并登录；失败统一 AUTH_PASSKEY_FAILED，挑战过期为 AUTH_PASSKEY_EXPIRED。不能注册新账号",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/login/options": {
+      "post": {
+        "operationId": "loginOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyLoginOptionsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "指纹 / 面容登录：取挑战（5 分钟有效、只能用一次、只在本浏览器有效）；本站是否开放见站点设置 passkeyLogin",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/registration/options": {
+      "post": {
+        "operationId": "registrationOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationOptionsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开通：取创建参数；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/verification": {
+      "post": {
+        "operationId": "sendCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyCodeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开通或删除前确认本人：给账号手机号发短信验证码",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/verification/confirm": {
+      "post": {
+        "operationId": "confirm_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "校验短信验证码；之后 10 分钟内可在当前登录会话里开通或删除",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
+    "/api/buyer/v1/auth/passkeys/{passkeyId}": {
+      "delete": {
+        "operationId": "remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "passkeyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "删除一台设备的指纹 / 面容登录；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED",
+        "tags": [
+          "buyer-auth"
+        ]
+      }
+    },
     "/api/buyer/v1/auth/password": {
       "get": {
         "operationId": "passwordStatus",
@@ -2445,7 +2647,7 @@
     },
     "/api/buyer/v1/cart": {
       "get": {
-        "operationId": "list_8",
+        "operationId": "list_9",
         "responses": {
           "200": {
             "content": {
@@ -4229,7 +4431,7 @@
     },
     "/api/buyer/v1/inbox": {
       "get": {
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "in": "query",
@@ -4414,7 +4616,7 @@
     },
     "/api/buyer/v1/invoices": {
       "get": {
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "in": "query",
@@ -4782,7 +4984,7 @@
     },
     "/api/buyer/v1/orders": {
       "get": {
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "in": "query",
@@ -6003,7 +6205,7 @@
     },
     "/api/buyer/v1/product-families/{familyId}/reviews": {
       "get": {
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "in": "path",
@@ -6235,7 +6437,7 @@
     },
     "/api/buyer/v1/recalls": {
       "get": {
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "in": "query",
@@ -11275,6 +11477,212 @@
           }
         }
       },
+      "PasskeyCodeRequest": {
+        "type": "object",
+        "properties": {
+          "challengeToken": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyCodeResponse": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string"
+          },
+          "cooldownSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maskedPhone": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyConfirmRequest": {
+        "type": "object",
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "challengeId",
+          "code"
+        ]
+      },
+      "PasskeyDescriptor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PasskeyItemResponse": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "passkeyId": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyListResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyItemResponse"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PasskeyLoginOptionsResponse": {
+        "type": "object",
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PasskeyLoginRequest": {
+        "type": "object",
+        "properties": {
+          "authenticatorData": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "clientDataJSON": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "credentialId": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "userHandle": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "authenticatorData",
+          "clientDataJSON",
+          "credentialId",
+          "signature"
+        ]
+      },
+      "PasskeyRegisterRequest": {
+        "type": "object",
+        "properties": {
+          "attestationObject": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "clientDataJSON": {
+            "type": "string",
+            "maxLength": 16384,
+            "minLength": 0
+          },
+          "transports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "attestationObject",
+          "clientDataJSON"
+        ]
+      },
+      "PasskeyRegistrationOptionsResponse": {
+        "type": "object",
+        "properties": {
+          "accountName": {
+            "type": "string"
+          },
+          "algorithms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "excludeCredentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasskeyDescriptor"
+            }
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "rpName": {
+            "type": "string"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
       "PasswordLoginRequest": {
         "type": "object",
         "properties": {
@@ -13420,6 +13828,9 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "passkeyLogin": {
+            "type": "boolean"
           },
           "posthogHost": {
             "type": "string"

@@ -61,6 +61,23 @@ public enum UserError implements ErrorCode {
     AUTH_SMS_UNAVAILABLE(
             ErrorCategory.UNAVAILABLE,
             "Text message codes aren't available right now. Please try another way to sign in."),
+    // ---- 通行密钥登录（cn-#152） ----
+    /** 登录没通过：没有这个通行密钥、已删除、签名或来源不对都是同一文案。 */
+    AUTH_PASSKEY_FAILED(
+            ErrorCategory.BUSINESS_RULE,
+            "We couldn't sign you in with your fingerprint or face. Please sign in another way."),
+    /** 挑战过期、已用过或不是这个浏览器发起的。 */
+    AUTH_PASSKEY_EXPIRED(ErrorCategory.BUSINESS_RULE, "That took too long. Please try again."),
+    /** 开通时设备返回的内容没通过校验。 */
+    AUTH_PASSKEY_INVALID(ErrorCategory.BUSINESS_RULE, "We couldn't turn this on for your device. Please try again."),
+    /** 开通、删除前要先用短信验证码确认是本人。 */
+    AUTH_PASSKEY_VERIFY_REQUIRED(
+            ErrorCategory.FORBIDDEN, "Please confirm it's you with a text message code before making this change."),
+    AUTH_PASSKEY_EXISTS(ErrorCategory.CONFLICT, "Fingerprint or face sign-in is already on for this device."),
+    AUTH_PASSKEY_LIMIT(
+            ErrorCategory.BUSINESS_RULE,
+            "You've reached the limit for devices with fingerprint or face sign-in. Remove one first."),
+    AUTH_PASSKEY_NOT_FOUND(ErrorCategory.NOT_FOUND, "That device was already removed."),
     USER_ADDRESS_NOT_FOUND(ErrorCategory.NOT_FOUND, "That address was not found."),
     USER_ADDRESS_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 20 addresses."),
     USER_ADMIN_EMAIL_TAKEN(ErrorCategory.CONFLICT, "An account with this email already exists."),

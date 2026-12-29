@@ -231,9 +231,14 @@ shop:
   # 微信 AppID 与密钥见 application.yml 的 shop.wechat（环境变量 WECHAT_*）
   auth:
     # password：手机号 + 密码登录；打开后注册与登录分开，登录短信只发给已注册的手机号（cn-#97）
-    login-methods: password,phone-otp,wechat,alipay
+    login-methods: password,phone-otp,wechat,alipay,passkey
     # 注册须勾选“已阅读并同意《用户协议》《隐私政策》，并确认已年满十四周岁”（cn-#63）：手机号、微信、小程序新建账号都校验，同意证据带渠道
     signup-agreement-required: true
+    # 通行密钥（指纹 / 面容登录，cn-#152）。rp-id 上线后不能改，改了所有人已开通的都失效；origins 是买家站地址（逗号分隔），
+    # 必须是 https 且在 rp-id 域名下（本机 localhost 除外），不满足时登录页不显示、接口拒绝，不影响其他登录方式
+    passkey:
+      rp-id: ${PASSKEY_RP_ID:vsshop.cn}
+      origins: ${PASSKEY_ORIGINS:${BUYER_BASE_URL:http://localhost:8000}}
     # 小程序 / App 用请求头会话（X-Session-Token + X-Client-Type）
     header-session:
       enabled: true

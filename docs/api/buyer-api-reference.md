@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 190 个路径、206 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 197 个路径、214 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -9,7 +9,7 @@
 ## 目录
 
 - [站点设置](#站点设置)（3）
-- [登录与会话](#登录与会话)（28）
+- [登录与会话](#登录与会话)（36）
 - [登录与会话（手机号、微信）](#登录与会话手机号微信)（13）
 - [账户资料](#账户资料)（4）
 - [收货地址](#收货地址)（5）
@@ -114,6 +114,7 @@ string[]
   locale?: string
   loginMethods?: string[]
   minAmountHints?: { [key: string]: string }
+  passkeyLogin?: boolean
   posthogHost?: string
   posthogKey?: string
   psbNo?: string
@@ -139,6 +140,14 @@ string[]
 | POST | `/auth/logout-all` | 登出全部设备 |
 | POST | `/auth/otp/send` | 发送验证码（邮箱或手机号二选一，60 秒冷却；登录方式见站点设置 loginMethods）；中国站手机号未注册时不发，AUTH_PHONE_NOT_REGISTERED |
 | POST | `/auth/otp/verify` | 校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register） |
+| GET | `/auth/passkeys` | 已开通指纹 / 面容登录的设备 |
+| POST | `/auth/passkeys` | 开通：提交设备创建的通行密钥；成功后发站内信提醒 |
+| POST | `/auth/passkeys/login` | 指纹 / 面容登录：提交设备签名并登录；失败统一 AUTH_PASSKEY_FAILED，挑战过期为 AUTH_PASSKEY_EXPIRED。不能注册新账号 |
+| POST | `/auth/passkeys/login/options` | 指纹 / 面容登录：取挑战（5 分钟有效、只能用一次、只在本浏览器有效）；本站是否开放见站点设置 passkeyLogin |
+| POST | `/auth/passkeys/registration/options` | 开通：取创建参数；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED |
+| POST | `/auth/passkeys/verification` | 开通或删除前确认本人：给账号手机号发短信验证码 |
+| POST | `/auth/passkeys/verification/confirm` | 校验短信验证码；之后 10 分钟内可在当前登录会话里开通或删除 |
+| DELETE | `/auth/passkeys/{passkeyId}` | 删除一台设备的指纹 / 面容登录；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED |
 | GET | `/auth/password` | 当前账号的密码状态：本站是否开放密码登录、是否已设密码 |
 | PUT | `/auth/password` | 设置或修改密码，登出其他设备：首次设置要求 15 分钟内登录过（否则 401 AUTH_REAUTH_REQUIRED），修改须给当前密码；不发短信 |
 | POST | `/auth/password/login` | 手机号 + 密码登录；手机号未注册、没设密码与密码错误同一错误 AUTH_PHONE_LOGIN_FAILED，多次错误后 AUTH_PASSWORD_LOCKED |
@@ -309,6 +318,160 @@ string[]
   userId?: string
 }
 ```
+
+### GET /auth/passkeys
+
+已开通指纹 / 面容登录的设备
+
+响应：
+
+```ts
+{
+  available?: boolean
+  items?: {
+    createdAt?: string（ISO-8601 时间）
+    label?: string
+    lastUsedAt?: string（ISO-8601 时间）
+    passkeyId?: string
+  }[]
+  limit?: number
+}
+```
+
+### POST /auth/passkeys
+
+开通：提交设备创建的通行密钥；成功后发站内信提醒
+
+请求体：
+
+```ts
+{
+  attestationObject: string
+  clientDataJSON: string
+  transports?: string[]
+}
+```
+
+响应：
+
+```ts
+{
+  createdAt?: string（ISO-8601 时间）
+  label?: string
+  lastUsedAt?: string（ISO-8601 时间）
+  passkeyId?: string
+}
+```
+
+### POST /auth/passkeys/login
+
+指纹 / 面容登录：提交设备签名并登录；失败统一 AUTH_PASSKEY_FAILED，挑战过期为 AUTH_PASSKEY_EXPIRED。不能注册新账号
+
+请求体：
+
+```ts
+{
+  authenticatorData: string
+  clientDataJSON: string
+  credentialId: string
+  signature: string
+  userHandle?: string
+}
+```
+
+响应：
+
+```ts
+{
+  displayName?: string
+  newlyRegistered?: boolean
+  sessionToken?: string
+  userId?: string
+}
+```
+
+### POST /auth/passkeys/login/options
+
+指纹 / 面容登录：取挑战（5 分钟有效、只能用一次、只在本浏览器有效）；本站是否开放见站点设置 passkeyLogin
+
+响应：
+
+```ts
+{
+  challenge?: string
+  rpId?: string
+  timeoutSeconds?: number
+}
+```
+
+### POST /auth/passkeys/registration/options
+
+开通：取创建参数；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED
+
+响应：
+
+```ts
+{
+  accountName?: string
+  algorithms?: number[]
+  challenge?: string
+  excludeCredentials?: {
+    id?: string
+    transports?: string[]
+  }[]
+  rpId?: string
+  rpName?: string
+  timeoutSeconds?: number
+  userId?: string
+}
+```
+
+### POST /auth/passkeys/verification
+
+开通或删除前确认本人：给账号手机号发短信验证码
+
+请求体：
+
+```ts
+{
+  challengeToken?: string
+}
+```
+
+响应：
+
+```ts
+{
+  challengeId?: string
+  cooldownSeconds?: number
+  maskedPhone?: string
+}
+```
+
+### POST /auth/passkeys/verification/confirm
+
+校验短信验证码；之后 10 分钟内可在当前登录会话里开通或删除
+
+请求体：
+
+```ts
+{
+  challengeId: string
+  code: string
+}
+```
+
+响应：无内容。
+
+### DELETE /auth/passkeys/{passkeyId}
+
+删除一台设备的指纹 / 面容登录；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `passkeyId` | 路径 | string | 是 |  |
+
+响应：无内容。
 
 ### GET /auth/password
 

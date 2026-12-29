@@ -55,6 +55,7 @@ class SiteSettingsControllerTest {
                 inviteOnly,
                 wechat,
                 alipay,
+                mock(com.yuanyuan.user.api.PasskeyApi.class),
                 wechatWeb,
                 cn,
                 "",

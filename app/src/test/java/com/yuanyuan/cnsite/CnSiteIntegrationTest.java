@@ -13,6 +13,7 @@ import com.yuanyuan.bmf.config.BizConfigRegistry;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
+import com.yuanyuan.common.testing.SoftAuthenticator;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.BizIdentityView;
 import com.yuanyuan.config.api.ConfigAdminApi;
@@ -427,6 +428,14 @@ class CnSiteIntegrationTest {
         r.add("test.wechatweb.secret", () -> "test-web-secret");
     }
 
+    static final String PASSKEY_ORIGIN = "http://localhost:8000";
+
+    @DynamicPropertySource
+    static void passkey(DynamicPropertyRegistry r) {
+        r.add("shop.auth.passkey.rp-id", () -> "localhost");
+        r.add("shop.auth.passkey.origins", () -> PASSKEY_ORIGIN);
+    }
+
     @DynamicPropertySource
     static void aliyunSms(DynamicPropertyRegistry r) {
         String c = "shop.biz.connections.aliyun-sms-main.";
@@ -743,7 +752,8 @@ class CnSiteIntegrationTest {
                 // 营业执照公示（cn-#62）：site-init 写入的统一社会信用代码
                 .contains("\"businessLicenseCreditCode\":\"91330106MA2KXXXX0B\"")
                 .contains("\"businessLicenseLegalRepresentative\":\"张三\"")
-                .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\",\"alipay\"]")
+                .contains("\"loginMethods\":[\"password\",\"phone-otp\",\"wechat\",\"alipay\",\"passkey\"]")
+                .contains("\"passkeyLogin\":true")
                 .contains("\"alipayLogin\":true")
                 .contains("\"wechatWebLogin\":true")
                 // 没配公众号：微信内置浏览器的登录页不显示“微信登录”（cn-#121）
@@ -1235,6 +1245,168 @@ class CnSiteIntegrationTest {
                 getPath(http, "/api/buyer/v1/auth/wechat/web/callback?code=" + code + "&state=" + m.group(1));
         assertThat(back.statusCode()).as(back.body()).isEqualTo(302);
         return back.headers().firstValue("Location").orElseThrow().replaceFirst("^https?://[^/]+", "");
+    }
+
+    /**
+     * 指纹 / 面容登录全流程（cn-#152）：没确认短信不能开通 → 短信确认后开通、收到站内信 → 另一个浏览器不输手机号直接登录、不发短信
+     * → 删除后不能再登录。
+     */
+    @Test
+    void passkeySignsInOnAnotherBrowserAfterTheTextCodeConfirmsTheOwner() throws Exception {
+        String base = "/api/buyer/v1/auth/passkeys";
+        CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient phone = browser(cookies);
+        String number = "13800138077";
+        SMS.clear();
+        String registered = register(phone, cookies, registerCode(phone, cookies, number), number, lastSmsCode());
+        long userId = Long.parseLong(field(registered, "userId"));
+        assertThat(getPath(phone, base).body()).contains("\"available\":true").contains("\"items\":[]");
+
+        HttpResponse<String> early = post(phone, cookies, base + "/registration/options", "{}");
+        assertThat(early.statusCode()).as(early.body()).isEqualTo(403);
+        assertThat(early.body()).contains("AUTH_PASSKEY_VERIFY_REQUIRED").contains("短信验证码");
+
+        HttpResponse<String> sent = post(phone, cookies, base + "/verification", "{}");
+        assertThat(sent.body()).contains("138****8077");
+        String challengeId = field(sent.body(), "challengeId");
+        String code = lastSmsCode();
+        // 这个验证码只能用在这里，不能拿去登录
+        assertThat(post(
+                                phone,
+                                cookies,
+                                "/api/buyer/v1/auth/otp/verify",
+                                "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"" + number + "\",\"code\":\""
+                                        + code + "\"}")
+                        .body())
+                .contains("AUTH_OTP_INVALID");
+        assertThat(post(
+                                phone,
+                                cookies,
+                                base + "/verification/confirm",
+                                "{\"challengeId\":\"" + challengeId + "\",\"code\":\"" + code + "\"}")
+                        .statusCode())
+                .isEqualTo(204);
+
+        SoftAuthenticator device = new SoftAuthenticator("localhost", PASSKEY_ORIGIN);
+        String options =
+                post(phone, cookies, base + "/registration/options", "{}").body();
+        assertThat(options).contains("\"rpId\":\"localhost\"").contains("138****8077");
+        String handle = field(options, "userId");
+        SoftAuthenticator.Attestation made = device.create(unb64(field(options, "challenge")));
+        String body = "{\"clientDataJSON\":\"" + SoftAuthenticator.b64(made.clientDataJson())
+                + "\",\"attestationObject\":\"" + SoftAuthenticator.b64(made.attestationObject())
+                + "\",\"transports\":[\"internal\"]}";
+        HttpResponse<String> added = post(phone, cookies, base, body);
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
+        String passkeyId = field(added.body(), "passkeyId");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM inbox_message WHERE recipient_id = :u AND title LIKE '%指纹或面容%'")
+                        .param("u", userId)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+
+        // 同一台设备重复提交是业务冲突；上限按提交时的数量判定
+        assertThat(submitPasskey(phone, cookies, device, () -> {}).body()).contains("AUTH_PASSKEY_EXISTS");
+        SoftAuthenticator second = new SoftAuthenticator("localhost", PASSKEY_ORIGIN);
+        try {
+            assertThat(submitPasskey(phone, cookies, second, () -> passkeyLimit("1"))
+                            .body())
+                    .contains("AUTH_PASSKEY_LIMIT");
+        } finally {
+            passkeyLimit("10");
+        }
+
+        // 另一个浏览器：不输手机号、不发短信
+        SMS.clear();
+        CookieManager laptopCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient laptop = browser(laptopCookies);
+        String login = passkeyLogin(laptop, laptopCookies, device, handle);
+        HttpResponse<String> in = post(laptop, laptopCookies, base + "/login", login);
+        assertThat(in.statusCode()).as(in.body()).isEqualTo(200);
+        assertThat(field(in.body(), "userId")).isEqualTo(String.valueOf(userId));
+        assertThat(getPath(laptop, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
+        assertThat(SMS).isEmpty();
+        assertThat(getPath(laptop, base).body()).contains("\"lastUsedAt\":\"");
+        // 同一份登录结果不能再用
+        assertThat(post(laptop, laptopCookies, base + "/login", login).body()).contains("AUTH_PASSKEY_EXPIRED");
+        // 乱填的内容是业务错误，不是 500
+        post(laptop, laptopCookies, base + "/login/options", "{}");
+        HttpResponse<String> junk = post(
+                laptop,
+                laptopCookies,
+                base + "/login",
+                "{\"credentialId\":\"***\",\"clientDataJSON\":\"a\",\"authenticatorData\":\"a\",\"signature\":\"a\"}");
+        assertThat(junk.statusCode()).as(junk.body()).isEqualTo(422);
+
+        // 删除：这台新登录的浏览器没确认过短信，不能删；原来的可以，删后不能再登录
+        assertThat(delete(laptop, laptopCookies, base + "/" + passkeyId).statusCode())
+                .isEqualTo(403);
+        assertThat(delete(phone, cookies, base + "/" + passkeyId).statusCode()).isEqualTo(204);
+        CookieManager lastCookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        HttpClient last = browser(lastCookies);
+        HttpResponse<String> gone =
+                post(last, lastCookies, base + "/login", passkeyLogin(last, lastCookies, device, handle));
+        assertThat(gone.body()).contains("AUTH_PASSKEY_FAILED").contains("请换其他方式登录");
+
+        // 注销账号：设备记录一并删除
+        assertThat(submitPasskey(phone, cookies, second, () -> {}).statusCode()).isEqualTo(200);
+        assertThat(passkeyRows(userId)).isEqualTo(1);
+        HttpResponse<String> closed = post(
+                phone,
+                cookies,
+                "/api/buyer/v1/account/close",
+                "{\"requestId\":\"close-" + userId + "\",\"confirm\":true}");
+        assertThat(closed.statusCode()).as(closed.body()).isEqualTo(200);
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(passkeyRows(userId)).isZero());
+    }
+
+    private HttpResponse<String> submitPasskey(
+            HttpClient http, CookieManager cookies, SoftAuthenticator device, Runnable beforeSubmit) throws Exception {
+        String base = "/api/buyer/v1/auth/passkeys";
+        String options =
+                post(http, cookies, base + "/registration/options", "{}").body();
+        SoftAuthenticator.Attestation made = device.create(unb64(field(options, "challenge")));
+        beforeSubmit.run();
+        return post(
+                http,
+                cookies,
+                base,
+                "{\"clientDataJSON\":\"" + SoftAuthenticator.b64(made.clientDataJson()) + "\",\"attestationObject\":\""
+                        + SoftAuthenticator.b64(made.attestationObject()) + "\"}");
+    }
+
+    private void passkeyLimit(String value) {
+        String key = "user.passkey.max-per-account";
+        int version = config.listConfigs().stream()
+                .filter(c -> c.key().equals(key))
+                .findFirst()
+                .orElseThrow()
+                .version();
+        config.updateConfig(new ConfigAdminApi.UpdateConfigCommand(key, value, version, 1L));
+    }
+
+    private long passkeyRows(long userId) {
+        return jdbc.sql("SELECT COUNT(*) FROM user_passkey WHERE user_id = :u")
+                .param("u", userId)
+                .query(Long.class)
+                .single();
+    }
+
+    private String passkeyLogin(HttpClient http, CookieManager cookies, SoftAuthenticator device, String handle)
+            throws Exception {
+        String options = post(http, cookies, "/api/buyer/v1/auth/passkeys/login/options", "{}")
+                .body();
+        SoftAuthenticator.Assertion a = device.get(unb64(field(options, "challenge")));
+        return "{\"credentialId\":\"" + SoftAuthenticator.b64(device.credentialId) + "\",\"userHandle\":\"" + handle
+                + "\",\"clientDataJSON\":\"" + SoftAuthenticator.b64(a.clientDataJson())
+                + "\",\"authenticatorData\":\"" + SoftAuthenticator.b64(a.authenticatorData())
+                + "\",\"signature\":\"" + SoftAuthenticator.b64(a.signature()) + "\"}";
+    }
+
+    private static byte[] unb64(String s) {
+        return java.util.Base64.getUrlDecoder().decode(s);
     }
 
     /** 从站内地址跳支付宝授权页，再带授权码回来；返回站点最后跳去的地址。 */

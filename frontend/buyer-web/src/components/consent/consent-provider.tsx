@@ -30,6 +30,8 @@ export interface ConsentContextValue {
   /** 挂载前为 false：此时一律按未同意处理。 */
   ready: boolean;
   state: ConsentState | null;
+  /** 正在问 Cookie 选择（含挂载前）：横幅占着屏幕底部，其他底部提示要让开。 */
+  asking: boolean;
   gpc: boolean;
   analytics: boolean;
   advertising: boolean;
@@ -43,6 +45,7 @@ const ConsentContext = createContext<ConsentContextValue | null>(null);
 const NO_CONSENT: ConsentContextValue = {
   ready: false,
   state: null,
+  asking: false,
   gpc: false,
   analytics: false,
   advertising: false,
@@ -109,15 +112,17 @@ export function ConsentProvider({
     setPrefsOpen(true);
   }, []);
 
+  const banner = ready && !state && !prefsOpen && config?.bannerEnabled !== false;
+  const asking = !ready || banner || prefsOpen;
   const value = useMemo<ConsentContextValue>(
-    () => ({ ready, state, gpc, analytics: eff.analytics, advertising: eff.advertising, save, openPreferences }),
-    [ready, state, gpc, eff.analytics, eff.advertising, save, openPreferences],
+    () => ({ ready, state, asking, gpc, analytics: eff.analytics, advertising: eff.advertising, save, openPreferences }),
+    [ready, state, asking, gpc, eff.analytics, eff.advertising, save, openPreferences],
   );
 
   return (
     <ConsentContext.Provider value={value}>
       {children}
-      {ready && !state && !prefsOpen && config?.bannerEnabled !== false && (
+      {banner && (
         <ConsentBanner gpc={gpc} legalPages={legalPages} title={config?.title} body={config?.body} onSave={save} onManage={openPreferences} />
       )}
       {prefsOpen && (

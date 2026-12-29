@@ -27,7 +27,7 @@ public interface AuthApi {
     BuyerLoginResult verifyPhoneOtp(VerifyPhoneOtpCommand cmd);
 
     /**
-     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat、alipay），站点设置接口原样下发；
+     * 本站点开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat、alipay、passkey），站点设置接口原样下发；
      * 接口执行用同一份判定。
      */
     default List<String> loginMethods() {

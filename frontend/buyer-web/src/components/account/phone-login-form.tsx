@@ -4,19 +4,28 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { BrandIcon } from "@/components/trade/brand-icons";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { accountApi } from "@/lib/account";
+import { accountApi, type PasskeyAssertion, type PasskeyLoginOptions } from "@/lib/account";
 import { useSession } from "@/lib/session";
+import { getPasskey, passkeyCancelled } from "@/lib/passkey";
 import { AuthCard } from "./auth-card";
+import { FingerprintIcon } from "./fingerprint-icon";
 import { PasswordField } from "./password-field";
 import { AgreementDialog, SignupAgreement } from "./signup-agreement";
+import { usePasskeySupported } from "./use-passkey-supported";
 import { PhoneAuthError, usePhoneAuth, withNext } from "./use-phone-auth";
 
 /** 本机已提示过设密码；只提示一次，不每次登录都打断。 */
 const PROMPTED_KEY = "vs.password-prompted";
+
+/** 等指纹 / 面容确认的最长时间：有的浏览器报告支持却一直不返回。 */
+const PASSKEY_WAIT_MS = 60_000;
+
+/** 三个入口并排时按文字长短分宽度，不折行。 */
+const OTHER_METHOD = "flex-auto whitespace-nowrap border-line-strong! px-3! text-ink! hover:bg-surface-muted!";
 
 type Mode = "password" | "sms";
 const MODES: Mode[] = ["password", "sms"];
@@ -33,9 +42,10 @@ function promptOnce(): boolean {
 
 /**
  * 中国站登录（cn-#97）：默认手机号 + 密码，不发短信；短信验证码登录在第二个页签，只发给已注册的手机号。
- * 微信内置浏览器里微信登录放最前；电脑上的微信扫码（wechatWeb，cn-#129）与支付宝登录（cn-#122）在表单下面，没勾选协议时点了弹出同意框（cn-#143）。注册在 /login/register，忘记密码在 /login/forgot-password。
+ * 微信内置浏览器里微信登录放最前；电脑上的微信扫码（wechatWeb，cn-#129）与支付宝登录（cn-#122）在表单下面，没勾选协议时点了弹出同意框（cn-#143）。
+ * 指纹 / 面容登录（passkey，cn-#152）只在本机支持时显示，只能登录已有账号，不需要勾选协议。注册在 /login/register，忘记密码在 /login/forgot-password。
  */
-export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false }: { sms: boolean; wechat: boolean; alipay?: boolean; wechatWeb?: boolean }) {
+export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false, passkey = false }: { sms: boolean; wechat: boolean; alipay?: boolean; wechatWeb?: boolean; passkey?: boolean }) {
   const t = useTranslations("account.phoneAuth");
   const params = useSearchParams();
   const auth = usePhoneAuth();
@@ -49,6 +59,8 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
   /** 没勾选协议就点了微信 / 支付宝：要去的授权地址，弹窗打开着。 */
   const [asking, setAsking] = useState<string>();
   const reauth = params.get("reauth") === "1";
+  const passkeyHere = usePasskeySupported(passkey) === true;
+  const [passkeyNotDone, setPasskeyNotDone] = useState(false);
 
   // 已登录的买家打开登录页直接回目标页；为敏感操作重新登录（reauth）时留在这里。正在提交时由提交流程自己跳转
   const session = useSession();
@@ -61,6 +73,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
 
   const signInWithPassword = (e: FormEvent) => {
     e.preventDefault();
+    dropPasskey();
     return auth.run(async () => {
       await accountApi.passwordLogin(phone.trim(), password, challenge.token);
       setSubmitted(true);
@@ -69,18 +82,21 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
     });
   };
 
-  const sendCode = () =>
-    auth.run(async () => {
+  const sendCode = () => {
+    dropPasskey();
+    return auth.run(async () => {
       const r = await accountApi.sendPhoneOtp(phone.trim(), challenge.token);
       challenge.clear();
       setChallengeId(r.challengeId);
       setCode("");
       auth.setCooldown(r.cooldownSeconds ?? 60);
     });
+  };
 
   const signInWithCode = (e: FormEvent) => {
     e.preventDefault();
     if (!challengeId) return;
+    dropPasskey();
     return auth.run(async () => {
       await accountApi.verifyPhoneOtp({ challengeId, phone: phone.trim(), code, challengeToken: challenge.token });
       setSubmitted(true);
@@ -88,6 +104,47 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
       const status = reauth ? undefined : await accountApi.passwordStatus().catch(() => undefined);
       const offer = status?.available && !status.passwordSet && promptOnce();
       leave(offer ? `/account/password?next=${encodeURIComponent(next)}` : next);
+    });
+  };
+
+  /** 等系统确认指纹 / 面容时不锁住别的登录方式：改用其他方式、离开页面或 60 秒没响应就取消。 */
+  const waiting = useRef<AbortController>(undefined);
+  const dropPasskey = () => {
+    const w = waiting.current;
+    waiting.current = undefined;
+    w?.abort();
+    setPasskeyNotDone(false);
+  };
+  useEffect(() => () => waiting.current?.abort(), []);
+
+  const signInWithPasskey = async () => {
+    dropPasskey();
+    const mine = new AbortController();
+    waiting.current = mine;
+    let options: PasskeyLoginOptions | undefined;
+    await auth.run(async () => {
+      options = await accountApi.passkeyLoginOptions();
+    });
+    if (!options || waiting.current !== mine) return;
+    const timer = setTimeout(() => mine.abort(), PASSKEY_WAIT_MS);
+    let signed: PasskeyAssertion;
+    try {
+      signed = await getPasskey(options, mine.signal);
+    } catch (e) {
+      if (waiting.current !== mine) return;
+      // 取消、没响应和“本机没有开启过”浏览器不区分，给同一句说明
+      if (passkeyCancelled(e)) setPasskeyNotDone(true);
+      else await auth.run(() => Promise.reject(e));
+      return;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (waiting.current !== mine) return;
+    await auth.run(async () => {
+      await accountApi.passkeyLogin(signed);
+      setSubmitted(true);
+      auth.signedIn();
+      leave();
     });
   };
 
@@ -195,6 +252,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{alipayMessage}</p>
       )}
       <PhoneAuthError error={auth.error} next={next} />
+      {passkeyNotDone && <p role="status" className="vs-box p-3 text-sm">{t("passkeyNotDone")}</p>}
 
       {wechat && (
         <div className="space-y-3">
@@ -232,18 +290,23 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false 
         form
       )}
 
-      {social.length > 0 && (
+      {(social.length > 0 || passkeyHere) && (
         <div className="space-y-4">
           <Divider>{t("otherMethods")}</Divider>
           <div className="flex gap-3">
             {social.map((s) =>
               authorize(s.href, s.label, <><BrandIcon method={s.method} size={24} />{s.short}</>, {
                 variant: "secondary",
-                className: "flex-1 border-line-strong! text-ink! hover:bg-surface-muted!",
+                className: OTHER_METHOD,
               }),
             )}
+            {passkeyHere && (
+              <Button type="button" variant="secondary" className={OTHER_METHOD} aria-label={t("passkey")} disabled={busy} onClick={signInWithPasskey}>
+                <FingerprintIcon />{t("passkeyShort")}
+              </Button>
+            )}
           </div>
-          {!wechat && <SignupAgreement checked={agreed} onChange={setAgreed} />}
+          {!wechat && social.length > 0 && <SignupAgreement checked={agreed} onChange={setAgreed} />}
         </div>
       )}
 

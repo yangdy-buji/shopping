@@ -267,6 +267,14 @@
 
 **实现（登录页改版，cn-#143）**：登录、注册、绑定手机号、重置密码共用居中卡片；登录页用“密码登录 / 短信登录”两个页签，微信、支付宝在“其他登录方式”。微信、支付宝与注册、绑定页的“获取验证码”不因没勾选协议而置灰：点了弹出“请先同意协议”，点“同意并继续”才勾选并接着操作，不默认勾选；后端仍按 cn-#63 校验并记录同意。
 
+**实现（指纹 / 面容登录，cn-#152）**：`shop.auth.login-methods` 加 `passkey`，用 WebAuthn 通行密钥（服务端校验用 webauthn4j-core）。只能登录已有账号，不能注册；短信、微信、支付宝、密码登录照旧，是换手机后的找回办法。
+
+- **域名**：`shop.auth.passkey.rp-id`（中国站 `vsshop.cn`，环境变量 `PASSKEY_RP_ID`）与 `shop.auth.passkey.origins`（缺省取 `BUYER_BASE_URL`；裸域名 `https://<rp-id>` 自动加入，因为 `https://vsshop.cn` 直接出页面、不跳 www）。来源须是 https（localhost 除外）且属于该域名，否则整个功能不开放并记告警。`rp-id` 定了不要改：改了之后已开启的设备全部失效。
+- **登录**：`POST /auth/passkeys/login/options` 取一次性挑战（5 分钟，绑在 HttpOnly Cookie `SHOP_PK_BIND` 对应的浏览器上），`POST /auth/passkeys/login` 提交结果。必须由设备确认本人（指纹、面容或锁屏密码）；来源、域名、签名、签名计数任一不对，与找不到设备返回同一个错误 `AUTH_PASSKEY_FAILED`。取挑战按 IP 限次（`user.passkey.ip-limit`，缺省每 15 分钟 60 次）。
+- **管理**：`GET /auth/passkeys`；开启和删除前先 `POST /verification` 发短信、`POST /verification/confirm` 确认本人，10 分钟内在当前会话有效；`POST /registration/options` 与 `POST /auth/passkeys` 开启，`DELETE /auth/passkeys/{id}` 删除。每账号上限 `user.passkey.max-per-account`，缺省 10。开启和删除都发站内信。
+- **数据**：表 `user_passkey`（user 模块）只存公钥、凭证 id、设备名称和时间；指纹、面容数据不出设备。注销账号时删除。
+- **页面**：按钮在浏览器确认本机支持后才显示（不少国内安卓手机浏览器不支持，看不到按钮）；微信内置浏览器先不开放。登录后提示一次，选“开启”或“以后再说”后这台浏览器不再提示；登录、付款、扫码取件页不提示。
+
 ### 5.10 前端
 
 **现状**：buyer-web 用 next-intl 4，`SUPPORTED_LOCALES = ["en-US"]`（`src/i18n/config.ts`，须与后端 `shop.i18n.supported-locales` 一致），没有 `[locale]` 路由段；`src/proxy.ts` 负责安全头与支付页严格 CSP（`buildPaymentCsp`，`proxy.ts:54`）；站点设置接口 `GET /api/buyer/v1/site/settings`（`SiteSettingsController`）。

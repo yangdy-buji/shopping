@@ -9,6 +9,10 @@ export type AddressResponse = S["AddressResponse"];
 export type VerifyResponse = S["VerifyResponse"];
 export type SessionItem = S["SessionItem"];
 export type Profile = S["ProfileResponse"];
+export type PasskeyList = S["PasskeyListResponse"];
+export type PasskeyLoginOptions = S["PasskeyLoginOptionsResponse"];
+export type PasskeyAssertion = S["PasskeyLoginRequest"];
+export type PasskeyRegistrationOptions = S["PasskeyRegistrationOptionsResponse"];
 export type PasswordStatus = S["PasswordStatusResponse"];
 
 /** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
@@ -43,6 +47,19 @@ export const accountApi = {
   passwordStatus: () => request<PasswordStatus>("/api/buyer/v1/auth/password"),
   setPassword: (newPassword: string, currentPassword?: string) =>
     request<void>("/api/buyer/v1/auth/password", { method: "PUT", body: { currentPassword, newPassword } }),
+  // 指纹 / 面容登录（通行密钥，中国站 cn-#152）
+  passkeyLoginOptions: () => request<S["PasskeyLoginOptionsResponse"]>("/api/buyer/v1/auth/passkeys/login/options", { method: "POST" }),
+  passkeyLogin: (body: S["PasskeyLoginRequest"]) => request<BuyerSession>("/api/buyer/v1/auth/passkeys/login", { method: "POST", body }),
+  passkeys: () => request<PasskeyList>("/api/buyer/v1/auth/passkeys"),
+  passkeySendCode: (challengeToken?: string) =>
+    request<S["PasskeyCodeResponse"]>("/api/buyer/v1/auth/passkeys/verification", { method: "POST", body: { challengeToken } }),
+  passkeyConfirmCode: (challengeId: string, code: string) =>
+    request<void>("/api/buyer/v1/auth/passkeys/verification/confirm", { method: "POST", body: { challengeId, code } }),
+  passkeyRegistrationOptions: () =>
+    request<PasskeyRegistrationOptions>("/api/buyer/v1/auth/passkeys/registration/options", { method: "POST" }),
+  registerPasskey: (body: S["PasskeyRegisterRequest"]) =>
+    request<S["PasskeyItemResponse"]>("/api/buyer/v1/auth/passkeys", { method: "POST", body }),
+  removePasskey: (id: string) => request<void>(`/api/buyer/v1/auth/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   // 微信登录首次绑定手机号（中国站 cn-#28）：H5 的绑定令牌在服务端会话里，不用传
   wechatBindPhone: (body: S["BindPhoneRequest"]) =>
     request<BuyerSession>("/api/buyer/v1/auth/wechat/bind-phone", { method: "POST", body }),

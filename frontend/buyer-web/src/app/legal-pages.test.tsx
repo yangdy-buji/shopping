@@ -114,6 +114,7 @@ describe("运行时设置", () => {
       wechatBrowserLogin: false,
       alipayLogin: false,
       wechatWebLogin: false,
+      passkeyLogin: false,
     });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@vsgoods.com", address: undefined });
   });
