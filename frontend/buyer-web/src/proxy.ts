@@ -43,15 +43,18 @@ export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 /**
  * 人机验证的来源：缺省 Turnstile；中国站运行时环境变量 CHALLENGE_PROVIDER=aliyun 时改放行阿里云验证码（cn-#98）——脚本与图片在
- * alicdn.com，验证请求在 *.captcha-open.aliyuncs.com，设备信息采集在 *.saf.aliyuncs.com 与 cloudauth-device.cn-shanghai.aliyuncs.com。
+ * alicdn.com，验证请求在 *.captcha-open.aliyuncs.com，设备信息采集在 *.saf.aliyuncs.com 与 cloudauth-device(-dualstack).cn-shanghai.aliyuncs.com；
+ * 组件还从 alicdn.com 加载样式表，字体与部分请求用 data: 地址（测试站实测，cn-#154）。
  */
 export function challengeCspSources(provider: string | undefined = process.env.CHALLENGE_PROVIDER): {
   script: string;
   frame: string;
   connect: string[];
   img: string[];
+  style: string[];
+  font: string[];
 } {
-  if (provider !== "aliyun") return { script: TURNSTILE_ORIGIN, frame: TURNSTILE_ORIGIN, connect: [], img: [] };
+  if (provider !== "aliyun") return { script: TURNSTILE_ORIGIN, frame: TURNSTILE_ORIGIN, connect: [], img: [], style: [], font: [] };
   const cdn = "https://*.alicdn.com";
   return {
     script: cdn,
@@ -61,8 +64,12 @@ export function challengeCspSources(provider: string | undefined = process.env.C
       "https://*.captcha-open.aliyuncs.com",
       "https://*.saf.aliyuncs.com",
       "https://cloudauth-device.cn-shanghai.aliyuncs.com",
+      "https://cloudauth-device-dualstack.cn-shanghai.aliyuncs.com",
+      "data:",
     ],
     img: [cdn, "https://*.captcha-open.aliyuncs.com"],
+    style: [cdn],
+    font: ["data:"],
   };
 }
 
@@ -109,7 +116,9 @@ export function buildPaymentCsp(
     `frame-src ${stripeFrame}${challenge.frame}${pp}`,
     `connect-src 'self'${stripe ? " https://api.stripe.com" : ""}${pp}${challenge.connect.map((o) => ` ${o}`).join("")}`,
     ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...challenge.img, ...(DEFAULT_LOCALE === "zh-CN" ? [MAP_IMAGE_ORIGIN] : []), ...imgSources].join(" "),
-    "style-src 'self' 'unsafe-inline'",
+    ["style-src 'self' 'unsafe-inline'", ...challenge.style].join(" "),
+    // 没有额外来源时不写，沿用 default-src
+    ...(challenge.font.length ? [["font-src 'self'", ...challenge.font].join(" ")] : []),
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

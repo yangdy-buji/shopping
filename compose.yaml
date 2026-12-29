@@ -738,6 +738,8 @@ services:
       PAYPAL_ENVIRONMENT: ${PAYPAL_ENVIRONMENT:-mock}
       # 结算与支付页 CSP 放行哪家人机验证：空为 Turnstile，aliyun 为阿里云验证码（cn-#98）
       CHALLENGE_PROVIDER: ${CHALLENGE_PROVIDER:-}
+      # 本站的支付提供方，决定支付页 CSP 放不放行 Stripe：空为 stripe,paypal（美国站），中国站填 wechatpay,alipay（cn-#29）
+      PAYMENT_PROVIDERS: ${PAYMENT_PROVIDERS:-}
     depends_on:
       web:
         condition: service_healthy
