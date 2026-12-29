@@ -33,6 +33,13 @@ public final class Auth {
                 .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
     }
 
+    /** 商家员工；sellerId 只能从这里取，不接受请求参数（变更 iteration-5 #1065）。 */
+    public static SessionPrincipal seller(HttpServletRequest request) {
+        return current(request)
+                .filter(p -> p.isSellerStaff() && p.sellerId() != null)
+                .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
+    }
+
     /** B2B 采购商联系人；没有会话或会话属于买家、员工时抛 COMMON_UNAUTHENTICATED。 */
     public static SessionPrincipal b2bContact(HttpServletRequest request) {
         return b2bContactOptional(request).orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));

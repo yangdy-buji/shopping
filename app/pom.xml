@@ -179,6 +179,10 @@
     <!-- B2B 贸易站买家接口 /api/b2b/v1（设计 22-B2B 贸易站 §8） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>web-seller</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>web-b2b</artifactId>
     </dependency>
 

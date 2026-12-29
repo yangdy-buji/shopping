@@ -3,6 +3,7 @@ import {
   DashboardOutlined,
   LayoutOutlined,
   SettingOutlined,
+  ShopOutlined,
   ShoppingCartOutlined,
   HomeOutlined,
   CustomerServiceOutlined,
@@ -214,6 +215,8 @@ export const MENU: MenuNode[] = [
         { key: "selection-ai-stats", label: t("AI 采纳率与命中率"), path: "/selection/ai-stats", permission: "selection:read" },
       ],
     },
+    // 多商家（iteration-5 #1065）：邀请、资质审核、暂停
+    { key: "sellers", label: t("入驻商家"), icon: <ShopOutlined />, path: "/merchant/sellers", permission: "merchant:manage|merchant:review" },
     ],
   },
   {

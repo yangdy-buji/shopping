@@ -72,6 +72,9 @@ public class I18nConfiguration {
      */
     static final class AdminAwareLocaleResolver implements LocaleResolver {
         static final String ADMIN_PREFIX = "/api/admin/";
+        /** 商家后台与运营后台同一份语言列表（中英文）。 */
+        static final String SELLER_PREFIX = "/api/seller/";
+
         static final String B2B_PREFIX = "/api/b2b/";
 
         private final LocaleResolver site;
@@ -87,7 +90,9 @@ public class I18nConfiguration {
         @Override
         public Locale resolveLocale(jakarta.servlet.http.HttpServletRequest request) {
             String path = RequestPaths.of(request);
-            LocaleResolver resolver = path.startsWith(ADMIN_PREFIX) ? admin : path.startsWith(B2B_PREFIX) ? b2b : site;
+            LocaleResolver resolver = path.startsWith(ADMIN_PREFIX) || path.startsWith(SELLER_PREFIX)
+                    ? admin
+                    : path.startsWith(B2B_PREFIX) ? b2b : site;
             return resolver.resolveLocale(request);
         }
 

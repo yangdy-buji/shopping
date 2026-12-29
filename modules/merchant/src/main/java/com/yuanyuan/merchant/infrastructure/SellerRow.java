@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.yuanyuan.common.model.CooperationMode;
+import java.time.LocalDateTime;
 
 @TableName("seller")
 public class SellerRow {
@@ -14,4 +15,8 @@ public class SellerRow {
     public String type;
     public String status;
     public CooperationMode cooperationMode;
+    public String legalName;
+    public String contactEmail;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
 }

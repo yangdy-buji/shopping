@@ -59,6 +59,8 @@ user:
 merchant:
   - seller
   - shop
+  - seller_application
+  - seller_staff
   - store
 notification:
   - notification_template

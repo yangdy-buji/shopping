@@ -45,6 +45,7 @@ flowchart TB
         direction LR
         WB["web-buyer<br/>/api/buyer/v1"]
         WA["web-admin<br/>/api/admin/v1"]
+        WS["web-seller<br/>/api/seller/v1"]
         WBB["web-b2b<br/>/api/b2b/v1"]
         WO["web-open<br/>/open/…"]
         WH["web-hook<br/>/webhooks/…"]
@@ -239,7 +240,7 @@ Modulith 里一共 35 个应用模块（`ModularityTest.EXPECTED_MODULES`）：2
 | --- | --- |
 | `platform-config`（id `config`） | 平台配置：运行参数 `sys_config`、功能开关 `feature_flag`、业务身份树（`BizIdentityApi`）、扩展属性与打标。几乎所有模块都经 `SysConfig` / `FeatureFlags` 接口用到它 |
 | `user` | 买家与员工账号、登录（邮箱、Google / Apple、手机验证码、微信）、权限、地址簿、风控、审计、隐私请求与法律保留；员工登录可接 Passport |
-| `merchant` | 商家主数据（一期平台自营，`seller_id = 1`） |
+| `merchant` | 商家主数据、入驻资料与商家员工（自营 `seller_id = 1`） |
 | `inventory` | 按 offer + 仓维护可售 / 预占 / 已扣减 / 残次库存与流水，仓库主数据与选仓规则链，保证不超卖 |
 | `supply` | 供应链：供应商与连接、货源商品与绑定、采购单、路由换源、库存成本同步、对账与异常工单；经 shop-spi-supply 调接入包 |
 | `product` | 商品：类目、品牌、产品库（款 / 产品 / 规格）、审核、商家商品 offer、价格、评价、合规规则库、发品协议 |
@@ -506,6 +507,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `web-buyer` | `/api/buyer/v1` | buyer-web、小程序、App | user、merchant、product、inventory、search、trade、promotion、payment、aftersale、fulfillment、cs、notification、analytics、growth、invoice（15 个） |
 | `web-admin` | `/api/admin/v1` | admin-web | 除 listing 外的全部 23 个业务模块（含 config），另依赖 shop-spi-runtime 看包状态 |
+| `web-seller` | `/api/seller/v1` | 商家后台 | merchant、user、notification |
 | `web-b2b` | `/api/b2b/v1` | B2B 站点 | b2b、chat、user |
 | `web-open` | `/open/…` 与 MCP | 发品 Agent、MCP 客户端 | product、user |
 | `web-hook` | `/webhooks/…` | Stripe、PayPal、EasyPost、快递鸟、客服工具、供应商 | channel-payment、channel-logistics、channel-open、supply |
@@ -514,6 +516,7 @@ web-admin 几乎依赖所有模块，画成图没有可读性，用上表代替�
 
 ```mermaid
 flowchart LR
+    WS["web-seller"] --> merchant & user & notification
     WBB["web-b2b"] --> b2b & chat & user
     WO["web-open"] --> product & user
     WH["web-hook"] --> cpay["channel-payment"] & clog["channel-logistics"] & copen["channel-open"] & supply

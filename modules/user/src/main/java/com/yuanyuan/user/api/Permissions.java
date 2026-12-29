@@ -40,6 +40,11 @@ public final class Permissions {
     /** 商家结算管理：扣点规则、出账、登记付款、调账、解除暂停（敏感，iteration-5 #1064）。 */
     public static final String SETTLEMENT_SELLER = "settlement:seller";
 
+    /** 邀请商家、暂停与恢复（iteration-5 #1065）。 */
+    public static final String MERCHANT_MANAGE = "merchant:manage";
+    /** 审核商家资质，查看收款账号明文（敏感）。 */
+    public static final String MERCHANT_REVIEW = "merchant:review";
+
     public static final String PRIVACY_HANDLE = "privacy:handle";
     public static final String SYSTEM_ACCOUNT = "system:account";
     public static final String SYSTEM_ROLE = "system:role";
@@ -243,6 +248,8 @@ public final class Permissions {
             new Definition(USER_BAN, "买家封禁与解封", true),
             new Definition(SETTLEMENT_READ, "资金查看", true),
             new Definition(SETTLEMENT_SELLER, "商家结算管理", true),
+            new Definition(MERCHANT_MANAGE, "商家邀请与暂停", false),
+            new Definition(MERCHANT_REVIEW, "商家资质审核", true),
             new Definition(PRIVACY_HANDLE, "隐私请求处理", true),
             new Definition(SYSTEM_ACCOUNT, "员工账号", true),
             new Definition(SYSTEM_ROLE, "角色与权限", true),

@@ -264,6 +264,9 @@ shop:
   admin:
     # 运营邮件里的后台链接（拒付、欺诈预警，迭代 4）
     base-url: ${ADMIN_BASE_URL:http://localhost:8001}
+  seller:
+    # 邀请与审核结果邮件里的商家后台地址（变更 iteration-5 #1065）
+    base-url: ${SELLER_BASE_URL:http://localhost:8003}
   open:
     # 技能包、agent-skills.json、llms.txt 中的公网根地址（open.{base}）；为空取请求的根地址
     public-base-url: ${OPEN_PUBLIC_BASE_URL:}

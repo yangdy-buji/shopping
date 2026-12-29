@@ -22,6 +22,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * <ul>
  *   <li>/api/admin：默认拒绝。{@link PublicEndpoint} 放行；{@link StaffOnly} 要求员工会话；
  *       {@link RequirePermission} 要求员工会话且持有任一权限点；三者都没有的接口返回 403。</li>
+ *   <li>/api/seller：规则同 /api/admin，会话须为商家员工（{@link SessionPrincipal#isSellerStaff}）。</li>
  *   <li>/api/buyer：{@link BuyerOnly} 要求买家会话，其余允许游客。</li>
  *   <li>/api/b2b：{@link B2bContactOnly} 要求采购商联系人会话，其余允许匿名。</li>
  *   <li>会话到达绝对过期时间即失效（滑动续期也不能越过）。</li>
@@ -50,18 +51,19 @@ public class AccessInterceptor implements HandlerInterceptor {
         String path = RequestPaths.of(request);
         Optional<SessionPrincipal> principal = currentValid(request);
 
-        if (path.startsWith("/api/admin/")) {
+        boolean sellerArea = path.startsWith("/api/seller/");
+        if (path.startsWith("/api/admin/") || sellerArea) {
             if (has(hm, PublicEndpoint.class)) {
                 return true;
             }
             RequirePermission perm = find(hm, RequirePermission.class);
             boolean staffOnly = has(hm, StaffOnly.class);
             if (perm == null && !staffOnly) {
-                log.warn("admin endpoint without permission declaration denied: {}", hm.getShortLogMessage());
+                log.warn("endpoint without permission declaration denied: {}", hm.getShortLogMessage());
                 throw new BizException(CommonError.COMMON_FORBIDDEN);
             }
             SessionPrincipal p = principal
-                    .filter(SessionPrincipal::isAdmin)
+                    .filter(sellerArea ? SessionPrincipal::isSellerStaff : SessionPrincipal::isAdmin)
                     .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
             if (perm != null) {
                 if (Arrays.stream(perm.value()).noneMatch(p::hasPermission)) {
