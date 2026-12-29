@@ -11,6 +11,7 @@ import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.InviteOnlyApi;
+import com.yuanyuan.user.api.PasskeyApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.web.buyer.auth.AlipayLogin;
 import com.yuanyuan.web.buyer.auth.WechatPayer;
@@ -99,6 +100,7 @@ class SiteSettingsController {
     private final InviteOnlyApi inviteOnly;
     private final WechatPayer wechat;
     private final AlipayLogin alipay;
+    private final PasskeyApi passkeys;
     private final WechatWebLogin wechatWeb;
     private final boolean taxInclusive;
     private final String posthogHost;
@@ -115,6 +117,7 @@ class SiteSettingsController {
             InviteOnlyApi inviteOnly,
             WechatPayer wechat,
             AlipayLogin alipay,
+            PasskeyApi passkeys,
             WechatWebLogin wechatWeb,
             @Value("${shop.site.tax-inclusive:false}") boolean taxInclusive,
             @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
@@ -129,6 +132,7 @@ class SiteSettingsController {
         this.inviteOnly = inviteOnly;
         this.wechat = wechat;
         this.alipay = alipay;
+        this.passkeys = passkeys;
         this.wechatWeb = wechatWeb;
         this.taxInclusive = taxInclusive;
         this.siteLocale = supportedLocales == null || supportedLocales.isEmpty()
@@ -164,7 +168,7 @@ class SiteSettingsController {
      * @param psbNo 公安备案号（sys_config site.psb-no）；未配置为 null
      * @param servicePhone 客服电话（sys_config site.service.phone）；未配置为 null
      * @param serviceHours 客服服务时间（sys_config site.service.hours）；未配置为 null
-     * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat、alipay；中国站 cn-#27），
+     * @param loginMethods 本站开放的买家登录方式（站点参数 shop.auth.login-methods：email-otp、phone-otp、password、google、apple、wechat、alipay、passkey；中国站 cn-#27），
      *     登录页按它显示入口，接口执行用同一份判定
      * @param minAmountHints 站点币种下各支付方式的最低应付金额提示（键为支付方式，如 CARD → "0.50"；中国站 cn-#29）：只来自卡类下限
      *     （{@code CardMinimum}），没有下限的币种为空表；收银台以服务端路由选项为准
@@ -186,6 +190,7 @@ class SiteSettingsController {
      *     “微信登录”。小程序登录不看它（小程序有自己的 AppID），loginMethods 不变
      * @param alipayLogin 能否用支付宝登录（cn-#122）：站点开放 alipay、开关打开且应用密钥已配齐；电脑浏览器与支付宝 App 内置浏览器显示，手机普通浏览器与微信里不显示
      * @param wechatWebLogin 电脑浏览器能否用微信扫码登录（cn-#129）：站点开放 wechat 且开放平台网站应用的 AppID 与密钥已配置
+     * @param passkeyLogin 能否用指纹 / 面容登录（通行密钥，cn-#152）：站点开放 passkey 且域名满足浏览器要求；设备是否支持由页面判断
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -224,7 +229,8 @@ class SiteSettingsController {
             boolean wechatBrowserLogin,
             boolean alipayLogin,
             boolean wechatWebLogin,
-            String storeMapKey) {}
+            String storeMapKey,
+            boolean passkeyLogin) {}
 
     /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
     record Announcement(String text, String link) {}
@@ -283,7 +289,8 @@ class SiteSettingsController {
                 auth.loginMethods().contains("wechat") && wechat.officialAccountConfigured(),
                 alipay.available(),
                 wechatWeb.available(),
-                matching(MAP_KEY_CONFIG, MAP_KEY));
+                matching(MAP_KEY_CONFIG, MAP_KEY),
+                passkeys.available());
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

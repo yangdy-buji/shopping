@@ -107,6 +107,8 @@
     <json-schema-validator.version>3.0.6</json-schema-validator.version>
     <!-- 商品图文 HTML 白名单净化 -->
     <jsoup.version>1.23.2</jsoup.version>
+    <!-- 通行密钥登录（cn-#152）；与 Spring Security 7.1 声明的版本一致 -->
+    <webauthn4j.version>0.31.10.RELEASE</webauthn4j.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
     <commonmark.version>0.31.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
@@ -193,6 +195,11 @@
         <groupId>org.jsoup</groupId>
         <artifactId>jsoup</artifactId>
         <version>${jsoup.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.webauthn4j</groupId>
+        <artifactId>webauthn4j-core</artifactId>
+        <version>${webauthn4j.version}</version>
       </dependency>
       <dependency>
         <groupId>org.commonmark</groupId>

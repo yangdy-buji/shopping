@@ -142,6 +142,9 @@
       },
       "password": {
         "metaTitle": "登录密码"
+      },
+      "passkeys": {
+        "metaTitle": "指纹/面容登录"
       }
     },
     "c": {
@@ -449,7 +452,8 @@
       "yourOrders": "我的订单",
       "returnsAndRefunds": "退货与退款",
       "signOutThisDevice": "退出当前浏览器",
-      "signInPassword": "登录密码"
+      "signInPassword": "登录密码",
+      "passkeys": "指纹/面容登录"
     },
     "addressBook": {
       "yourAddresses": "收货地址",
@@ -747,7 +751,41 @@
         "met": "（已满足）",
         "unmet": "（未满足）",
         "avoidCommon": "不要使用 abc12345 这类常见密码，也不要包含手机号。"
-      }
+      },
+      "passkey": "指纹/面容登录",
+      "passkeyShort": "指纹/面容",
+      "passkeyNotDone": "没有完成登录。如果这台设备还没开启过，请先用其他方式登录，再到“我的账号”里开启。"
+    },
+    "passkeys": {
+      "title": "指纹/面容登录",
+      "intro": "开启后，登录时用指纹、面容或锁屏密码确认就行，不用记密码，也不用等短信。",
+      "privacy": "指纹和面容数据只留在你的设备里，我们拿不到。换手机或弄丢了，仍可用短信、微信等方式登录。",
+      "turnOn": "在这台设备上开启",
+      "unsupported": "这台设备或浏览器不支持，请换手机自带的浏览器试试。微信里暂时不能开启。",
+      "unavailable": "这个账号暂时不能使用指纹或面容登录。",
+      "full": "最多可以开启 {limit} 台设备，请先删除不用的设备。",
+      "addedAt": "开启于 {time}",
+      "lastUsed": "最近使用 {time}",
+      "remove": "删除",
+      "removeDevice": "删除 {device}",
+      "removeAsk": "删除后，这台设备不能再用指纹或面容登录你的账号。",
+      "removeConfirm": "确认删除",
+      "removed": "已删除。设备的密码管理里可能还留着这条记录，可以一并删掉。",
+      "codeWhy": "为了账号安全，请先用短信验证码确认是你本人。",
+      "codeSent": "为了账号安全，请先确认是你本人。验证码已发送至 <strong></strong>，10 分钟内有效。",
+      "next": "下一步",
+      "readyHint": "点下面的按钮，再按手机或电脑的提示验证指纹、面容或锁屏密码。",
+      "useNow": "用指纹或面容确认",
+      "cancelled": "没有完成，可以再试一次。",
+      "alreadyOn": "这台设备已经开启过了，不用重复开启。",
+      "deviceFailed": "这台设备没有开启成功，请再试一次，或换个浏览器。",
+      "added": "已开启。下次登录点“指纹/面容”就行。"
+    },
+    "passkeyPrompt": {
+      "title": "下次用指纹或面容登录？",
+      "text": "不用记密码，也不用等短信。",
+      "turnOn": "开启",
+      "later": "以后再说"
     }
   },
   "aftersale": {

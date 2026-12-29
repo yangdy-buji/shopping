@@ -142,6 +142,9 @@
       },
       "password": {
         "metaTitle": "Sign-in password"
+      },
+      "passkeys": {
+        "metaTitle": "Fingerprint or face sign-in"
       }
     },
     "c": {
@@ -449,7 +452,8 @@
       "yourOrders": "Your orders",
       "returnsAndRefunds": "Returns & refunds",
       "signOutThisDevice": "Sign out of this browser",
-      "signInPassword": "Sign-in password"
+      "signInPassword": "Sign-in password",
+      "passkeys": "Fingerprint or face sign-in"
     },
     "addressBook": {
       "yourAddresses": "Your addresses",
@@ -747,7 +751,41 @@
         "met": " (met)",
         "unmet": " (not met yet)",
         "avoidCommon": "Avoid common passwords such as abc12345, and don''t use your mobile number."
-      }
+      },
+      "passkey": "Sign in with fingerprint or face",
+      "passkeyShort": "Fingerprint or face",
+      "passkeyNotDone": "Sign-in wasn’t finished. If you haven’t turned this on for this device, sign in another way first, then turn it on in your account."
+    },
+    "passkeys": {
+      "title": "Fingerprint or face sign-in",
+      "intro": "Sign in with your fingerprint, face or screen lock. No password to remember and no text message to wait for.",
+      "privacy": "Your fingerprint and face data stay on your device. We never receive them. If you change or lose your phone, you can still sign in another way.",
+      "turnOn": "Turn on for this device",
+      "unsupported": "This device or browser does not support it. Try your phone’s built-in browser. It can’t be turned on inside WeChat yet.",
+      "unavailable": "Fingerprint or face sign-in is not available for this account.",
+      "full": "You can turn this on for up to {limit} devices. Remove one you no longer use first.",
+      "addedAt": "Turned on {time}",
+      "lastUsed": "Last used {time}",
+      "remove": "Remove",
+      "removeDevice": "Remove {device}",
+      "removeAsk": "This device will no longer be able to sign in to your account with a fingerprint or face.",
+      "removeConfirm": "Remove device",
+      "removed": "Removed. Your device’s password manager may still list it; you can delete it there too.",
+      "codeWhy": "For your security, please confirm it’s you with a text message code.",
+      "codeSent": "For your security, please confirm it’s you. We sent a code to <strong></strong>. It expires in 10 minutes.",
+      "next": "Next",
+      "readyHint": "Tap the button below, then follow your device’s prompt to use your fingerprint, face or screen lock.",
+      "useNow": "Use fingerprint or face",
+      "cancelled": "That wasn’t finished. You can try again.",
+      "alreadyOn": "This is already on for this device.",
+      "deviceFailed": "We couldn’t turn this on for your device. Try again, or use another browser.",
+      "added": "It’s on. Next time, choose “Fingerprint or face” to sign in."
+    },
+    "passkeyPrompt": {
+      "title": "Sign in with your fingerprint or face next time?",
+      "text": "No password to remember and no text message to wait for.",
+      "turnOn": "Turn on",
+      "later": "Maybe later"
     }
   },
   "aftersale": {

@@ -12,13 +12,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage() {
-  const [{ alipayLogin, wechatWebLogin }, h] = await Promise.all([getSiteSettings(), headers()]);
+  const [{ alipayLogin, wechatWebLogin, passkeyLogin }, h] = await Promise.all([getSiteSettings(), headers()]);
   const userAgent = h.get("user-agent") ?? "";
   const alipay = alipayLogin && canUseAlipayLogin({ userAgent });
   const wechat = wechatWebLogin && canUseWechatWebLogin({ userAgent });
   return (
     <RequireBuyer next="/account">
-      <AccountOverview alipay={alipay} wechat={wechat} />
+      <AccountOverview alipay={alipay} wechat={wechat} passkey={passkeyLogin} />
     </RequireBuyer>
   );
 }

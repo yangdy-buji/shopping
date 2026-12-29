@@ -232,6 +232,14 @@
 - 标识存 `user_identity`（ALIPAY），不进日志；支付宝属于别的账号或账号已绑另一个 → `AUTH_ALIPAY_ALREADY_BOUND`（409），不替换
 - 测试 `AlipayAuthServiceTest`；整链 app `CnSiteIntegrationTest#alipaySignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount`
 
+## 指纹 / 面容登录（通行密钥，cn-#152）
+- 对外 api `PasskeyApi`（`PasskeyService`）：登录、列表、短信确认本人、开启、删除；只有库、Redis 与校验，Cookie 与二进制编码在 web-buyer `PasskeyController`
+- `PasskeySite`：域名与来源是否可用的唯一判定，不合格就整体不开放；`PasskeyCeremonies`：只有它碰 webauthn4j，必须带本人确认（UV）
+- 表 `user_passkey` 只经 `PasskeyStore`；上限靠锁用户行后计数；签名计数按旧值条件更新，影响 0 行即拒绝
+- 挑战用 GETDEL 取一次；登录挑战绑浏览器 Cookie，开启挑战绑用户与会话，两者互不通用；短信用途 `PASSKEY_MANAGE` 不能拿去登录
+- 登录失败一律 `AUTH_PASSKEY_FAILED`，不区分原因；原因只进日志
+- 测试 `PasskeyServiceTest`（真实签名，设备用 shop-common 测试包 `SoftAuthenticator`）；整链 app `CnSiteIntegrationTest#passkeySignsInOnAnotherBrowserAfterTheTextCodeConfirmsTheOwner`
+
 ## 会员标与测试标（变更 iteration-5 #1056，专题“模型扩展与打标”末节）
 - 表 user_tag；`api/UserTagApi`（`activeCodes` 每次读库、不缓存）、`application/UserTagService`；注销时由 `UserPrivacyHandler` 删除；`RefundRiskService` 不计测试单
 - 测试 `application/UserTagServiceTest`；app `TradeChainIntegrationTest` Order 11

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { PasskeyPrompt } from "@/components/account/passkey-prompt";
 import { AnalyticsLoader } from "@/components/consent/analytics-loader";
 import { PosthogLoader } from "@/components/consent/posthog-loader";
 import { ChallengeProvider } from "@/components/challenge/challenge";
@@ -94,6 +95,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {/* 手机底部标签栏占位：页脚最后一行不被遮住 */}
           <div className="h-14 bg-brand-700 md:hidden" aria-hidden="true" />
           <MobileTabBar />
+          <PasskeyPrompt enabled={settings.passkeyLogin} />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
           {/* PostHog 浏览事件（平台 SPI K2，第三方先同意制；与 GA4 并存） */}
           <PosthogLoader config={settings.posthog} />

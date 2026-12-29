@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ wechat?: string; alipay?: string }> }) {
   // 登录方式是站点参数（cn-#27）：中国站手机号 + 密码为主（cn-#97），美国站邮箱验证码 + Google / Apple
-  const [{ loginMethods, wechatBrowserLogin, alipayLogin, wechatWebLogin }, h, { wechat, alipay }] = await Promise.all([getSiteSettings(), headers(), searchParams]);
+  const [{ loginMethods, wechatBrowserLogin, alipayLogin, wechatWebLogin, passkeyLogin }, h, { wechat, alipay }] = await Promise.all([getSiteSettings(), headers(), searchParams]);
   // 微信网页授权只在微信内置浏览器里有效（cn-#28）；公众号没配置时点了必失败，不显示（cn-#121）
   const userAgent = h.get("user-agent") ?? "";
   const inWechat = wechatBrowserLogin && /MicroMessenger/i.test(userAgent);
@@ -39,7 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <Suspense fallback={<PageSkeleton />}>
       {loginMethods.includes("password") ? (
-        <PhoneLoginForm sms={loginMethods.includes("phone-otp")} wechat={inWechat && loginMethods.includes("wechat")} alipay={alipayHere} wechatWeb={wechatWeb} />
+        <PhoneLoginForm sms={loginMethods.includes("phone-otp")} wechat={inWechat && loginMethods.includes("wechat")} alipay={alipayHere} wechatWeb={wechatWeb} passkey={passkeyLogin} />
       ) : (
         <LoginForm methods={loginMethods} inWechat={inWechat} />
       )}

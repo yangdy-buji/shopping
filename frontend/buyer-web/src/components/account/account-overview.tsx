@@ -19,8 +19,8 @@ const CARD_TITLE = "text-lg font-bold";
 const LINKS = "mt-2 flex flex-col";
 const LINK = "inline-flex min-h-9 items-center font-medium text-brand-600 hover:text-brand-700 hover:underline";
 
-/** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。alipay、wechat：可以绑定支付宝、微信登录（cn-#122、cn-#129）。 */
-export function AccountOverview({ alipay = false, wechat = false }: { alipay?: boolean; wechat?: boolean }) {
+/** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。alipay、wechat：可以绑定支付宝、微信登录（cn-#122、cn-#129）；passkey：本站开放指纹 / 面容登录（cn-#152）。 */
+export function AccountOverview({ alipay = false, wechat = false, passkey = false }: { alipay?: boolean; wechat?: boolean; passkey?: boolean }) {
   const t = useTranslations("account.accountOverview");
   const locale = useLocale();
   const chinaSite = useSiteCountry() === "CN";
@@ -119,6 +119,7 @@ export function AccountOverview({ alipay = false, wechat = false }: { alipay?: b
           <SocialIdentities alipay={alipay} wechat={wechat} />
           <ul className={LINKS}>
             {chinaSite && <li><Link href="/account/password" className={LINK}>{t("signInPassword")}</Link></li>}
+            {passkey && <li><Link href="/account/passkeys" className={LINK}>{t("passkeys")}</Link></li>}
             {/* 中国站用手机号 / 微信登录，没有邮箱可改；通知走短信与站内信（cn-trial 复测 #26） */}
             {!chinaSite && <li><Link href="/account/email" className={LINK}>{t("changeYourEmail")}</Link></li>}
             <li><Link href="/account/notifications" className={LINK}>{chinaSite ? t("messageSettings") : t("emailPreferences")}</Link></li>

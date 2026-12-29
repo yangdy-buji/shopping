@@ -4,11 +4,11 @@
  * 由该目录的 layout.tsx（首页由 page.tsx）经 ScopedMessages 下发。服务端组件不受限制（直接读全部文案）。
  * 新增客户端组件或在客户端组件里用新的命名空间时须登记在这里；i18n.test.ts 按 import 关系校验，漏登记会失败。
  */
-export const GLOBAL_NAMESPACES = ["account.accountNav", "account.inboxBadge", "catalog.searchBox", "challenge.challenge", "common", "consent.consentProvider", "site.deliveryZip", "site.headerActions", "site.mobileTabBar", "catalog.cardFavorite", "catalog.cardQuickAdd", "ui.spinner", "ui.states"] as const;
+export const GLOBAL_NAMESPACES = ["account.accountNav", "account.inboxBadge", "account.passkeyPrompt", "catalog.searchBox", "challenge.challenge", "common", "consent.consentProvider", "site.deliveryZip", "site.headerActions", "site.mobileTabBar", "catalog.cardFavorite", "catalog.cardQuickAdd", "ui.spinner", "ui.states"] as const;
 
 export const ROUTE_NAMESPACES = {
   home: ["assets.assetCard", "assets.recentViews"],
-  account: ["account.accountOverview", "account.addressBook", "account.closeAccount", "account.emailChange", "account.messageCenter", "account.notificationPreferences", "account.paymentMethods", "account.phoneAuth", "account.profile", "account.revokeDevice", "account.socialIdentities", "assets.assetCard", "assets.savedItems", "cs.cases", "cs.complaintForm", "lib.cs", "lib.paymentMethods", "lib.promotion", "lib.recall", "lib.reviews", "lib.services", "lib.vouchers", "promotion.coupons", "recall.recallViews", "review.myReviews", "review.productReviews", "services.services", "trade.invoices", "trade.parts", "vouchers.vouchers"],
+  account: ["account.accountOverview", "account.addressBook", "account.closeAccount", "account.emailChange", "account.messageCenter", "account.notificationPreferences", "account.passkeys", "account.paymentMethods", "account.phoneAuth", "account.profile", "account.revokeDevice", "account.socialIdentities", "assets.assetCard", "assets.savedItems", "cs.cases", "cs.complaintForm", "lib.cs", "lib.paymentMethods", "lib.promotion", "lib.recall", "lib.reviews", "lib.services", "lib.vouchers", "promotion.coupons", "recall.recallViews", "review.myReviews", "review.productReviews", "services.services", "trade.invoices", "trade.parts", "vouchers.vouchers"],
   cart: ["trade.cartView", "trade.lineAttrEditor", "trade.parts", "trade.shippingEstimate"],
   checkout: ["account.addressBook", "lib.paymentMethods", "lib.services", "services.services", "trade.cartView", "trade.checkoutView", "trade.couponSection", "trade.fulfillMode", "trade.lineAttrEditor", "trade.methodTabs", "trade.parts", "trade.paymentForm", "trade.paymentResultView", "trade.paypalButton", "trade.savedPaymentMethods", "trade.sourceSurvey", "trade.storePlace", "trade.wechatPay", "trade.alipay", "trade.shippingEstimate"],
   contact: ["cs.guestContactForm"],

@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>EXPORT：统计本模块与通知模块的个人数据条数（导出内容由 web-buyer 在下载时按各模块只读接口实时汇总，不另存副本）；</li>
  *   <li>DELETE（删除请求与账户注销共用的删除执行器）：账号处于法律保留时跳过并记录；否则先发注销确认 ACCOUNT_CLOSED，
- *       再去标识化账号（邮箱、电话、昵称、头像、密码置空，status = CLOSED）、删除第三方登录绑定、地址簿、当前同意状态、生命周期、
+ *       再去标识化账号（邮箱、电话、昵称、头像、密码置空，status = CLOSED）、删除第三方登录绑定、通行密钥、地址簿、当前同意状态、生命周期、
  *       改邮箱记录、验证码与买家资产（收藏、最近浏览、到货通知），吊销全部会话并删除设备登录记录；通知模块删除站内信。同意证据、风控与审计记录按保留例外保留；</li>
  * </ul>
  * 处理幂等：重复执行只会重复置空 / 删除，不报错。
@@ -127,6 +127,7 @@ class UserPrivacyHandler {
         n += count("SELECT COUNT(*) FROM user_address WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM user_identity WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM user_wechat_openid WHERE user_id = :id", uid);
+        n += count("SELECT COUNT(*) FROM user_passkey WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM user_tag WHERE user_id = :id", uid);
         n += count("SELECT COUNT(*) FROM auth_session WHERE account_type = 'BUYER' AND account_id = :id", uid);
         n += count(
@@ -163,6 +164,9 @@ class UserPrivacyHandler {
                 .param("id", uid)
                 .update();
         rows += jdbc.sql("DELETE FROM user_wechat_openid WHERE user_id = :id")
+                .param("id", uid)
+                .update();
+        rows += jdbc.sql("DELETE FROM user_passkey WHERE user_id = :id")
                 .param("id", uid)
                 .update();
         rows += jdbc.sql("DELETE FROM user_tag WHERE user_id = :id")

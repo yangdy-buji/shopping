@@ -150,7 +150,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我受召回影响的商品（含已系统退款与已领取的） */
-        get: operations["list_9"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -255,7 +255,7 @@ export interface paths {
             cookie?: never;
         };
         /** 地址列表（默认地址在前） */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         /** 新增地址（最多 20 个；第一个自动设为默认） */
         post: operations["create_2"];
@@ -308,7 +308,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我的售后单 */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         /** 申请售后（政策内自动批准并给出退货方式；政策外转客服审核） */
         post: operations["apply_1"];
@@ -721,6 +721,126 @@ export interface paths {
         /** 校验验证码并登录；邮箱或手机号未注册则同时注册（中国站手机号除外，注册走 /auth/register） */
         post: operations["verifyOtp"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已开通指纹 / 面容登录的设备 */
+        get: operations["list_1"];
+        put?: never;
+        /** 开通：提交设备创建的通行密钥；成功后发站内信提醒 */
+        post: operations["register_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 指纹 / 面容登录：提交设备签名并登录；失败统一 AUTH_PASSKEY_FAILED，挑战过期为 AUTH_PASSKEY_EXPIRED。不能注册新账号 */
+        post: operations["login_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/login/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 指纹 / 面容登录：取挑战（5 分钟有效、只能用一次、只在本浏览器有效）；本站是否开放见站点设置 passkeyLogin */
+        post: operations["loginOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/registration/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开通：取创建参数；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED */
+        post: operations["registrationOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开通或删除前确认本人：给账号手机号发短信验证码 */
+        post: operations["sendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验短信验证码；之后 10 分钟内可在当前登录会话里开通或删除 */
+        post: operations["confirm_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/passkeys/{passkeyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除一台设备的指纹 / 面容登录；没先确认短信验证码时 403 AUTH_PASSKEY_VERIFY_REQUIRED */
+        delete: operations["remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1212,7 +1332,7 @@ export interface paths {
             cookie?: never;
         };
         /** 购物车（按店铺分组、失效行、合计）；游客没有令牌时返回空购物车 */
-        get: operations["list_8"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2010,7 +2130,7 @@ export interface paths {
             cookie?: never;
         };
         /** 站内信列表（新到旧，size ≤ 50；category 可选 TRANSACTIONAL / MARKETING） */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2095,7 +2215,7 @@ export interface paths {
             cookie?: never;
         };
         /** 我的开票申请，新的在前（limit 1–100，缺省 20） */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2233,7 +2353,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单列表（子单卡片，按创建时间倒序；前端按父单合并为一张订单卡片） */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2813,7 +2933,7 @@ export interface paths {
             cookie?: never;
         };
         /** 款级评价列表（已发布主评；sort = NEWEST | MOST_HELPFUL；star 1–5；productId 为“只看此规格”） */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2898,7 +3018,7 @@ export interface paths {
             cookie?: never;
         };
         /** 召回公告列表（进行中在前） */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4789,6 +4909,66 @@ export interface components {
             required?: boolean;
             valueType?: string;
         };
+        PasskeyCodeRequest: {
+            challengeToken?: string;
+        };
+        PasskeyCodeResponse: {
+            challengeId?: string;
+            /** Format: int32 */
+            cooldownSeconds?: number;
+            maskedPhone?: string;
+        };
+        PasskeyConfirmRequest: {
+            challengeId: string;
+            code: string;
+        };
+        PasskeyDescriptor: {
+            id?: string;
+            transports?: string[];
+        };
+        PasskeyItemResponse: {
+            /** Format: date-time */
+            createdAt?: string;
+            label?: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            passkeyId?: string;
+        };
+        PasskeyListResponse: {
+            available?: boolean;
+            items?: components["schemas"]["PasskeyItemResponse"][];
+            /** Format: int32 */
+            limit?: number;
+        };
+        PasskeyLoginOptionsResponse: {
+            challenge?: string;
+            rpId?: string;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+        };
+        PasskeyLoginRequest: {
+            authenticatorData: string;
+            clientDataJSON: string;
+            credentialId: string;
+            signature: string;
+            userHandle?: string;
+        };
+        PasskeyRegisterRequest: {
+            attestationObject: string;
+            clientDataJSON: string;
+            transports?: string[];
+        };
+        PasskeyRegistrationOptionsResponse: {
+            accountName?: string;
+            algorithms?: number[];
+            challenge?: string;
+            excludeCredentials?: components["schemas"]["PasskeyDescriptor"][];
+            rpId?: string;
+            rpName?: string;
+            /** Format: int32 */
+            timeoutSeconds?: number;
+            userId?: string;
+        };
         PasswordLoginRequest: {
             challengeToken?: string;
             password: string;
@@ -5517,6 +5697,7 @@ export interface components {
             minAmountHints?: {
                 [key: string]: string;
             };
+            passkeyLogin?: boolean;
             posthogHost?: string;
             posthogKey?: string;
             psbNo?: string;
@@ -6040,7 +6221,7 @@ export interface operations {
             };
         };
     };
-    list_9: {
+    list_10: {
         parameters: {
             query?: {
                 recallNo?: string;
@@ -6242,7 +6423,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -6356,7 +6537,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 /** @description 售后状态，可多选：重复参数或逗号分隔（如 status=REFUNDING,REFUNDED）；空为全部 */
@@ -6962,6 +7143,180 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["BuyerSessionResponse"];
                 };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasskeyListResponse"];
+                };
+            };
+        };
+    };
+    register_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasskeyItemResponse"];
+                };
+            };
+        };
+    };
+    login_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerSessionResponse"];
+                };
+            };
+        };
+    };
+    loginOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasskeyLoginOptionsResponse"];
+                };
+            };
+        };
+    };
+    registrationOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasskeyRegistrationOptionsResponse"];
+                };
+            };
+        };
+    };
+    sendCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PasskeyCodeResponse"];
+                };
+            };
+        };
+    };
+    confirm_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                passkeyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7618,7 +7973,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -8751,7 +9106,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: {
                 unreadOnly?: boolean;
@@ -8867,7 +9222,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 limit?: number;
@@ -9099,7 +9454,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 tab?: string;
@@ -9922,7 +10277,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 productId?: string;
@@ -10044,7 +10399,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 limit?: number;
