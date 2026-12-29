@@ -34,3 +34,9 @@
 
 ## 契约 1.3（中国站网页支付，变更 cn-#87）
 - `CreatePaymentRequest` 末尾加 `payerClientIp`（付款人公网 IP，微信 H5 支付下单必填，不进日志）；13 参、11 参构造器保留
+
+## 契约 1.4（商家收款账户与转账，变更 iteration-5 #1068）
+- `PaymentProvider.sellerPayouts()` 缺省 `Optional.empty()`（旧包不用改）；`SellerPayoutPort`：createAccount、onboardingLink、queryAccount、transfer、reverse；`PaymentCapability.SELLER_PAYOUT`（TCK 端口 sellerPayouts）
+- `PayoutTransferRequest` / `PayoutReversalRequest` 的 `resend = true` 表示之前发过、结果未知，包须先查渠道有没有做成再决定是否发送
+- `PayoutResult`：DONE / INSUFFICIENT_BALANCE / REJECTED；结果未知要抛异常，不要返回 REJECTED
+- 对账行类型加 `SELLER_TRANSFER`

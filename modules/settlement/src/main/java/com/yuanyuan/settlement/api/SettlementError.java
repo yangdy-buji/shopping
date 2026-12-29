@@ -39,7 +39,10 @@ public enum SettlementError implements ErrorCode {
     SETTLE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
     SETTLE_HOLD_NOT_FOUND(ErrorCategory.NOT_FOUND, "This hold does not exist or has been released."),
     /** 自营商家不参与商家结算。 */
-    SETTLE_SELLER_INVALID(ErrorCategory.INVALID_ARGUMENT, "This seller has no settlement.");
+    SETTLE_SELLER_INVALID(ErrorCategory.INVALID_ARGUMENT, "This seller has no settlement."),
+    /** 商家还没有可收款的渠道账户（#1068）。 */
+    SETTLE_PAYOUT_ACCOUNT_NOT_READY(
+            ErrorCategory.BUSINESS_RULE, "The seller has not finished setting up their payout account.");
 
     private final ErrorCategory category;
     private final String message;

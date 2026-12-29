@@ -24010,6 +24010,78 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/recover": {
+      "post": {
+        "operationId": "sellerTransferRecover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "billNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerTransferJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "从已转给商家的款里撤回一部分，理由必填；商家余额不足时 status 为 FAILED、failCode 为 INSUFFICIENT_BALANCE",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/transfer": {
+      "post": {
+        "operationId": "sellerBillTransfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "billNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "把结算单经渠道转给商家；PAYING 为转账中，稍后自动变为已付款；被拒时退回 CREATED 并给出 payoutError，可再试",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/sellers/bills/{billNo}/void": {
       "post": {
         "operationId": "sellerBillVoid",
@@ -24357,6 +24429,46 @@
           }
         },
         "summary": "商家清分明细；status：PENDING 未到期 / HELD 暂停 / DUE 可结算 / BILLED 待付款 / SETTLED 已付款",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/{sellerId}/payout": {
+      "get": {
+        "operationId": "sellerPayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPayoutJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商家的渠道收款账户与最近的转账、撤回",
         "tags": [
           "admin-seller-settlement"
         ]
@@ -46425,6 +46537,20 @@
           }
         }
       },
+      "RecoverTransferRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestNo": {
+            "type": "string"
+          }
+        }
+      },
       "RefundAttemptRow": {
         "type": "object",
         "properties": {
@@ -49337,6 +49463,9 @@
           "payReference": {
             "type": "string"
           },
+          "payoutError": {
+            "type": "string"
+          },
           "periodEnd": {
             "type": "string",
             "format": "date"
@@ -49540,6 +49669,39 @@
           }
         }
       },
+      "SellerPayoutJson": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "channelAccountId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerTransferJson"
+            }
+          }
+        }
+      },
       "SellerProfile": {
         "type": "object",
         "properties": {
@@ -49611,6 +49773,40 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerTransferJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "billNo": {
+            "type": "string"
+          },
+          "channelId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failCode": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transferNo": {
             "type": "string"
           }
         }

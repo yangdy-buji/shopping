@@ -62,6 +62,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>aftersale</artifactId>
     </dependency>
+    <!-- payment :: api：商家收款账户（#1068） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>payment</artifactId>
+    </dependency>
     <!-- settlement :: api：清分明细与结算单 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

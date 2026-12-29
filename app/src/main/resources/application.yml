@@ -267,6 +267,8 @@ shop:
   seller:
     # 邀请与审核结果邮件里的商家后台地址（变更 iteration-5 #1065）
     base-url: ${SELLER_BASE_URL:http://localhost:8003}
+    # 给商家开收款账户并转账的支付提供方（iteration-5 #1068）；为空时只能线下付款后登记
+    payout-provider: stripe
   open:
     # 技能包、agent-skills.json、llms.txt 中的公网根地址（open.{base}）；为空取请求的根地址
     public-base-url: ${OPEN_PUBLIC_BASE_URL:}

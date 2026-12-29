@@ -50,6 +50,7 @@ class JobCatalog {
             "payment.reconcile",
             "payment.dispute-evidence-reminder",
             "payment.shipping-info-upload",
+            "payment.seller-reversal-retry", // 多商家 #1068：同一单号重发，渠道侧只成功一次
             "invoice.issue", // 中国站 cn-#39：扫到期记录提交与查询，服务商按请求号幂等
             "trade.pay-timeout-close",
             "trade.auto-complete",
@@ -58,6 +59,7 @@ class JobCatalog {
             "trade.unpaid-quota-reconcile",
             "trade.limit-count-reconcile",
             "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
+            "settlement.seller-payout", // 多商家 #1068：同一结算单只转一次
             "settlement.seller-bill", // 多商家 #1064：已出过的月份不重复
             "analytics.daily-channel-stats", // 平台 SPI K3：整日重算汇总，幂等
             "analytics.event-forward", // 平台 SPI K2：转发到期的发件箱事件，事件按 uuid 去重，幂等

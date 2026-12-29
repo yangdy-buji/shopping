@@ -23,7 +23,9 @@ class PaymentJobsTest {
         when(s.nowUtc()).thenReturn(now);
         DisputeEvidenceReminder reminder = mock(DisputeEvidenceReminder.class);
         ShippingInfoService shipping = mock(ShippingInfoService.class);
-        PaymentJobs jobs = new PaymentJobs(comp, s, new JobHeartbeat(new SimpleMeterRegistry()), reminder, shipping);
+        SellerPayoutService sellerPayouts = mock(SellerPayoutService.class);
+        PaymentJobs jobs = new PaymentJobs(
+                comp, s, new JobHeartbeat(new SimpleMeterRegistry()), reminder, shipping, sellerPayouts);
 
         jobs.pendingTxnQuery();
         jobs.pendingRefundQuery();
@@ -31,6 +33,7 @@ class PaymentJobsTest {
         jobs.channelEventRetry();
         jobs.disputeEvidenceReminder();
         jobs.shippingInfoUpload();
+        jobs.sellerReversalRetry();
 
         verify(comp).queryStaleTxns(now.minusMinutes(10));
         verify(comp).queryStaleRefunds(eq(now.minusMinutes(1)), eq(now.minusMinutes(10)));
@@ -38,6 +41,7 @@ class PaymentJobsTest {
         verify(comp).retryEvents();
         verify(reminder).remind();
         verify(shipping).uploadDue();
+        verify(sellerPayouts).retryReversals();
         verify(comp).queryStaleTxns(any());
     }
 }

@@ -19,19 +19,23 @@ class PaymentJobs {
     static final String EVENT_RETRY = "payment.channel-event-retry";
     static final String EVIDENCE_REMINDER = "payment.dispute-evidence-reminder";
     static final String SHIPPING_UPLOAD = "payment.shipping-info-upload";
+    static final String SELLER_REVERSAL = "payment.seller-reversal-retry";
 
     private final PaymentCompensation comp;
     private final PaySupport s;
     private final JobHeartbeat heartbeat;
     private final DisputeEvidenceReminder reminder;
     private final ShippingInfoService shipping;
+    private final SellerPayoutService sellerPayouts;
 
     PaymentJobs(
             PaymentCompensation comp,
             PaySupport s,
             JobHeartbeat heartbeat,
             DisputeEvidenceReminder reminder,
-            ShippingInfoService shipping) {
+            ShippingInfoService shipping,
+            SellerPayoutService sellerPayouts) {
+        this.sellerPayouts = sellerPayouts;
         this.shipping = shipping;
         this.comp = comp;
         this.s = s;
@@ -82,5 +86,13 @@ class PaymentJobs {
     public void shippingInfoUpload() {
         shipping.uploadDue();
         heartbeat.success(SHIPPING_UPLOAD);
+    }
+
+    /** 重发结果未知的商家转账撤回（iteration-5 #1068）。 */
+    @Scheduled(cron = "20 */10 * * * *")
+    @SchedulerLock(name = SELLER_REVERSAL, lockAtMostFor = "PT9M")
+    public void sellerReversalRetry() {
+        sellerPayouts.retryReversals();
+        heartbeat.success(SELLER_REVERSAL);
     }
 }

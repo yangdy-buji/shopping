@@ -189,3 +189,8 @@
 
 ## 商品描述（变更 cn-#128）
 - `StartPaymentCommand.goodsDescription`（末尾）→ 渠道命令的 `statementDescriptor`，只对 wechatpay、alipay（cn-#133）传，Stripe 会当账单后缀；支付宝不允许的特殊字符由接入包 `AlipayPayments.subjectText` 去掉。测试 `WechatCheckoutTest#goodsDescriptionGoesToWechatAndAlipayOnly`
+
+## 商家收款账户与转账（变更 iteration-5 #1068）
+- `SellerPayoutApi`（`SellerPayoutService`）：渠道取 `shop.seller.payout-provider`（空 = 本站点不能在线转账）；表 `pay_seller_account`、`pay_seller_transfer`（转账与撤回同表）
+- 先占租约再调渠道；重发时带 `resend`，由接入包先查有没有做成。成功写资金流水 `SELLER_TRANSFER`（转出为负、撤回为正，refBizType = SELLER_BILL），`ReconcileMatcher` 一并对账
+- 任务 `payment.seller-reversal-retry` 核对结果未知的撤回；转账的核对由 settlement 的任务重调 `transfer`

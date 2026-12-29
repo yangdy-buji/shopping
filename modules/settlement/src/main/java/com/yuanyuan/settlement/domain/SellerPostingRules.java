@@ -3,6 +3,7 @@ package com.yuanyuan.settlement.domain;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.OrderPaid;
 import java.time.Instant;
 import java.util.List;
@@ -43,6 +44,19 @@ public final class SellerPostingRules {
                 "settlement:bill-paid:" + billNo,
                 at,
                 List.of(Posting.debit(pending(sellerId), net), Posting.credit(PostingRules.PLATFORM_BANK, net)));
+    }
+
+    /** 经渠道转给商家：借 SELLER_PENDING:{商家} 贷 PLATFORM_CLEARING:{渠道}；撤回（direction +1）反向。 */
+    public static Journal forChannelTransfer(PayFlowRecorded e, long sellerId) {
+        String clearing = PostingRules.clearing(e.provider());
+        return Journal.of(
+                "TRANSFER",
+                e.refBizNo(),
+                e.eventId(),
+                e.occurredAt(),
+                e.direction() < 0
+                        ? List.of(Posting.debit(pending(sellerId), e.amount()), Posting.credit(clearing, e.amount()))
+                        : List.of(Posting.debit(clearing, e.amount()), Posting.credit(pending(sellerId), e.amount())));
     }
 
     /** 调账通过：amount 正数补给商家，负数向商家收取（自动反向）。 */

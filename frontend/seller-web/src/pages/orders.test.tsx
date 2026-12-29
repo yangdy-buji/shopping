@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastCall, lastDialog, pick, renderPage, serve, session } from "../test-utils";
 import { AftersaleDetailPage } from "./AftersaleDetailPage";
 import { AftersalesPage } from "./AftersalesPage";
@@ -14,6 +14,9 @@ const type = (label: string | RegExp, value: string, root: HTMLElement = documen
 
 beforeEach(() => {
   calls.length = 0;
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("订单与发货", () => {
@@ -168,6 +171,31 @@ describe("货款与账单", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("billNo=B1"))).toBe(true));
     fireEvent.click(screen.getByRole("tab", { name: "暂停结算的订单" }));
     expect((await screen.findByRole("link", { name: "售后处理中" })).getAttribute("href")).toBe("/aftersales/AS1");
+  });
+
+  const account = (status: string, available = true) => ({ path: `${api}/settlement/payout-account`, body: { available, status } });
+
+  it("没有收款账户时店长可去开通，每次点击现取链接", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    serve(session(), account("NONE"), { method: "POST", path: `${api}/settlement/payout-account/onboarding`, body: { url: "https://connect.stripe.com/x" } });
+    renderPage(<SettlementPage />, "/settlement");
+    fireEvent.click(await screen.findByRole("button", { name: "去开通" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://connect.stripe.com/x"));
+  });
+
+  it("没有资料权限的员工只看状态，提示请店长处理", async () => {
+    serve(session({ permissions: ["seller:settlement"] }), account("ONBOARDING"));
+    renderPage(<SettlementPage />, "/settlement");
+    expect(await screen.findByText(/请店长处理/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "继续填写" })).toBeNull();
+  });
+
+  it("线下打款的站点不显示收款账户", async () => {
+    serve(session(), account("NONE", false));
+    renderPage(<SettlementPage />, "/settlement");
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/payout-account"))).toBe(true));
+    expect(screen.queryByText("还没有收款账户")).toBeNull();
   });
 
   it("扣点显示成百分比", () => {

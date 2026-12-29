@@ -18,6 +18,7 @@ import {
   type SellerEntry,
   type SellerHold,
 } from "./sellerSettlementApi";
+import { payoutError, SellerPayoutDrawer } from "./SellerPayoutDrawer";
 
 const KEY = "seller-settlement";
 const PAGE = 20;
@@ -29,6 +30,7 @@ const seller = (r: { sellerId?: string; sellerName?: string }) => (r.sellerName 
 
 const BILL_STATUS: Record<string, { label: string; color?: string }> = {
   CREATED: { label: t("待付款"), color: "processing" },
+  PAYING: { label: t("转账中"), color: "processing" },
   PAID: { label: t("已付款"), color: "success" },
   VOID: { label: t("已作废") },
 };
@@ -187,6 +189,7 @@ function EntriesDrawer({ target, onClose }: { target: { sellerId: string; title:
 function BalancesTab({ canWrite }: { canWrite: boolean }) {
   const submit = useSubmit();
   const [open, setOpen] = useState<SellerBalance>();
+  const [payout, setPayout] = useState<SellerBalance>();
   const q = useQuery({ queryKey: [KEY, "balances"], queryFn: api.balances });
   return (
     <>
@@ -211,6 +214,9 @@ function BalancesTab({ canWrite }: { canWrite: boolean }) {
                 <Button size="small" onClick={() => setOpen(r)}>
                   {t("明细")}
                 </Button>
+                <Button size="small" onClick={() => setPayout(r)}>
+                  {t("收款账户")}
+                </Button>
                 {canWrite && (
                   <Popconfirm
                     title={t("现在为该商家出账？")}
@@ -228,18 +234,32 @@ function BalancesTab({ canWrite }: { canWrite: boolean }) {
           },
         ]}
       />
+      {payout && <SellerPayoutDrawer sellerId={payout.sellerId ?? ""} name={seller(payout) ?? ""} canWrite={canWrite} onClose={() => setPayout(undefined)} />}
       {open && <EntriesDrawer target={{ sellerId: open.sellerId ?? "", title: t("清分明细 · {{seller}}", { seller: seller(open) }) }} onClose={() => setOpen(undefined)} />}
     </>
   );
 }
 
 function BillsTab({ canWrite }: { canWrite: boolean }) {
+  const qc = useQueryClient();
   const submit = useSubmit();
   const [url, setUrl] = useUrlState({ billStatus: undefined, billPage: undefined });
   const page = pageOf(url.billPage);
   const [entries, setEntries] = useState<SellerBill>();
   const [paying, setPaying] = useState<SellerBill>();
   const [voiding, setVoiding] = useState<SellerBill>();
+  const { message } = App.useApp();
+  const transfer = async (r: SellerBill) => {
+    try {
+      const b = await api.transferBill(r.billNo ?? "");
+      if (b.payoutError) message.error(t("上次转账被拒：{{reason}}", { reason: payoutError(b.payoutError) }));
+      else message.success(t("已提交转账"));
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    } finally {
+      await qc.invalidateQueries({ queryKey: [KEY] });
+    }
+  };
   const q = useQuery({
     queryKey: [KEY, "bills", url.billStatus, page],
     queryFn: () => api.bills({ status: url.billStatus, page, size: PAGE }),
@@ -284,6 +304,7 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
               <Space direction="vertical" size={0}>
                 {tag(BILL_STATUS, r.status)}
                 {(r.heldOrders ?? 0) > 0 && <Typography.Text type="danger">{t("{{n}} 个订单有售后或拒付，请作废后重新出账", { n: r.heldOrders })}</Typography.Text>}
+                {r.status === "CREATED" && r.payoutError && <Typography.Text type="danger">{t("上次转账被拒：{{reason}}", { reason: payoutError(r.payoutError) })}</Typography.Text>}
                 {r.status === "PAID" && <Typography.Text type="secondary">{`${r.paidOn} · ${r.payReference}`}</Typography.Text>}
                 {r.status === "VOID" && <Typography.Text type="secondary">{r.closeReason}</Typography.Text>}
               </Space>
@@ -294,7 +315,17 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
             render: (_, r) =>
               canWrite && r.status === "CREATED" ? (
                 <Space>
-                  <Button size="small" type="primary" disabled={(r.heldOrders ?? 0) > 0} onClick={() => setPaying(r)}>
+                  <Popconfirm
+                    title={t("把 {{amount}} 转到商家的 Stripe 账户？", { amount: fmt(r.netAmount) })}
+                    description={t("从平台的 Stripe 余额转出，立即执行。")}
+                    onConfirm={() => transfer(r)}
+                    disabled={(r.heldOrders ?? 0) > 0}
+                  >
+                    <Button size="small" type="primary" disabled={(r.heldOrders ?? 0) > 0}>
+                      {t("转账")}
+                    </Button>
+                  </Popconfirm>
+                  <Button size="small" disabled={(r.heldOrders ?? 0) > 0} onClick={() => setPaying(r)}>
                     {t("登记付款")}
                   </Button>
                   <Button size="small" danger onClick={() => setVoiding(r)}>

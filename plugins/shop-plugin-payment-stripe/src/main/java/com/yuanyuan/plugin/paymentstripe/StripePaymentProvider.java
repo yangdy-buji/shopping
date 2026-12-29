@@ -49,6 +49,7 @@ import com.yuanyuan.spi.payment.ReconciliationPort;
 import com.yuanyuan.spi.payment.RefundOutcome;
 import com.yuanyuan.spi.payment.RefundRequest;
 import com.yuanyuan.spi.payment.RefundsPort;
+import com.yuanyuan.spi.payment.SellerPayoutPort;
 import com.yuanyuan.spi.payment.SettlementBatch;
 import com.yuanyuan.spi.payment.SettlementLine;
 import com.yuanyuan.spi.payment.SetupFutureUsage;
@@ -113,7 +114,8 @@ public final class StripePaymentProvider implements PaymentProvider {
                     PaymentCapability.DISPUTE_EVIDENCE,
                     PaymentCapability.DISPUTE_ACCEPT,
                     PaymentCapability.SETTLEMENT_REPORT,
-                    PaymentCapability.EVENT_BACKFILL)
+                    PaymentCapability.EVENT_BACKFILL,
+                    PaymentCapability.SELLER_PAYOUT)
             .map(Enum::name)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -145,6 +147,7 @@ public final class StripePaymentProvider implements PaymentProvider {
     private final Reconciliation reconciliation = new Reconciliation();
     private final Wallet wallet = new Wallet();
     private final Webhooks webhooks = new Webhooks();
+    private final StripeSellerPayouts sellerPayouts = new StripeSellerPayouts(this);
 
     /** ServiceLoader 用的无参构造。 */
     public StripePaymentProvider() {
@@ -201,6 +204,11 @@ public final class StripePaymentProvider implements PaymentProvider {
     @Override
     public Optional<WalletPort> wallet() {
         return Optional.of(wallet);
+    }
+
+    @Override
+    public Optional<SellerPayoutPort> sellerPayouts() {
+        return Optional.of(sellerPayouts);
     }
 
     // ---------------------------------------------------------------- 收款
@@ -568,7 +576,7 @@ public final class StripePaymentProvider implements PaymentProvider {
         });
     }
 
-    private static RequestOptions idem(String key) {
+    static RequestOptions idem(String key) {
         return RequestOptions.builder().setIdempotencyKey(key).build();
     }
 
@@ -581,7 +589,7 @@ public final class StripePaymentProvider implements PaymentProvider {
         T get() throws StripeException;
     }
 
-    private static <T> T call(StripeCall<T> c) {
+    static <T> T call(StripeCall<T> c) {
         try {
             return c.get();
         } catch (StripeException e) {
@@ -595,7 +603,7 @@ public final class StripePaymentProvider implements PaymentProvider {
      * 渠道返回 2xx 但响应体为空或不是 JSON：SDK 反序列化得到空对象后抛 NPE。请求可能已被执行，结果未知（平台按 UNAVAILABLE 走补偿）。
      * 只包 SDK 调用，不吞本地逻辑的空指针；日志不带响应内容。
      */
-    private static SpiException malformedResponse(RuntimeException e) {
+    static SpiException malformedResponse(RuntimeException e) {
         log.warn(
                 "stripe returned an empty or malformed response: {}",
                 e.getClass().getSimpleName());

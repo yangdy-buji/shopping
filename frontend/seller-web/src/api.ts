@@ -78,6 +78,8 @@ export const sellerApi = {
   bills: (page: number) => get<Page<S["SellerBillJson"]>>(`/settlement/bills${qs({ page })}`),
   bill: (no: string) => get<S["SellerBillJson"]>(`/settlement/bills/${enc(no)}`),
   holds: () => get<S["SellerHoldJson"][]>("/settlement/holds"),
+  payoutAccount: () => get<S["SellerPayoutAccountJson"]>("/settlement/payout-account"),
+  payoutOnboarding: () => send<S["SellerPayoutLinkJson"]>("POST", "/settlement/payout-account/onboarding"),
 };
 
 async function put(url: string | undefined, contentType: string, body: Blob) {

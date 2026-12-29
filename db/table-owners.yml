@@ -219,6 +219,8 @@ fulfillment:
   - work_order_proof
 payment:
   - pay_order
+  - pay_seller_account
+  - pay_seller_transfer
   - pay_shipping_upload
   - pay_transaction
   - refund_order

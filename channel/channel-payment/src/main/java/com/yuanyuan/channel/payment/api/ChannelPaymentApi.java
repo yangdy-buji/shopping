@@ -616,4 +616,52 @@ public interface ChannelPaymentApi {
                     List.of());
         }
     }
+
+    // ---- 商家收款（支付契约 1.4，多商家美国站 iteration-5 #1068） ----
+
+    /** 该渠道能否为商家开收款账户并转账。 */
+    boolean supportsSellerPayout(String provider);
+
+    /** 建商家收款账户；同一商家重发返回同一账户。 */
+    SellerAccountView createSellerAccount(SellerAccountCommand cmd);
+
+    /** 渠道开户页的一次性链接，几分钟内有效，不保存、不进日志。 */
+    String sellerOnboardingLink(String provider, String channelAccountId, String returnUrl, String refreshUrl);
+
+    SellerAccountView querySellerAccount(String provider, String channelAccountId);
+
+    /** 从平台余额转给商家；余额不足等业务结果在返回值里，结果未知抛 CHANNEL_PAYMENT_UNAVAILABLE。 */
+    SellerTransferResult transferToSeller(SellerTransferCommand cmd);
+
+    /** 撤回已转给商家的款（可部分）。 */
+    SellerTransferResult reverseSellerTransfer(SellerReversalCommand cmd);
+
+    /** @param email 商家邮箱（个人信息，toString 不输出） */
+    record SellerAccountCommand(String provider, String sellerRef, String email, String displayName, String country) {
+
+        @Override
+        public String toString() {
+            return "SellerAccountCommand[provider=" + provider + ", sellerRef=" + sellerRef + "]";
+        }
+    }
+
+    /**
+     * @param status ONBOARDING 资料没交齐 / REVIEWING 渠道审核中 / ACTIVE 可收款 / DISABLED 停用
+     * @param requirements 渠道还要补的资料名称
+     */
+    record SellerAccountView(String channelAccountId, String status, List<String> requirements) {}
+
+    /**
+     * @param attempt 从 1 起，渠道明确拒绝后加一；结果未知时用原值重发
+     * @param resend 之前发过
+     */
+    record SellerTransferCommand(
+            String provider, String transferNo, int attempt, boolean resend, String channelAccountId, Money amount) {}
+
+    /** @param channelTransferId 原转账的渠道单号；其余同 {@link SellerTransferCommand} */
+    record SellerReversalCommand(
+            String provider, String reversalNo, int attempt, boolean resend, String channelTransferId, Money amount) {}
+
+    /** @param outcome DONE / INSUFFICIENT_BALANCE / REJECTED；@param code 渠道错误码 */
+    record SellerTransferResult(String outcome, String channelId, String code) {}
 }

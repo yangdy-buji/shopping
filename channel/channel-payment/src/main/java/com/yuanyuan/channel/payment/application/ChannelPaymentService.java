@@ -139,4 +139,35 @@ class ChannelPaymentService implements ChannelPaymentApi {
     public ShippingUploadResult uploadShippingInfo(ShippingUploadCommand cmd) {
         return provider(cmd.provider()).uploadShippingInfo(cmd);
     }
+
+    @Override
+    public boolean supportsSellerPayout(String provider) {
+        PaymentProvider p = providers.find(provider);
+        return p != null && p.ready() && p.supportsSellerPayout();
+    }
+
+    @Override
+    public SellerAccountView createSellerAccount(SellerAccountCommand cmd) {
+        return provider(cmd.provider()).createSellerAccount(cmd);
+    }
+
+    @Override
+    public String sellerOnboardingLink(String provider, String channelAccountId, String returnUrl, String refreshUrl) {
+        return provider(provider).sellerOnboardingLink(channelAccountId, returnUrl, refreshUrl);
+    }
+
+    @Override
+    public SellerAccountView querySellerAccount(String provider, String channelAccountId) {
+        return provider(provider).querySellerAccount(channelAccountId);
+    }
+
+    @Override
+    public SellerTransferResult transferToSeller(SellerTransferCommand cmd) {
+        return provider(cmd.provider()).transferToSeller(cmd);
+    }
+
+    @Override
+    public SellerTransferResult reverseSellerTransfer(SellerReversalCommand cmd) {
+        return provider(cmd.provider()).reverseSellerTransfer(cmd);
+    }
 }

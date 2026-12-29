@@ -8,6 +8,7 @@ import { BILL_STATUS, ENTRY_STATUS, ENTRY_TYPE, HOLD_TYPE, label } from "../labe
 import { Button } from "../ui/async";
 import { money, PageTable, PageTitle, Status, time } from "../ui/common";
 import { pageOf, pageParam, useUrlState } from "../ui/useUrlState";
+import { PayoutAccount } from "./PayoutAccount";
 
 type Entry = S["SellerEntryJson"];
 type Bill = S["SellerBillJson"];
@@ -28,6 +29,7 @@ export function SettlementPage() {
   return (
     <>
       <PageTitle>{t("货款与账单")}</PageTitle>
+      <PayoutAccount />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         {cards.map(([title, m, help]) => (
           <Col key={title} xs={12} md={8} xl={4}>

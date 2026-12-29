@@ -1796,6 +1796,48 @@
         ]
       }
     },
+    "/api/seller/v1/settlement/payout-account": {
+      "get": {
+        "operationId": "sellerPayoutAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPayoutAccountJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "收款账户状态；还不能收款时向渠道核对最新状态",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
+    "/api/seller/v1/settlement/payout-account/onboarding": {
+      "post": {
+        "operationId": "sellerPayoutOnboarding",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPayoutLinkJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "取渠道开户页的一次性链接，几分钟内有效；没有账户时先建",
+        "tags": [
+          "seller-settlement"
+        ]
+      }
+    },
     "/api/seller/v1/shipping": {
       "get": {
         "operationId": "sellerShipping",
@@ -3477,6 +3519,25 @@
             "type": "string"
           },
           "bankName": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerPayoutAccountJson": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerPayoutLinkJson": {
+        "type": "object",
+        "properties": {
+          "url": {
             "type": "string"
           }
         }

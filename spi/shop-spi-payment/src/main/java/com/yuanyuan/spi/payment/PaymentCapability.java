@@ -31,5 +31,7 @@ public enum PaymentCapability {
     /** 支付宝（收款端口；契约 1.1，中国站 cn-#7）。 */
     ALIPAY,
     /** 发货信息上传（发货信息端口；契约 1.2，中国站 cn-#36）。 */
-    SHIPPING_INFO
+    SHIPPING_INFO,
+    /** 商家收款账户与转账（商家收款端口；契约 1.4，iteration-5 #1068）。 */
+    SELLER_PAYOUT
 }

@@ -5,6 +5,8 @@ type S = AdminComponents["schemas"];
 export type SellerBalance = S["SellerBalanceJson"];
 export type SellerBill = S["SellerBillJson"];
 export type SellerEntry = S["SellerEntryJson"];
+export type SellerTransfer = S["SellerTransferJson"];
+export type SellerPayout = S["SellerPayoutJson"];
 export type SellerHold = S["SellerHoldJson"];
 export type SellerAdjustment = S["SellerAdjustmentJson"];
 export type CommissionRule = S["CommissionRuleJson"];
@@ -24,6 +26,9 @@ export const sellerSettlementApi = {
   createBill: (sellerId: string) => post<SellerBill>(`/${seg(sellerId)}/bills`),
   payBill: (billNo: string, body: { paidOn: string; reference: string }) => post<SellerBill>(`/bills/${seg(billNo)}/pay`, body),
   voidBill: (billNo: string, reason: string) => post<SellerBill>(`/bills/${seg(billNo)}/void`, { reason }),
+  transferBill: (billNo: string) => post<SellerBill>(`/bills/${seg(billNo)}/transfer`),
+  payout: (sellerId: string, refresh = false) => request<SellerPayout>(`${base}/${seg(sellerId)}/payout?${qs({ refresh: String(refresh) })}`),
+  recover: (billNo: string, body: S["RecoverTransferRequest"]) => post<S["SellerTransferJson"]>(`/bills/${seg(billNo)}/recover`, body),
   holds: () => request<SellerHold[]>(`${base}/holds`),
   releaseHold: (h: SellerHold, reason: string) =>
     post<void>(`/holds/${seg(h.holdType ?? "")}/${seg(h.refNo ?? "")}/release`, { reason }),

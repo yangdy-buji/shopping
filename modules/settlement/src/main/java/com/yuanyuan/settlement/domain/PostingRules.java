@@ -190,6 +190,7 @@ public final class PostingRules {
                         e.direction() > 0
                                 ? List.of(Posting.debit(clearing, a), Posting.credit(PLATFORM_BANK, a))
                                 : List.of(Posting.debit(PLATFORM_BANK, a), Posting.credit(clearing, a)));
+            // SELLER_TRANSFER（转给商家与撤回）要先找到结算单所属商家，由 SellerPayoutListener 记账
             default -> null;
         };
     }

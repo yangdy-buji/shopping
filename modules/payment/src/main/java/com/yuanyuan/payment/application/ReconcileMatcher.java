@@ -92,6 +92,17 @@ class ReconcileMatcher {
                 // 拒付费按余额交易 ID 记（变更 iteration-4 #44），不自动补写：拒付事件补拉后由拒付处理器写入
                 fee(batch, l, l.balanceTxnId, tally, matched, false);
             }
+            case "SELLER_TRANSFER" ->
+                // 转给商家与撤回（iteration-5 #1068）：流水只在我方转账成功时写，渠道有而我方没有的要人工核对
+                compare(
+                        batch,
+                        l,
+                        "SELLER_TRANSFER",
+                        rec.findFlow(l.provider, l.channelRef, "SELLER_TRANSFER"),
+                        ReconcileService.abs(l.grossAmount),
+                        false,
+                        tally,
+                        matched);
             case "PAYOUT" -> payout(l, matched);
             default -> {
                 diffs.diff(

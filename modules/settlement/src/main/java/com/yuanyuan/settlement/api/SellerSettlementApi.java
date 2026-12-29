@@ -62,6 +62,7 @@ public interface SellerSettlementApi {
      * 净额 = 销售 + 退款（负数）+ 调账 − 扣点 − 费用。
      *
      * @param heldOrders 出账后又被暂停的订单数，大于 0 时不能登记付款
+     * @param payoutError 最近一次渠道转账被拒的原因码（#1068）
      */
     record BillView(
             String billNo,
@@ -81,7 +82,50 @@ public interface SellerSettlementApi {
             String payReference,
             String closeReason,
             int heldOrders,
-            Instant createdAt) {}
+            Instant createdAt,
+            String payoutError) {
+
+        public BillView(
+                String billNo,
+                long sellerId,
+                String source,
+                LocalDate periodStart,
+                LocalDate periodEnd,
+                int entryCount,
+                Money saleAmount,
+                Money refundAmount,
+                Money commission,
+                Money otherFee,
+                Money adjustment,
+                Money netAmount,
+                String status,
+                LocalDate paidOn,
+                String payReference,
+                String closeReason,
+                int heldOrders,
+                Instant createdAt) {
+            this(
+                    billNo,
+                    sellerId,
+                    source,
+                    periodStart,
+                    periodEnd,
+                    entryCount,
+                    saleAmount,
+                    refundAmount,
+                    commission,
+                    otherFee,
+                    adjustment,
+                    netAmount,
+                    status,
+                    paidOn,
+                    payReference,
+                    closeReason,
+                    heldOrders,
+                    createdAt,
+                    null);
+        }
+    }
 
     /** @param holdType AFTERSALE / DISPUTE；@param amount 该订单被暂停的货款 */
     record HoldView(String holdType, String refNo, long sellerId, String orderNo, Money amount, Instant heldAt) {}

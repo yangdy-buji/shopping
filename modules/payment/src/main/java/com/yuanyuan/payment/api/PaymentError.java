@@ -96,7 +96,14 @@ public enum PaymentError implements ErrorCode {
     PAY_SHIPPING_UPLOAD_NOT_FOUND(ErrorCategory.NOT_FOUND, "Shipping info upload not found."),
     /** 只有失败的发货信息上传可以重试（cn-#36）。 */
     PAY_SHIPPING_UPLOAD_NOT_RETRYABLE(
-            ErrorCategory.BUSINESS_RULE, "Only a failed shipping info upload can be retried.");
+            ErrorCategory.BUSINESS_RULE, "Only a failed shipping info upload can be retried."),
+    /** 本站点没有可给商家转账的渠道，或渠道没配好（iteration-5 #1068）。 */
+    PAY_SELLER_PAYOUT_UNAVAILABLE(ErrorCategory.BUSINESS_RULE, "Seller payouts are not available on this site."),
+    PAY_SELLER_ACCOUNT_NOT_READY(
+            ErrorCategory.BUSINESS_RULE, "The seller has not finished setting up their payout account."),
+    PAY_SELLER_TRANSFER_NOT_FOUND(ErrorCategory.NOT_FOUND, "No completed transfer was found for this statement."),
+    PAY_SELLER_REVERSAL_EXCEEDS(
+            ErrorCategory.BUSINESS_RULE, "The amount is more than what is left of the original transfer.");
 
     private final ErrorCategory category;
     private final String message;
