@@ -4909,6 +4909,12 @@ export interface components {
             storeAddress?: string;
             storeName?: string;
             storePhone?: string;
+            storePlace?: components["schemas"]["PickupPlaceResponse"];
+        };
+        PickupPlaceResponse: {
+            latitude?: string;
+            longitude?: string;
+            photos?: string[];
         };
         PolicyPageResponse: {
             body?: string;
@@ -5518,6 +5524,7 @@ export interface components {
             returnWindowDays?: number;
             serviceHours?: string;
             servicePhone?: string;
+            storeMapKey?: string;
             taxInclusive?: boolean;
             wechatBrowserLogin?: boolean;
             wechatWebLogin?: boolean;

@@ -1587,6 +1587,18 @@
       "qualifiesFreeShipping": "Your order qualifies for free shipping (confirmed at checkout).",
       "qualifiesFreeStandardShipping": "Your order qualifies for free standard shipping (confirmed at checkout)."
     },
+    "storePlace": {
+      "mapAlt": "Map of {store}. Open for a larger view",
+      "amap": "Open in Amap",
+      "tencent": "Open in Tencent Maps",
+      "copy": "Copy address",
+      "copied": "Address copied",
+      "copyFailed": "Couldn''t copy. Press and hold the address above to copy it",
+      "frontPhoto": "{store} storefront",
+      "photo": "{store} photo {n}",
+      "enlarge": "Enlarge: {photo}",
+      "close": "Close"
+    },
     "fulfillMode": {
       "title": "Delivery or pickup",
       "delivery": "Delivery",
@@ -2026,7 +2038,7 @@
       "staffed": "Staffed hours",
       "closed": "Closed on {dates}",
       "to": "–",
-      "selfHow": "At the store, scan the QR code on the package label to pick up on your own, or show your pickup code to staff.",
+      "selfHow": "At the store, scan the QR code on the package label with WeChat to pick up on your own, or show your pickup code to staff.",
       "staffHow": "Show your pickup code to staff at the store.",
       "showCode": "Show pickup code",
       "hideCode": "Hide pickup code",

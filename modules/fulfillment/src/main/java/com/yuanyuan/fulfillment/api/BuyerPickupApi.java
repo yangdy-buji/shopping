@@ -36,6 +36,7 @@ public interface BuyerPickupApi {
      * @param closedUncollectedAt 逾期未取、门店已结案的时间（不退款，pickedUpAt 为 null）；没有为 null
      * @param cancelUntil 买家可以自己取消到什么时候（门店截单）；不限为 null。能不能取消以订单动作为准
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]
+     * @param place 门店的地图位置与照片；门店已删除为 null
      */
     record PickupInfo(
             String status,
@@ -58,7 +59,8 @@ public interface BuyerPickupApi {
             boolean cancelNeedsStoreCheck,
             Money due,
             Instant closedUncollectedAt,
-            Instant cancelUntil) {}
+            Instant cancelUntil,
+            PickupApi.PickupPlace place) {}
 
     /**
      * @param token 动态码，展示为二维码

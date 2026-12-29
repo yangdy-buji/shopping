@@ -45,6 +45,7 @@ public interface PickupApi {
      * @param selfService 门店允许买家自助取件
      * @param selfMaxAmount 自助取件的订单实付上限
      * @param note 取货说明
+     * @param place 地图位置与照片
      */
     record PickupStore(
             long storeId,
@@ -64,5 +65,15 @@ public interface PickupApi {
             boolean selfService,
             Money selfMaxAmount,
             String note,
-            Instant cancelUntil) {}
+            Instant cancelUntil,
+            PickupPlace place) {}
+
+    /**
+     * 门店在哪（变更 cn-#151）。
+     *
+     * @param longitude 经度（gcj02），十进制字符串；没设坐标为 null
+     * @param latitude 纬度（gcj02）
+     * @param photos 门店照片地址，第一张是门头照；没有为空
+     */
+    record PickupPlace(String longitude, String latitude, List<String> photos) {}
 }

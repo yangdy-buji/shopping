@@ -3,11 +3,12 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Divider, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag } from "antd";
 import type { Dayjs } from "dayjs";
 import { useState } from "react";
-import { storeApi, type StoreItem, type StoreSaveRequest } from "./virtualApi";
+import { storeApi, type StoreItem, type StorePhoto, type StoreSaveRequest } from "./virtualApi";
 import { t } from "../../i18n";
 import { ChinaRegionSelect } from "../../ChinaRegionSelect";
 import { useBusinessZone, useChinaSite } from "../../site";
 import { ClosedDatesField, toClosedDates, toHoursRows, toStoreHours, WeeklyHoursField, type HoursRow } from "./StoreHoursFields";
+import { parseLocation, StorePlaceFields } from "./StorePlaceFields";
 
 /** 表单值：地址等基本字段，加上摊平的自提设置（中国站，cn-#144）。 */
 interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "version"> {
@@ -21,6 +22,8 @@ interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "version"> {
   businessRows?: HoursRow[];
   staffedRows?: HoursRow[];
   closedDates?: Dayjs[];
+  location?: string;
+  photos?: StorePhoto[];
 }
 
 const toForm = (s: StoreItem): StoreForm => ({
@@ -35,6 +38,8 @@ const toForm = (s: StoreItem): StoreForm => ({
   businessRows: toHoursRows(s.pickup?.businessHours),
   staffedRows: toHoursRows(s.pickup?.staffedHours),
   closedDates: toClosedDates(s.pickup?.businessHours),
+  location: s.pickup?.longitude && s.pickup.latitude ? `${s.pickup.longitude},${s.pickup.latitude}` : undefined,
+  photos: s.pickup?.photos,
 });
 
 const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
@@ -54,6 +59,8 @@ const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
       cutoffTime: v.cutoffTime || undefined,
       readyTime: v.readyTime || undefined,
       note: v.note,
+      ...parseLocation(v.location),
+      photos: (v.photos ?? []).map((p) => ({ key: p.key })),
     },
   };
 };
@@ -226,6 +233,7 @@ export function StoresPage() {
                   <Form.Item name="note" label={t("取货说明")} rules={[{ max: 255 }]}>
                     <Input.TextArea aria-label={t("取货说明")} rows={2} />
                   </Form.Item>
+                  <StorePlaceFields />
                 </>
               )}
             </>

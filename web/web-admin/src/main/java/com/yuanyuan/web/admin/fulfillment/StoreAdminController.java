@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
@@ -11,8 +12,10 @@ import com.yuanyuan.inventory.api.WarehouseAdminApi.WarehouseView;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.merchant.api.MerchantApi.PickupSettings;
 import com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand;
+import com.yuanyuan.merchant.api.MerchantApi.StorePlace;
 import com.yuanyuan.merchant.api.MerchantApi.StoreView;
 import com.yuanyuan.merchant.api.OpeningHours;
+import com.yuanyuan.product.api.ProductMediaApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.GeoRegionApi;
 import com.yuanyuan.user.api.Permissions;
@@ -20,6 +23,7 @@ import com.yuanyuan.web.admin.inventory.ChinaRegions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -54,18 +58,24 @@ class StoreAdminController {
     private final TransactionTemplate tx;
     private final GeoRegionApi geo;
     private final WarehouseAdminApi warehouses;
+    private final ProductMediaApi media;
+    private final ObjectStorage storage;
 
     StoreAdminController(
             MerchantApi merchants,
             AuditApi audit,
             TransactionTemplate tx,
             GeoRegionApi geo,
-            WarehouseAdminApi warehouses) {
+            WarehouseAdminApi warehouses,
+            ProductMediaApi media,
+            ObjectStorage storage) {
         this.merchants = merchants;
         this.audit = audit;
         this.tx = tx;
         this.geo = geo;
         this.warehouses = warehouses;
+        this.media = media;
+        this.storage = storage;
     }
 
     record StoreItem(
@@ -82,7 +92,7 @@ class StoreAdminController {
             String regionCode,
             String phone,
             StorePickup pickup) {
-        static StoreItem of(StoreView s) {
+        static StoreItem of(StoreView s, ObjectStorage storage) {
             return new StoreItem(
                     String.valueOf(s.id()),
                     s.name(),
@@ -96,7 +106,7 @@ class StoreAdminController {
                     s.district(),
                     s.regionCode(),
                     s.phone(),
-                    StorePickup.of(s.pickup()));
+                    StorePickup.of(s.pickup(), storage));
         }
     }
 
@@ -163,7 +173,7 @@ class StoreAdminController {
         }
     }
 
-    /** 门店自提设置（cn-#144）；warehouseId 为关联的发货点，prepMinutes 为空取站点缺省；cutoffTime、readyTime（HH:mm）一起填表示当天截单、次日几点后可取。 */
+    /** 门店自提设置（cn-#144）；warehouseId 为关联的发货点，prepMinutes 为空取站点缺省；cutoffTime、readyTime（HH:mm）一起填表示当天截单、次日几点后可取；longitude、latitude 为 gcj02 坐标，photos 第一张是门头照（cn-#151）。 */
     record StorePickup(
             boolean enabled,
             boolean selfServiceEnabled,
@@ -177,8 +187,12 @@ class StoreAdminController {
             String cutoffTime,
 
             @jakarta.validation.constraints.Pattern(regexp = "([01]\\d|2[0-3]):[0-5]\\d")
-            String readyTime) {
-        static StorePickup of(PickupSettings p) {
+            String readyTime,
+
+            String longitude,
+            String latitude,
+            List<StorePhoto> photos) {
+        static StorePickup of(PickupSettings p, ObjectStorage storage) {
             return new StorePickup(
                     p.enabled(),
                     p.selfServiceEnabled(),
@@ -188,9 +202,19 @@ class StoreAdminController {
                     p.prepMinutes(),
                     p.note(),
                     p.cutoffTime() == null ? null : p.cutoffTime().toString(),
-                    p.readyTime() == null ? null : p.readyTime().toString());
+                    p.readyTime() == null ? null : p.readyTime().toString(),
+                    p.place().longitude() == null ? null : p.place().longitude().toPlainString(),
+                    p.place().latitude() == null ? null : p.place().latitude().toPlainString(),
+                    p.place().photoKeys().stream()
+                            .map(k -> new StorePhoto(k, storage.publicUrl(k)))
+                            .toList());
         }
     }
+
+    /** 门店照片；保存时只看 key，url 是读侧的展示地址。 */
+    record StorePhoto(String key, String url) {}
+
+    record StoreUploadRequest(String fileName, String contentType, long sizeBytes) {}
 
     record StoreWarehouseOption(String warehouseId, String code, String name, String address) {}
 
@@ -210,11 +234,20 @@ class StoreAdminController {
                 .toList();
     }
 
+    @Operation(operationId = "storeCreatePhotoUpload", summary = "签发门店照片预签名上传地址（浏览器直传，PUT 时带相同 Content-Type）")
+    @RequirePermission(Permissions.MERCHANT_STORE)
+    @PostMapping("/photos/uploads")
+    ProductMediaApi.UploadTicket photoUpload(@RequestBody StoreUploadRequest req) {
+        return media.createImageUpload(req.fileName(), req.contentType(), req.sizeBytes());
+    }
+
     @Operation(summary = "门店列表（含停用）")
     @RequirePermission({Permissions.MERCHANT_STORE, Permissions.FULFILLMENT_VOUCHER_REDEEM, Permissions.PRODUCT_OFFER})
     @GetMapping
     List<StoreItem> list() {
-        return merchants.listStores(SELLER, false).stream().map(StoreItem::of).toList();
+        return merchants.listStores(SELLER, false).stream()
+                .map(s -> StoreItem.of(s, storage))
+                .toList();
     }
 
     @Operation(summary = "新建门店")
@@ -272,7 +305,7 @@ class StoreAdminController {
                             v.pickup().selfServiceEnabled()),
                     null,
                     http.getRemoteAddr()));
-            return StoreItem.of(v);
+            return StoreItem.of(v, storage);
         });
     }
 
@@ -303,7 +336,26 @@ class StoreAdminController {
                 p.prepMinutes(),
                 p.note(),
                 time(p.cutoffTime()),
-                time(p.readyTime()));
+                time(p.readyTime()),
+                new StorePlace(
+                        degrees(p.longitude()),
+                        degrees(p.latitude()),
+                        p.photos() == null
+                                ? List.of()
+                                : p.photos().stream()
+                                        .map(x -> x == null || x.key() == null ? "" : x.key())
+                                        .toList()));
+    }
+
+    private static BigDecimal degrees(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(v.strip());
+        } catch (NumberFormatException e) {
+            throw invalid("merchant.storeLocation");
+        }
     }
 
     private static java.time.LocalTime time(String v) {

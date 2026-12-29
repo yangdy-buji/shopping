@@ -133,8 +133,17 @@ class PickupDeskAdminController {
         }
     }
 
-    /** scanUrl 为标签二维码内容（买家自助扫码打开的页面），只在备好与补打时返回一次。 */
-    record PickupDeskLabel(String deliveryNo, String pickupNo, int packageCount, Instant holdUntil, String scanUrl) {
+    /**
+     * @param scanUrl 标签二维码内容（买家自助扫码打开的页面），只在备好与补打时返回一次
+     * @param selfService 买家可以扫标签自助取件：标签上印“用微信扫一扫”
+     */
+    record PickupDeskLabel(
+            String deliveryNo,
+            String pickupNo,
+            int packageCount,
+            Instant holdUntil,
+            String scanUrl,
+            boolean selfService) {
         @Override
         public String toString() {
             return "PickupDeskLabel[deliveryNo=" + deliveryNo + "]";
@@ -344,7 +353,8 @@ class PickupDeskAdminController {
                 l.pickupNo(),
                 l.packageCount(),
                 l.holdUntil(),
-                buyerBaseUrl.replaceAll("/+$", "") + "/pickup/" + l.token());
+                buyerBaseUrl.replaceAll("/+$", "") + "/pickup/" + l.token(),
+                l.selfService());
     }
 
     private static long id(String v, String field) {

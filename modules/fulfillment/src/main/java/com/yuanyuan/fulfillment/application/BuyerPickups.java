@@ -38,6 +38,7 @@ class BuyerPickups implements BuyerPickupApi {
     private final PickupDesk desk;
     private final PickupShelfChecks shelf;
     private final SysConfig config;
+    private final StorePlaces places;
 
     BuyerPickups(
             FulfillmentStore s,
@@ -46,7 +47,9 @@ class BuyerPickups implements BuyerPickupApi {
             MerchantApi merchants,
             PickupDesk desk,
             PickupShelfChecks shelf,
-            SysConfig config) {
+            SysConfig config,
+            StorePlaces places) {
+        this.places = places;
         this.s = s;
         this.keys = keys;
         this.pickups = pickups;
@@ -93,7 +96,8 @@ class BuyerPickups implements BuyerPickupApi {
                         && shelf.needed(po),
                 due(po),
                 po != null && uncollected(po) ? FulfillmentStore.instant(po.handedOverAt) : null,
-                po == null ? null : FulfillmentStore.instant(po.cancelUntil));
+                po == null ? null : FulfillmentStore.instant(po.cancelUntil),
+                store == null ? null : places.of(store));
     }
 
     @Override

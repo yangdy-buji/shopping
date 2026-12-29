@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import { MAP_IMAGE_ORIGIN } from "@/lib/store-map";
 import {
   ANON_COOKIE,
   ANON_MAX_AGE_SECONDS,
@@ -106,7 +108,7 @@ export function buildPaymentCsp(
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${stripeScript} ${challenge.script}${pp}`,
     `frame-src ${stripeFrame}${challenge.frame}${pp}`,
     `connect-src 'self'${stripe ? " https://api.stripe.com" : ""}${pp}${challenge.connect.map((o) => ` ${o}`).join("")}`,
-    ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...challenge.img, ...imgSources].join(" "),
+    ["img-src 'self' data:", ...(stripe ? ["https://*.stripe.com"] : []), ...paypal.img, ...challenge.img, ...(DEFAULT_LOCALE === "zh-CN" ? [MAP_IMAGE_ORIGIN] : []), ...imgSources].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

@@ -40,13 +40,16 @@ class PickupStores implements PickupApi {
     private final SysConfig config;
     private final FulfillmentStore s;
     private final PickupOrderMapper pickups;
+    private final StorePlaces places;
 
     PickupStores(
             MerchantApi merchants,
             FeatureFlags flags,
             SysConfig config,
             FulfillmentStore s,
-            PickupOrderMapper pickups) {
+            PickupOrderMapper pickups,
+            StorePlaces places) {
+        this.places = places;
         this.s = s;
         this.pickups = pickups;
         this.merchants = merchants;
@@ -92,7 +95,8 @@ class PickupStores implements PickupApi {
                     p.selfServiceEnabled(),
                     Money.of(config.getString(SELF_MAX_AMOUNT, "500"), SiteContext.currency()),
                     p.note(),
-                    p.cancelUntil(ready, ZoneId.of(s.timezone()))));
+                    p.cancelUntil(ready, ZoneId.of(s.timezone())),
+                    places.of(s)));
         }
         return out;
     }

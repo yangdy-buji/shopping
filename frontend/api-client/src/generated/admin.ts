@@ -5492,6 +5492,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/stores/photos/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发门店照片预签名上传地址（浏览器直传，PUT 时带相同 Content-Type） */
+        post: operations["storeCreatePhotoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/stores/pickup-warehouses": {
         parameters: {
             query?: never;
@@ -15866,6 +15883,7 @@ export interface components {
             packageCount?: number;
             pickupNo?: string;
             scanUrl?: string;
+            selfService?: boolean;
         };
         PickupDeskOrder: {
             block?: string;
@@ -18394,11 +18412,18 @@ export interface components {
             version?: number;
             zip?: string;
         };
+        StorePhoto: {
+            key?: string;
+            url?: string;
+        };
         StorePickup: {
             businessHours?: components["schemas"]["StoreHours"];
             cutoffTime?: string;
             enabled?: boolean;
+            latitude?: string;
+            longitude?: string;
             note?: string;
+            photos?: components["schemas"]["StorePhoto"][];
             /** Format: int32 */
             prepMinutes?: number;
             readyTime?: string;
@@ -18419,6 +18444,12 @@ export interface components {
             /** Format: int32 */
             version?: number;
             zip?: string;
+        };
+        StoreUploadRequest: {
+            contentType?: string;
+            fileName?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
         };
         StoreWarehouseOption: {
             address?: string;
@@ -28603,6 +28634,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StoreItem"];
+                };
+            };
+        };
+    };
+    storeCreatePhotoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadTicket"];
                 };
             };
         };

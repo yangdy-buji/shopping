@@ -62,6 +62,10 @@ class SiteSettingsController {
     static final String LICENSE_CREDIT_CODE_CONFIG = "site.business-license.credit-code";
 
     static final String LICENSE_URL_CONFIG = "site.business-license.url";
+    /** 自提门店小地图的腾讯位置服务 key（cn-#151）；为空或格式不对时不显示小地图。 */
+    static final String MAP_KEY_CONFIG = "site.map.tencent-key";
+
+    private static final Pattern MAP_KEY = Pattern.compile("[A-Z0-9]{5}(-[A-Z0-9]{5}){5}");
     /** 营业执照主体信息页的其余登载项（《网络交易监督管理办法》第十二条，cn-#114）：企业类型、法定代表人、注册资本。 */
     static final String LICENSE_COMPANY_TYPE_CONFIG = "site.business-license.company-type";
 
@@ -173,6 +177,7 @@ class SiteSettingsController {
      *     null，页脚不显示
      * @param businessLicenseUrl 营业执照照面信息公示链接（https，sys_config site.business-license.url）；未配置或不是 https 为 null
      * @param brandName 站点品牌名（站点身份的 settings.brand.name，{@link SiteBrand}）：买家站标题与文案里的 {brand} 按它替换
+     * @param storeMapKey 自提门店小地图的腾讯位置服务 key（浏览器端公开，靠域名限制；sys_config site.map.tencent-key）；未配置为 null
      * @param announcement 全站顶部公告（CMS“顶部公告”当前生效的一条，变更 iteration-5 #1044；邀约内测打开时是内测公告，cn-#108）；没有时为 null，买家端不显示公告条
      * @param businessLicenseCompanyType 营业执照登载的企业类型（cn-#114，营业执照页按法规公示）；未配置为 null
      * @param businessLicenseLegalRepresentative 营业执照登载的法定代表人（同上）；未配置为 null
@@ -218,7 +223,8 @@ class SiteSettingsController {
             String businessLicenseRegisteredCapital,
             boolean wechatBrowserLogin,
             boolean alipayLogin,
-            boolean wechatWebLogin) {}
+            boolean wechatWebLogin,
+            String storeMapKey) {}
 
     /** @param text 公告文字（纯文本） @param link 可选链接（站内路径或 https），没有为 null */
     record Announcement(String text, String link) {}
@@ -276,7 +282,8 @@ class SiteSettingsController {
                 text(LICENSE_REGISTERED_CAPITAL_CONFIG),
                 auth.loginMethods().contains("wechat") && wechat.officialAccountConfigured(),
                 alipay.available(),
-                wechatWeb.available());
+                wechatWeb.available(),
+                matching(MAP_KEY_CONFIG, MAP_KEY));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

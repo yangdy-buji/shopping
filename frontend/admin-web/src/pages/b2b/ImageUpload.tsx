@@ -15,11 +15,11 @@ const TYPES = ["image/jpeg", "image/png", "image/webp"];
 export class UploadError extends Error {}
 
 /** 浏览器直传：后端签发预签名 PUT 地址，传完返回对象 key（展示图只收公开前缀下的 jpg / png / webp）。 */
-export async function uploadImage(original: File): Promise<UploadTicket> {
+export async function uploadImage(original: File, sign: (file: File) => Promise<UploadTicket> = b2bApi.upload): Promise<UploadTicket> {
   if (!TYPES.includes(original.type)) throw new UploadError(t("图片只能是 jpg、png 或 webp"));
   const { file } = await prepareUpload(original);
   if (file.size > MAX_BYTES) throw new UploadError(t("图片不能超过 10 MB"));
-  const ticket = await b2bApi.upload(file);
+  const ticket = await sign(file);
   const res = await fetch(ticket.putUrl!, { method: "PUT", headers: { "Content-Type": ticket.contentType! }, body: file }).catch(() => {
     throw new UploadError(t("上传到存储失败，请检查网络后重试"));
   });
@@ -28,14 +28,14 @@ export async function uploadImage(original: File): Promise<UploadTicket> {
 }
 
 /** 选图并上传的按钮；成功回调 onUploaded(ticket)。 */
-export function UploadButton({ label, disabled, onUploaded, testId = "b2b-image-file" }: { label: string; disabled?: boolean; onUploaded: (t: UploadTicket) => void; testId?: string }) {
+export function UploadButton({ label, disabled, onUploaded, sign, testId = "b2b-image-file" }: { label: string; disabled?: boolean; onUploaded: (t: UploadTicket) => void; sign?: (file: File) => Promise<UploadTicket>; testId?: string }) {
   const { message } = App.useApp();
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const run = async (file: File) => {
     setBusy(true);
     try {
-      onUploaded(await uploadImage(file));
+      onUploaded(await uploadImage(file, sign));
       message.success(t("已上传"));
     } catch (e) {
       message.error(e instanceof UploadError ? e.message : errorMessage(e, t("上传失败")));

@@ -34,4 +34,8 @@ public class StoreRow {
     public String pickupNote;
     public java.time.LocalTime pickupCutoffTime;
     public java.time.LocalTime pickupReadyTime;
+    public java.math.BigDecimal longitude;
+    public java.math.BigDecimal latitude;
+    /** JSON 数组：照片对象 key。 */
+    public String photos;
 }

@@ -537,6 +537,7 @@ function LabelDialog({ label, storeName, onClose }: { label: PickupLabel; storeN
         <div style={{ display: "flex", justifyContent: "center" }}>
           <QRCode type="svg" value={label.scanUrl ?? ""} aria-label={t("自助取件二维码")} />
         </div>
+        {label.selfService && <div style={{ fontWeight: 600 }}>{t("请用微信扫一扫，自助取件")}</div>}
         <div>{t("共 {{n}} 件，每件贴一张", { n: label.packageCount })}</div>
         <div>{t("最晚取货：{{time}}", { time: time(label.holdUntil) })}</div>
       </div>

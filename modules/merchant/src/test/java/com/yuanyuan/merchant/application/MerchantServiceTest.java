@@ -173,6 +173,39 @@ class MerchantServiceTest {
         rejected(cn("330110", "0571-1", new PickupSettings(HOURS, null, 9L, true, false, 0, null)), "storePrepMinutes");
     }
 
+    /** 坐标成对、在中国范围内（经纬度填反会被拦下）；照片最多 3 张、只收上传接口的 key（cn-#151）。 */
+    @Test
+    void storePlaceIsValidated() {
+        String photo = "product/2026/12/1.jpg";
+        MerchantService.validate(at("119.978", "30.247", List.of(photo, photo, photo)), true);
+        MerchantService.validate(at(null, null, List.of()), true);
+        rejected(at("119.978", null, List.of()), "storeLocation");
+        rejected(at("30.247", "119.978", List.of()), "storeLocation");
+        rejected(at(null, null, List.of(photo, photo, photo, photo)), "storePhotos");
+        rejected(at(null, null, List.of("https://evil.example/a.jpg")), "storePhotos");
+        rejected(at(null, null, List.of("cs/2026/12/1.jpg")), "storePhotos");
+    }
+
+    private static SaveStoreCommand at(String lng, String lat, List<String> photos) {
+        return cn(
+                "330110",
+                "0571-1",
+                new PickupSettings(
+                        HOURS,
+                        null,
+                        9L,
+                        true,
+                        false,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new com.yuanyuan.merchant.api.MerchantApi.StorePlace(
+                                lng == null ? null : new java.math.BigDecimal(lng),
+                                lat == null ? null : new java.math.BigDecimal(lat),
+                                photos)));
+    }
+
     @Test
     void savedChinaStoreRoundTripsHoursAndAddress() {
         StoreView v = service.saveStore(

@@ -185,6 +185,19 @@ class SiteSettingsControllerTest {
         assertThat(http.businessLicenseUrl()).isNull();
     }
 
+    /** 小地图 key 会出现在图片地址里：格式不对的一律不下发（cn-#151）。 */
+    @Test
+    void storeMapKeyIsReturnedOnlyWhenWellFormed() {
+        String key = String.join("-", java.util.Collections.nCopies(6, "AAAA1"));
+        assertThat(settings(Map.of("site.map.tencent-key", key), List.of("zh-CN"))
+                        .storeMapKey())
+                .isEqualTo(key);
+        assertThat(settings(Map.of("site.map.tencent-key", key + "&x=1"), List.of("zh-CN"))
+                        .storeMapKey())
+                .isNull();
+        assertThat(settings(Map.of(), List.of("zh-CN")).storeMapKey()).isNull();
+    }
+
     @Test
     void businessLicenseDetailsAreReturnedWhenConfigured() {
         // 营业执照页的企业类型、法定代表人、注册资本（《网络交易监督管理办法》第十二条，cn-#114）：没配为 null

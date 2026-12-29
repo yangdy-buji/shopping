@@ -14,6 +14,8 @@ export type CredentialImportResult = S["CredentialImportResponse"];
 export type VirtualFailureRow = S["VirtualFailureRow"];
 export type StoreItem = S["StoreItem"];
 export type StoreSaveRequest = S["StoreSaveRequest"];
+export type StorePhoto = S["StorePhoto"];
+type UploadTicket = S["UploadTicket"];
 export type StoreHours = S["StoreHours"];
 export type StoreWarehouseOption = S["StoreWarehouseOption"];
 
@@ -60,6 +62,8 @@ export const storeApi = {
   pickupWarehouses: () => request<StoreWarehouseOption[]>(`${storeBase}/pickup-warehouses`),
   create: (body: StoreSaveRequest) => request<StoreItem>(storeBase, { method: "POST", body }),
   update: (id: string, body: StoreSaveRequest) => request<StoreItem>(`${storeBase}/${id}`, { method: "PUT", body }),
+  uploadPhoto: (file: File) =>
+    request<UploadTicket>(`${storeBase}/photos/uploads`, { method: "POST", body: { fileName: file.name, contentType: file.type, sizeBytes: file.size } }),
 };
 
 /** 不可核销原因（后端变体 → 中文）。 */

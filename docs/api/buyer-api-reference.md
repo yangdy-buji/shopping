@@ -120,6 +120,7 @@ string[]
   returnWindowDays?: number
   serviceHours?: string
   servicePhone?: string
+  storeMapKey?: string
   taxInclusive?: boolean
   wechatBrowserLogin?: boolean
   wechatWebLogin?: boolean
@@ -2768,6 +2769,11 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       storeAddress?: string
       storeName?: string
       storePhone?: string
+      storePlace?: {
+        latitude?: string
+        longitude?: string
+        photos?: string[]
+      }
     }
     price?: {
       coupon?: {
@@ -3111,6 +3117,11 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     storeAddress?: string
     storeName?: string
     storePhone?: string
+    storePlace?: {
+      latitude?: string
+      longitude?: string
+      photos?: string[]
+    }
   }
   price?: {
     coupon?: {
@@ -3285,6 +3296,11 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     storeAddress?: string
     storeName?: string
     storePhone?: string
+    storePlace?: {
+      latitude?: string
+      longitude?: string
+      photos?: string[]
+    }
   }
   price?: {
     coupon?: {
