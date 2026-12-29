@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -260,7 +261,10 @@ class B2bOpportunityHttpIntegrationTest {
                         .single())
                 .isZero();
         JsonNode d = body(sales.get(OPP + "/" + no));
-        assertThat(d.get("timeline").get(0).get("note").asString()).isEqualTo("SECRET-NOTE");
+        // 内部信是异步发的，它的记录可能排在备注前面，不能认定第一条就是备注
+        List<String> notes = new ArrayList<>();
+        d.get("timeline").forEach(e -> notes.add(e.get("note").asString()));
+        assertThat(notes).containsOnlyOnce("SECRET-NOTE");
         assertThat(d.get("actions").toString()).contains("QUOTE").doesNotContain("MERGE");
         assertThat(d.get("inquiries").get(0).get("signedIn").asBoolean()).isFalse();
         assertThat(d.get("contacts").get(0).get("verified").asBoolean()).isFalse();

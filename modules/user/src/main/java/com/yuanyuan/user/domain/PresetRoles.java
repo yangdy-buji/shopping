@@ -130,6 +130,7 @@ public final class PresetRoles {
                             PAYMENT_REFUND_MANAGE,
                             REPORT_DASHBOARD,
                             SETTLEMENT_READ,
+                            SETTLEMENT_SELLER,
                             SUPPLY_FINANCE,
                             SUPPLY_READ,
                             TAX_CONFIG,

@@ -100,7 +100,7 @@ class ClearingService {
                                     b.rate(),
                                     b.ruleId(),
                                     b.ruleVersion()));
-                case DEDUCTION, FEE, COMPENSATION -> {
+                case DEDUCTION, FEE, COMPENSATION, ADJUSTMENT -> {
                     // 费用不影响销售余额
                 }
             }
@@ -119,6 +119,7 @@ class ClearingService {
 
     void save(Owner owner, String bizNo, String sourceEventId, List<Entry> entries) {
         LocalDateTime now = utc(clock.instant());
+        LocalDateTime settleAt = settleAt(owner, now);
         for (Entry e : entries) {
             EntryRow r = new EntryRow();
             r.id = ids.nextId();
@@ -140,12 +141,18 @@ class ClearingService {
             r.commissionRuleVersion = e.ruleVersion();
             r.currency = e.sellerIncome().currency().getCurrencyCode();
             r.status = "PENDING";
-            r.settleAt = owner.orderNo() == null
-                    ? now // 与订单无关的费用（退货面单等）不用等签收
-                    : owner.deliveredAt() == null ? null : releaseAt(owner.deliveredAt());
+            r.settleAt = settleAt;
             r.createdAt = now;
             mapper.insertEntry(r);
         }
+    }
+
+    /** 与订单无关的费用（退货面单等）与调账不用等签收；没有签收记录但已关闭或完成的订单，沿用已定下的时点（#1064）。 */
+    private LocalDateTime settleAt(Owner owner, LocalDateTime now) {
+        if (owner.orderNo() == null) {
+            return now;
+        }
+        return owner.deliveredAt() == null ? mapper.settleAtOfOrder(owner.orderNo()) : releaseAt(owner.deliveredAt());
     }
 
     void schedule(String orderNo, LocalDateTime deliveredAt) {

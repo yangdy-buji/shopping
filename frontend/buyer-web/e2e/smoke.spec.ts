@@ -37,6 +37,8 @@ test("unknown pages return 404", async ({ request }) => {
 test("login page is accessible and not cached", async ({ page, request }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in or create an account" })).toBeVisible();
+  // 流式输出的内容换到位之前，页面上会短暂有两份表单：先等到只剩一份
+  await expect(page.getByLabel("Email")).toHaveCount(1);
   await expect(page.getByLabel("Email")).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");

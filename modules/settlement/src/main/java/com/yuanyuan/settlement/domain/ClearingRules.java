@@ -44,7 +44,9 @@ public final class ClearingRules {
         DEDUCTION,
         FEE,
         COMPENSATION,
-        DISPUTE
+        DISPUTE,
+        /** 人工调账（#1064），金额记在商家收入，不关联订单。 */
+        ADJUSTMENT
     }
 
     /** 支付时生效的扣点规则。 */

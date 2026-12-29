@@ -23409,6 +23409,576 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/sellers/adjustments": {
+      "get": {
+        "operationId": "sellerAdjustments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sellerId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerAdjustmentJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商家调账记录",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/adjustments/{adjustmentNo}/review": {
+      "post": {
+        "operationId": "sellerAdjustmentReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "adjustmentNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAdjustmentJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复核调账；复核人须与发起人不同（403 SETTLE_REVIEW_REQUIRED）",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/balances": {
+      "get": {
+        "operationId": "sellerSettlementBalances",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerBalanceJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "各商家货款余额：未到期、暂停、可结算、待付款、已付款",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/bills": {
+      "get": {
+        "operationId": "sellerBills",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sellerId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商家结算单；status：CREATED 待付款 / PAID 已付款 / VOID 已作废",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/pay": {
+      "post": {
+        "operationId": "sellerBillPay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "billNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayBillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/void": {
+      "post": {
+        "operationId": "sellerBillVoid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "billNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "作废待付款的结算单，明细退回可结算",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/commission-rules": {
+      "get": {
+        "operationId": "commissionRules",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CommissionRuleJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "扣点规则（含历史版本）；优先级 商品 > 商家 > 类目 > 平台默认",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      },
+      "post": {
+        "operationId": "commissionRuleSave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCommissionRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionRuleJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新增扣点版本，自生效时间起接替同一对象的旧版本；已付款订单不变",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/commission-rules/{ruleId}/retire": {
+      "post": {
+        "operationId": "commissionRuleRetire",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ruleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "停用扣点规则（立即到期；未生效的作废）；平台默认规则不能停用",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/holds": {
+      "get": {
+        "operationId": "sellerHolds",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sellerId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerHoldJson"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "正在暂停放款的订单：售后处理中自动解除；拒付败诉后须手动解除",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/holds/{holdType}/{refNo}/release": {
+      "post": {
+        "operationId": "sellerHoldRelease",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "holdType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "refNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "手动解除暂停，理由必填",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/{sellerId}/adjustments": {
+      "post": {
+        "operationId": "sellerAdjustmentCreate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerAdjustmentJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发起调账（正数补给商家，负数向商家收取），另一人复核后生效",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/{sellerId}/bills": {
+      "post": {
+        "operationId": "sellerBillCreate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerBillJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "立即为商家出账（到现在为止可结算的）；没有可付的 409 SETTLE_BILL_EMPTY。每月 1 日另有自动出账",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/sellers/{sellerId}/entries": {
+      "get": {
+        "operationId": "sellerSettlementEntries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerEntryJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商家清分明细；status：PENDING 未到期 / HELD 暂停 / DUE 可结算 / BILLED 待付款 / SETTLED 已付款",
+        "tags": [
+          "admin-seller-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/tax-recalc": {
       "get": {
         "operationId": "list_6",
@@ -34430,6 +35000,48 @@
           }
         }
       },
+      "CommissionRuleJson": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "includeFreight": {
+            "type": "boolean"
+          },
+          "minFee": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Compliance": {
         "type": "object",
         "properties": {
@@ -34909,6 +35521,17 @@
           "loginEmail",
           "name"
         ]
+      },
+      "CreateAdjustmentRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "CreateKeyRequest": {
         "type": "object",
@@ -42022,6 +42645,75 @@
           }
         }
       },
+      "PageResultSellerAdjustmentJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerAdjustmentJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerBillJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerBillJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerEntryJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerEntryJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PageResultSourcingLogItem": {
         "type": "object",
         "properties": {
@@ -42227,6 +42919,18 @@
           "submitted": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PayBillRequest": {
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reference": {
+            "type": "string"
           }
         }
       },
@@ -45978,6 +46682,14 @@
           }
         }
       },
+      "ReviewAdjustmentRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          }
+        }
+      },
       "ReviewRequest": {
         "type": "object",
         "properties": {
@@ -46471,6 +47183,30 @@
         "required": [
           "name"
         ]
+      },
+      "SaveCommissionRuleRequest": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "includeFreight": {
+            "type": "boolean"
+          },
+          "minFee": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "scopeId": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string"
+          }
+        }
       },
       "SaveCsMemberSkillsRequest": {
         "type": "object",
@@ -47977,6 +48713,206 @@
           }
         }
       },
+      "SellerAdjustmentJson": {
+        "type": "object",
+        "properties": {
+          "adjustmentNo": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerBalanceJson": {
+        "type": "object",
+        "properties": {
+          "billed": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "due": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "held": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "settled": {
+            "$ref": "#/components/schemas/MoneyJson"
+          }
+        }
+      },
+      "SellerBillJson": {
+        "type": "object",
+        "properties": {
+          "adjustment": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "billNo": {
+            "type": "string"
+          },
+          "closeReason": {
+            "type": "string"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "heldOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "netAmount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "otherFee": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "payReference": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "refundAmount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "saleAmount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerEntryJson": {
+        "type": "object",
+        "properties": {
+          "billNo": {
+            "type": "string"
+          },
+          "bizNo": {
+            "type": "string"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "commissionRate": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryNo": {
+            "type": "string"
+          },
+          "entryType": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "otherFee": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "sellerAmount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "sellerIncome": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "settleAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerHoldJson": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "heldAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "holdType": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "refNo": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          }
+        }
+      },
       "ServiceAreaCommand": {
         "type": "object",
         "properties": {
@@ -48064,6 +49000,14 @@
         "required": [
           "status"
         ]
+      },
+      "SettlementReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "ShelfBlocker": {
         "type": "object",

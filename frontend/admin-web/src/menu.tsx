@@ -227,6 +227,7 @@ export const MENU: MenuNode[] = [
       icon: <AccountBookOutlined />,
       children: [
         { key: "ledger", label: t("账本查询"), path: "/settlement/ledger", permission: "settlement:read" },
+        { key: "seller-settlement", label: t("商家结算"), path: "/settlement/sellers", permission: "settlement:read" },
         { key: "finance-reports", label: t("财务报表"), path: "/settlement/reports", permission: "settlement:read" },
         { key: "reconciliation", label: t("每日对账"), path: "/settlement/reconciliation", permission: "settlement:read" },
         { key: "tax-config", label: t("税务配置"), path: "/settlement/tax", permission: "tax:config" },
