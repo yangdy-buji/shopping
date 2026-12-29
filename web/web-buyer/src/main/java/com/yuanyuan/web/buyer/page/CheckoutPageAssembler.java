@@ -322,18 +322,18 @@ public class CheckoutPageAssembler {
 
         public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
             List<PageView.Component> out = new ArrayList<>();
-            Map<Long, String> names = new HashMap<>();
+            Map<Long, MerchantApi.SellerView> sellers = new HashMap<>();
             int index = 0;
             for (CheckoutApi.SplitGroupView g : r.groups()) {
                 index++;
-                String name = names.computeIfAbsent(g.sellerId(), id -> {
+                MerchantApi.SellerView seller = sellers.computeIfAbsent(g.sellerId(), id -> {
                     try {
-                        return merchants.getSeller(id).name();
+                        return merchants.getSeller(id);
                     } catch (RuntimeException e) {
                         return null;
                     }
                 });
-                out.add(groupComponent(g, index, name, ctx));
+                out.add(groupComponent(g, index, seller, ctx));
                 for (CheckoutApi.CheckoutLineView l : g.lines()) {
                     out.add(lineComponent(r, l));
                 }
@@ -347,13 +347,13 @@ public class CheckoutPageAssembler {
 
         /** 店铺分组头：序号、商家与店铺名、履约方式、发货地与包邮凑单提示。 */
         private PageView.Component groupComponent(
-                CheckoutApi.SplitGroupView g, int index, String name, PageContext ctx) {
+                CheckoutApi.SplitGroupView g, int index, MerchantApi.SellerView seller, PageContext ctx) {
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("groupKey", g.groupKey());
             d.put("index", index);
             d.put("sellerId", String.valueOf(g.sellerId()));
-            d.put("shopName", g.shopName() != null ? g.shopName() : name);
-            d.put("selfOperated", g.sellerId() == MerchantApi.SELF_SELLER_ID);
+            d.put("shopName", CartPageAssembler.sellerName(g.shopName(), seller));
+            d.put("selfOperated", seller != null && seller.selfOperated());
             d.put("fulfillmentType", g.fulfillmentType());
             d.put("deliveryBy", g.deliveryBy());
             // 发货地按请求语言（中国站“浙江省发货”，美国站“Ships from NJ”；cn-#55），没有仓库州省时沿用交易给的英文兜底

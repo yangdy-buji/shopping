@@ -386,7 +386,10 @@ class SellerOnboardingService implements SellerOnboardingApi {
     @Override
     public Optional<String> licenseFile(long sellerId) {
         SellerRow seller = sellers.selectById(sellerId);
-        if (!SiteContext.chinaSite() || seller == null || !THIRD_PARTY.equals(seller.type)) {
+        if (!SiteContext.chinaSite()
+                || seller == null
+                || !THIRD_PARTY.equals(seller.type)
+                || seller.cooperationMode != CooperationMode.MARKETPLACE) {
             return Optional.empty();
         }
         return approved(sellerId)

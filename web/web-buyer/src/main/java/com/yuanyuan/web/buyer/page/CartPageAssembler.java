@@ -200,19 +200,19 @@ public class CartPageAssembler {
 
         public List<PageView.Component> provide(CartApi.CartResult r, PageContext ctx) {
             List<PageView.Component> out = new ArrayList<>();
-            Map<Long, String> names = new HashMap<>();
+            Map<Long, MerchantApi.SellerView> sellers = new HashMap<>();
             for (CartApi.CartShopGroup g : r.groups()) {
-                String name = names.computeIfAbsent(g.sellerId(), id -> {
+                MerchantApi.SellerView seller = sellers.computeIfAbsent(g.sellerId(), id -> {
                     try {
-                        return merchants.getSeller(id).name();
+                        return merchants.getSeller(id);
                     } catch (RuntimeException e) {
                         return null;
                     }
                 });
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("sellerId", String.valueOf(g.sellerId()));
-                data.put("shopName", g.shopName() != null ? g.shopName() : name);
-                data.put("selfOperated", g.sellerId() == MerchantApi.SELF_SELLER_ID);
+                data.put("shopName", sellerName(g.shopName(), seller));
+                data.put("selfOperated", seller != null && seller.selfOperated());
                 data.put("promotionHints", CartPageAssembler.hints(g, ctx, i18n));
                 Map<String, String> attrs = r.sellerAttrs().get(g.sellerId());
                 data.put("deliveryNote", attrs == null ? null : attrs.get("plat.delivery_note"));
@@ -321,5 +321,10 @@ public class CartPageAssembler {
             return List.of(
                     giftMessage, component("summary", "summary", data, actions(all, "cart", null, "SELECT_ALL")));
         }
+    }
+
+    /** 店铺名；没有店铺名时用商家名。 */
+    static String sellerName(String shopName, MerchantApi.SellerView seller) {
+        return shopName != null || seller == null ? shopName : seller.name();
     }
 }

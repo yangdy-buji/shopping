@@ -282,7 +282,7 @@
   "微信支付收款由店长开通和查看。": "Only the store owner can set up and view WeChat Pay.",
   "微信支付正在审核": "WeChat Pay is reviewing your application",
   "必填": "Required",
-  "必须有营业执照，审核通过后会按规定向买家公示。支持 PDF 和图片，每个 10 MB 以内。": "A business license is required. Once approved, it is shown to buyers as the law requires. PDF or images, up to 10 MB each.",
+  "必须有营业执照；平台入驻商家的执照审核通过后会向买家公示。支持 PDF 和图片，每个 10 MB 以内。": "A business license is required. For marketplace sellers it is shown to buyers once approved. PDF or images, up to 10 MB each.",
   "快递公司": "Carrier",
   "快递公司名称": "Carrier name",
   "快递揽收前、发货后 24 小时内可以改一次。": "You can change it once, before the carrier picks it up and within 24 hours of shipping.",

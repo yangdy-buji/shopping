@@ -80,7 +80,12 @@ class OrderController {
     OrderResponses.OrderDetailResponse detailOf(long userId, String orderNo) {
         OrderDetailView d = orders.detail(userId, orderNo);
         return OrderResponses.OrderDetailResponse.of(
-                d, this::reason, aftersales.orderProgress(d.orderNo()), aftersaleEntries(d), pickupOf(userId, d));
+                d,
+                this::reason,
+                aftersales.orderProgress(d.orderNo()),
+                aftersaleEntries(d),
+                pickupOf(userId, d),
+                !orders.marketplace(userId, d.parentOrderNo()));
     }
 
     private PickupResponses.PickupInfoResponse pickupOf(long userId, OrderDetailView d) {

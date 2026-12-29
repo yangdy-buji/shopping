@@ -238,4 +238,4 @@
 
 ## 商家执照与自营标识（变更 iteration-5 #1073）
 - `product/SellerLicenseController`：公开接口，只跳转到审核通过的营业执照，其他情况一律 404
-- `selfOperated`：商品报价、购物车与结算分组、订单详情都带；只有平台自营为 true，联营也是 false
+- `selfOperated`：商品报价、购物车与结算分组、订单详情都带；自营和联营为 true（卖家是平台），平台入驻为 false；订单取下单时的合作模式

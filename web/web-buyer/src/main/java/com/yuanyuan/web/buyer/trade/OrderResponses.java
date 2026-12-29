@@ -3,7 +3,6 @@ package com.yuanyuan.web.buyer.trade;
 import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
-import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.CheckoutApi;
@@ -241,20 +240,22 @@ final class OrderResponses {
             PickupResponses.PickupInfoResponse pickup,
             boolean selfOperated) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
-            return of(d, reasons, java.util.Optional.empty(), List.of(), null);
+            return of(d, reasons, java.util.Optional.empty(), List.of(), null, true);
         }
 
         /**
          * @param aftersale 售后给出的进行中进度（{@code AftersaleQueryApi.orderProgress}）
          * @param entries 售后给出的入口（{@code AftersaleQueryApi.orderEntries}），并在交易的动作之后
          * @param pickup 门店自提的备货与取货信息（cn-#144）；其他订单为 null
+         * @param selfOperated 下单时是自营或联营（iteration-5 #1073）
          */
         static OrderDetailResponse of(
                 OrderDetailView d,
                 Function<ActionView, String> reasons,
                 java.util.Optional<OrderAftersaleProgress> aftersale,
                 List<ActionView> entries,
-                PickupResponses.PickupInfoResponse pickup) {
+                PickupResponses.PickupInfoResponse pickup,
+                boolean selfOperated) {
             return new OrderDetailResponse(
                     d.orderNo(),
                     d.parentOrderNo(),
@@ -282,7 +283,7 @@ final class OrderResponses {
                     d.parentOrderCount(),
                     TradeMoney.of(d.parentPayAmount()),
                     pickup,
-                    d.sellerId() == MerchantApi.SELF_SELLER_ID);
+                    selfOperated);
         }
     }
 

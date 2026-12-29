@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.product;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
@@ -222,6 +223,7 @@ class ProductPageAssembler {
         Map<Long, Integer> pool = credentials.isEmpty() ? Map.of() : fulfillment.credentialAvailability(credentials);
         Map<Long, String> shopNames = new HashMap<>();
         Map<Long, Optional<SellerInfo>> sellers = new HashMap<>();
+        Map<Long, Boolean> selfOperated = new HashMap<>();
         return briefs.stream()
                 .map(b -> {
                     EffectivePriceView p = priceByOffer.get(b.offerId());
@@ -257,13 +259,19 @@ class ProductPageAssembler {
                             b.pickupOnly(),
                             sellers.computeIfAbsent(b.sellerId(), this::sellerInfo)
                                     .orElse(null),
-                            b.sellerId() == MerchantApi.SELF_SELLER_ID);
+                            selfOperated.computeIfAbsent(b.sellerId(), this::selfOperated));
                 })
                 .toList();
     }
 
-    private Optional<SellerInfo> sellerInfo(long sellerId) {
+    private boolean selfOperated(long sellerId) {
         return sellerId == MerchantApi.SELF_SELLER_ID
+                || merchants.getSeller(sellerId).selfOperated();
+    }
+
+    /** 第三方商家的公示信息。中国站联营的卖家是平台，不公示供货商。 */
+    private Optional<SellerInfo> sellerInfo(long sellerId) {
+        return sellerId == MerchantApi.SELF_SELLER_ID || (SiteContext.chinaSite() && selfOperated(sellerId))
                 ? Optional.empty()
                 : onboarding
                         .disclosure(sellerId)

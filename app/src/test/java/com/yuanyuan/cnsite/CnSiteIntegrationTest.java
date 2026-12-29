@@ -2098,7 +2098,9 @@ class CnSiteIntegrationTest {
                                     "BUSINESS_LICENSE", license, "license.pdf"))));
             assertThat(onboarding.licenseFile(s)).as("not approved yet").isEmpty();
             onboarding.review(a.applicationId(), true, null, 1L);
-            assertThat(onboarding.licenseFile(s)).contains(license);
+            assertThat(onboarding.licenseFile(s))
+                    .as("only marketplace sellers show their license")
+                    .isEqualTo(s == seller ? java.util.Optional.of(license) : java.util.Optional.empty());
         }
 
         var page = http.send(
