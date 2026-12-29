@@ -51,6 +51,14 @@
           },
           {
             "in": "query",
+            "name": "sellerId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -13976,6 +13984,30 @@
         ]
       }
     },
+    "/api/admin/v1/merchant/seller-options": {
+      "get": {
+        "operationId": "merchantSellerOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SellerOption"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "第三方商家的 id 与名称（不含自营）；没有商家时为空",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
     "/api/admin/v1/merchant/sellers": {
       "get": {
         "operationId": "merchantSellers",
@@ -15745,6 +15777,14 @@
           {
             "in": "query",
             "name": "tag",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sellerId",
             "required": false,
             "schema": {
               "type": "string"
@@ -29709,6 +29749,9 @@
           "riskFlag": {
             "type": "string"
           },
+          "sellerId": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -42056,6 +42099,9 @@
           "payAmount": {
             "$ref": "#/components/schemas/OrderMoney"
           },
+          "sellerId": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -42092,6 +42138,9 @@
             "type": "string"
           },
           "product": {
+            "type": "string"
+          },
+          "sellerId": {
             "type": "string"
           },
           "size": {
@@ -45495,6 +45544,9 @@
           "budget": {
             "$ref": "#/components/schemas/PromoMoney"
           },
+          "crossSeller": {
+            "type": "boolean"
+          },
           "distribution": {
             "type": "string"
           },
@@ -45584,6 +45636,9 @@
           },
           "budget": {
             "$ref": "#/components/schemas/PromoMoney"
+          },
+          "crossSeller": {
+            "type": "boolean"
           },
           "distribution": {
             "type": "string"
@@ -49453,6 +49508,17 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerOption": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sellerId": {
             "type": "string"
           }
         }

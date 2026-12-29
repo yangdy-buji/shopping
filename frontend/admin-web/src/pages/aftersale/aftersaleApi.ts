@@ -23,11 +23,11 @@ export interface ItemAmountInput {
 /** 员工录入的金额 → 金额对象；币种由页面按站点币种给（siteCurrency，中国站人民币）。 */
 const money = (amount: string, currency: string): AfsMoney => ({ amount, currency });
 
-/** 售后异常队列接口（员工以自营商家视角；写操作带 Idempotency-Key）。 */
+/** 售后异常队列接口（自营与第三方商家的单都在这里；写操作带 Idempotency-Key）。 */
 export const aftersaleAdminApi = {
-  list: (queue: string, keyword: string | undefined, page: number) =>
+  list: (queue: string, keyword: string | undefined, page: number, sellerId?: string) =>
     request<AfsPage>(
-      `${base}?queue=${encodeURIComponent(queue)}&page=${page}&size=20${keyword ? `&keyword=${encodeURIComponent(keyword)}` : ""}`,
+      `${base}?queue=${encodeURIComponent(queue)}&page=${page}&size=20${keyword ? `&keyword=${encodeURIComponent(keyword)}` : ""}${sellerId ? `&sellerId=${encodeURIComponent(sellerId)}` : ""}`,
     ),
   detail: (no: string) => request<AfsDetail>(`${base}/${encodeURIComponent(no)}`),
   preview: (no: string, items: ItemAmountInput[], freight: string | undefined, currency: string) =>

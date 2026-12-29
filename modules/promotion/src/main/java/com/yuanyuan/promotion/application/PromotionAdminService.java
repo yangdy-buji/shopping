@@ -360,6 +360,7 @@ public class PromotionAdminService implements PromotionAdminApi {
         t.returnOnRefund = cmd.returnOnRefund();
         t.budget = PromoSupport.amount(cmd.budget());
         t.bearer = (cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer()).name();
+        t.crossSeller = cmd.crossSeller();
         t.termsVersion = cmd.termsVersion() == null || cmd.termsVersion().isBlank() ? "v1" : cmd.termsVersion();
     }
 
@@ -445,7 +446,8 @@ public class PromotionAdminService implements PromotionAdminApi {
                 t.termsVersion,
                 Bearer.valueOf(t.bearer),
                 TemplateStatus.valueOf(t.status),
-                t.version);
+                t.version,
+                Boolean.TRUE.equals(t.crossSeller));
     }
 
     CouponTemplateRow templateOf(Long sellerId, Long id) {

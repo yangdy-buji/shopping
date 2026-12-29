@@ -30,6 +30,7 @@ public interface PromotionQueryApi {
     /**
      * 搜索按产品建索引，offer 级范围换算成所属产品（一期自营一个产品一个 offer，换算等价）。
      *
+     * @param sellerId 所属卖家；{@link #ALL_SELLERS} = 全站商家（平台券，变更 iteration-5 #1067）
      * @param label 买家可见的活动说明（与活动标签同一文案，如 “Save $10 on $150+”），不是运营填写的活动名
      * @param includeSalePrice 特价商品是否参与；搜索索引不区分特价，仅供展示说明，是否计入门槛以购物车计价为准
      * @param scope 原始适用范围（排除优先，包含取并集，各集合为空表示不限）
@@ -45,6 +46,9 @@ public interface PromotionQueryApi {
             ScopeRule scope,
             Set<Long> offerProductIds,
             Set<Long> excludedOfferProductIds) {
+
+        public static final long ALL_SELLERS = 0;
+
         public QualifyingScopeView {
             offerProductIds = offerProductIds == null ? Set.of() : Set.copyOf(offerProductIds);
             excludedOfferProductIds = excludedOfferProductIds == null ? Set.of() : Set.copyOf(excludedOfferProductIds);

@@ -185,7 +185,8 @@ final class PromotionAdminDtos {
             Boolean returnOnRefund,
             PromoMoney budget,
             String bearer,
-            String termsVersion) {
+            String termsVersion,
+            Boolean crossSeller) {
 
         AudienceRule audience() {
             return Boolean.TRUE.equals(newBuyerOnly) ? new AudienceRule(true, Set.of(), true) : null;
@@ -223,7 +224,8 @@ final class PromotionAdminDtos {
             String bearer,
             String termsVersion,
             String status,
-            int version) {
+            int version,
+            boolean crossSeller) {
 
         static PromoTemplateItem of(PromotionAdminApi.CouponTemplateView v) {
             CouponValidity val = v.validity();
@@ -255,7 +257,8 @@ final class PromotionAdminDtos {
                     v.bearer().name(),
                     v.termsVersion(),
                     v.status().name(),
-                    v.version());
+                    v.version(),
+                    v.crossSeller());
         }
     }
 

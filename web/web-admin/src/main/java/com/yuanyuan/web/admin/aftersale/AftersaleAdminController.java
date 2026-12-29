@@ -10,6 +10,7 @@ import static com.yuanyuan.web.admin.aftersale.AftersaleAdminDtos.requestId;
 import com.yuanyuan.aftersale.api.AftersaleAdminApi;
 import com.yuanyuan.aftersale.api.AftersaleError;
 import com.yuanyuan.aftersale.api.AftersaleListQuery;
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.aftersale.api.AftersaleQueue;
 import com.yuanyuan.aftersale.api.AftersaleSellerApi;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
@@ -28,6 +29,7 @@ import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.trade.api.OpsOrderApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.user.api.RiskAdminApi;
@@ -74,17 +76,19 @@ import org.springframework.web.bind.annotation.RestController;
  * 管理后台“售后处理（异常队列）”（管理后台 #11）：政策外与未收到货待审核、到仓验收、补发、拦截失败、退款失败；审核前退款试算（四层上限与拆分）、
  * 同意 / 拒绝 / 协商 / 验收 / 卖家主动退款 / 代客创建（强制退款需 aftersale:force_refund）/ 退款失败重试；售后超时配置与按单号重放；
  * 买家退款风险与滥用名单解除。权限：aftersale:handle（验收另开放 aftersale:inspect）；写操作与 AuditApi 同一事务（TransactionTemplate）。
- * 一期自营 sellerId = 1。响应 record 以 Afs 前缀命名，id 与金额以字符串收发。
+ * 第三方商家的售后也在这里处理（变更 iteration-5 #1067）：商家 id 由售后单或订单解析，时间线记为平台操作，审计记所属商家。响应 record 以 Afs 前缀命名，id 与金额以字符串收发。
  */
 @Tag(name = "admin-aftersale")
 @RestController
 @RequestMapping("/api/admin/v1/aftersales")
 class AftersaleAdminController {
 
-    private static final long SELLER = MerchantApi.SELF_SELLER_ID;
+    private static final long SELF = MerchantApi.SELF_SELLER_ID;
 
     private final AftersaleSellerApi seller;
     private final AftersaleAdminApi admin;
+    private final AftersaleQueryApi query;
+    private final OpsOrderApi orders;
     private final RiskAdminApi risk;
     private final AuditApi audit;
     private final TransactionTemplate tx;
@@ -92,11 +96,15 @@ class AftersaleAdminController {
     AftersaleAdminController(
             AftersaleSellerApi seller,
             AftersaleAdminApi admin,
+            AftersaleQueryApi query,
+            OpsOrderApi orders,
             RiskAdminApi risk,
             AuditApi audit,
             TransactionTemplate tx) {
         this.seller = seller;
         this.admin = admin;
+        this.query = query;
+        this.orders = orders;
         this.risk = risk;
         this.audit = audit;
         this.tx = tx;
@@ -115,10 +123,11 @@ class AftersaleAdminController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String orderNo,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sellerId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        PageResult<AftersaleSummaryView> r = seller.list(
-                SELLER,
+        PageResult<AftersaleSummaryView> r = admin.list(
+                sellerId == null || sellerId.isBlank() ? null : id(sellerId),
                 new AftersaleListQuery(
                         status == null || status.isBlank() ? List.of() : List.of(enumOf(AftersaleStatus.class, status)),
                         type == null || type.isBlank() ? null : enumOf(AftersaleType.class, type),
@@ -135,7 +144,7 @@ class AftersaleAdminController {
     @GetMapping("/{aftersaleNo}")
     @RequirePermission({Permissions.AFTERSALE_HANDLE, Permissions.AFTERSALE_INSPECT})
     AfsDetail detail(@PathVariable String aftersaleNo) {
-        return AfsDetail.of(seller.detail(SELLER, aftersaleNo));
+        return AfsDetail.of(seller.detail(sellerOf(aftersaleNo), aftersaleNo));
     }
 
     @Operation(summary = "退款试算（只读）：按件上限、行可退余额、运费余额、支付单可退与组件拆分；超限在 violation 中说明")
@@ -143,7 +152,7 @@ class AftersaleAdminController {
     @RequirePermission({Permissions.AFTERSALE_HANDLE, Permissions.AFTERSALE_INSPECT})
     AfsPreview preview(@PathVariable String aftersaleNo, @RequestBody(required = false) AfsPreviewRequest req) {
         AftersaleSellerApi.RefundPreviewView v = seller.previewRefund(new AftersaleSellerApi.RefundPreviewQuery(
-                SELLER,
+                sellerOf(aftersaleNo),
                 aftersaleNo,
                 req == null ? null : amountList(req.approvedItems()),
                 req == null || req.refundFreight() == null
@@ -181,6 +190,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = sellerOf(aftersaleNo);
         AfsApproveRequest r = req == null ? new AfsApproveRequest(null, null, null, null, null) : req;
         return audited(
                 http,
@@ -190,14 +200,15 @@ class AftersaleAdminController {
                 Map.of(),
                 () -> seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
                         requestId(key),
-                        SELLER,
+                        owner,
                         p.accountId(),
                         aftersaleNo,
                         amountList(r.approvedItems()),
                         r.refundFreight() == null ? null : r.refundFreight().toMoney(),
                         r.returnMethod() == null ? null : enumOf(ReturnMethod.class, r.returnMethod()),
                         r.returnWarehouseId() == null ? null : id(r.returnWarehouseId()),
-                        Boolean.TRUE.equals(r.reshipWithReturn()))));
+                        Boolean.TRUE.equals(r.reshipWithReturn()),
+                        owner != SELF)));
     }
 
     @Operation(operationId = "adminAftersaleRedoService", summary = "已完成服务的质量问题：安排免费重新上门，售后单关闭（SERVICE_REDONE）")
@@ -209,6 +220,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = sellerOf(aftersaleNo);
         return audited(
                 http,
                 p,
@@ -216,7 +228,7 @@ class AftersaleAdminController {
                 aftersaleNo,
                 Map.of(),
                 () -> seller.redoService(new AftersaleSellerApi.RedoServiceCommand(
-                        requestId(key), SELLER, p.accountId(), aftersaleNo, req.reason())));
+                        requestId(key), owner, p.accountId(), aftersaleNo, req.reason(), owner != SELF)));
     }
 
     @Operation(summary = "拒绝（须填理由；买家可修改重提或联系客服）")
@@ -228,6 +240,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = sellerOf(aftersaleNo);
         return audited(
                 http,
                 p,
@@ -235,7 +248,13 @@ class AftersaleAdminController {
                 aftersaleNo,
                 Map.of(),
                 () -> seller.reject(new AftersaleSellerApi.RejectAftersaleCommand(
-                        requestId(key), SELLER, p.accountId(), aftersaleNo, req.reason(), req.evidenceFileKeys())));
+                        requestId(key),
+                        owner,
+                        p.accountId(),
+                        aftersaleNo,
+                        req.reason(),
+                        req.evidenceFileKeys(),
+                        owner != SELF)));
     }
 
     @Operation(summary = "协商留言或提出新金额（不改变状态；internalNote 只内部可见）")
@@ -247,6 +266,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = sellerOf(aftersaleNo);
         return audited(
                 http,
                 p,
@@ -255,14 +275,15 @@ class AftersaleAdminController {
                 Map.of(),
                 () -> seller.negotiate(new AftersaleSellerApi.NegotiateCommand(
                         requestId(key),
-                        SELLER,
+                        owner,
                         p.accountId(),
                         aftersaleNo,
                         req.message(),
                         req.proposedAmount() == null
                                 ? null
                                 : req.proposedAmount().toMoney(),
-                        Boolean.TRUE.equals(req.internalNote()))));
+                        Boolean.TRUE.equals(req.internalNote()),
+                        owner != SELF)));
     }
 
     @Operation(summary = "到仓验收（分级、按行调低金额、赠品是否退回、回补可售的行）；MISMATCH 视为拒绝并转客服")
@@ -274,6 +295,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = sellerOf(aftersaleNo);
         Map<Long, Boolean> gifts = new HashMap<>();
         if (req.giftReturned() != null) {
             req.giftReturned().forEach((k, v) -> gifts.put(id(k), v));
@@ -290,7 +312,7 @@ class AftersaleAdminController {
                 Map.of("result", String.valueOf(req.result())),
                 () -> seller.inspect(new AftersaleSellerApi.InspectCommand(
                         requestId(key),
-                        SELLER,
+                        owner,
                         p.accountId(),
                         aftersaleNo,
                         enumOf(InspectResult.class, req.result()),
@@ -302,7 +324,8 @@ class AftersaleAdminController {
                                         .map(AftersaleAdminDtos::id)
                                         .toList(),
                         gifts,
-                        lowered.isEmpty() ? null : lowered)));
+                        lowered.isEmpty() ? null : lowered,
+                        owner != SELF)));
     }
 
     @Operation(summary = "卖家主动退款（缺货、无法发货）：只适用未发出的行，先拦截后退款")
@@ -313,6 +336,7 @@ class AftersaleAdminController {
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             HttpServletRequest http) {
         SessionPrincipal p = Auth.admin(http);
+        long owner = orders.detail(req.orderNo()).sellerId();
         return audited(
                 http,
                 p,
@@ -321,12 +345,13 @@ class AftersaleAdminController {
                 Map.of(),
                 () -> seller.initiateRefund(new AftersaleSellerApi.SellerInitiateRefundCommand(
                         requestId(key),
-                        SELLER,
+                        owner,
                         p.accountId(),
                         req.orderNo(),
                         items(req.items()),
                         req.reasonCode(),
-                        req.description())));
+                        req.description(),
+                        owner != SELF)));
     }
 
     @Operation(
@@ -519,6 +544,13 @@ class AftersaleAdminController {
 
     // ---------------------------------------------------------------- 工具
 
+    /** 售后单所属商家：平台可以处理任何商家的单（变更 iteration-5 #1067）。 */
+    private long sellerOf(String aftersaleNo) {
+        return query.find(aftersaleNo)
+                .orElseThrow(() -> new BizException(AftersaleError.AFTERSALE_NOT_FOUND))
+                .sellerId();
+    }
+
     private AfsResult audited(
             HttpServletRequest http,
             SessionPrincipal p,
@@ -541,7 +573,7 @@ class AftersaleAdminController {
                 null,
                 "ADMIN",
                 p.accountId(),
-                SELLER,
+                query.find(targetId).map(AftersaleSummaryView::sellerId).orElse(SELF),
                 action,
                 "AFTERSALE",
                 targetId,

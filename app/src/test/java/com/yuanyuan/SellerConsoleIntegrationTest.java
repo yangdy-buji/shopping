@@ -256,6 +256,19 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
             ok(owner.send(
                     "POST", SELLER + "/aftersales/" + aftersaleNo + "/approve", Map.of("returnMethod", "BUYER_SELF")));
         }
+        // 平台在商家的单上留言：商家看到的是平台说的（变更 iteration-5 #1067）
+        ok(admin.send(
+                "POST",
+                "/api/admin/v1/aftersales/" + aftersaleNo + "/negotiate",
+                Map.of("message", "Platform note " + tag, "internalNote", false)));
+        assertThat(ok(owner.get(SELLER + "/aftersales/" + aftersaleNo))
+                        .get("timeline")
+                        .toString())
+                .contains("Platform note " + tag, "PLATFORM");
+        assertThat(ok(admin.send("POST", "/api/admin/v1/aftersales/" + aftersaleNo + "/refund-preview", Map.of()))
+                        .get("valid")
+                        .asBoolean())
+                .isTrue();
         ok(buyer.send(
                 "POST",
                 "/api/buyer/v1/aftersales/" + aftersaleNo + "/return-shipment",
@@ -299,8 +312,109 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
         assertThat(ok(owner.get(SELLER + "/settlement/balance")).toString()).contains("USD");
     }
 
+    /** 平台券用在商家商品上、平台代商家退款（变更 iteration-5 #1067）。 */
     @Test
     @Order(5)
+    void platformCouponIsSubsidisedAndThePlatformCanRefundForTheSeller() throws Exception {
+        String own = coupon("Own " + tag, "3.00", false);
+        String site = coupon("Site " + tag, "4.00", true);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            String claimable = ok(buyer.get("/api/buyer/v1/coupons/claimable?offerId=" + offerId))
+                    .toString();
+            assertThat(claimable).contains("Site " + tag).doesNotContain("Own " + tag);
+        });
+        for (String t : List.of(own, site)) {
+            ok(buyer.send("POST", "/api/buyer/v1/coupons/claim", Map.of("templateId", t)));
+        }
+        String no = placeAndPay(1);
+        assertThat(jdbc.sql("SELECT discount_amount FROM trade_order WHERE order_no = ?")
+                        .param(no)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("4.00");
+        // 平台出的 4 元补给商家：收入仍是 20 加运费 5，扣点按 25 算
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            JsonNode entries = ok(owner.get(SELLER + "/settlement/entries?orderNo=" + no));
+            assertThat(sum(entries, "income")).as(entries.toString()).isEqualByComparingTo("25.00");
+            assertThat(sum(entries, "commission")).isEqualByComparingTo("2.50");
+        });
+
+        // 后台订单按商家筛选
+        JsonNode orders =
+                ok(admin.send("POST", "/api/admin/v1/orders/search", Map.of("sellerId", sellerId, "orderNo", no)));
+        assertThat(orders.at("/items/0/sellerId").asString()).isEqualTo(sellerId);
+        assertThat(ok(admin.send("POST", "/api/admin/v1/orders/search", Map.of("sellerId", "1", "orderNo", no)))
+                        .get("total")
+                        .asLong())
+                .isZero();
+        assertThat(ok(admin.get("/api/admin/v1/merchant/seller-options")).toString())
+                .contains("\"" + sellerId + "\"");
+
+        // 平台代商家退款：商家看得到是平台操作，审计记在商家名下
+        String item =
+                ok(owner.get(SELLER + "/orders/" + no)).at("/lines/0/itemId").asString();
+        String refund = ok(admin.send(
+                        "POST",
+                        "/api/admin/v1/aftersales/seller-refunds",
+                        Map.of(
+                                "orderNo",
+                                no,
+                                "items",
+                                List.of(Map.of("itemId", item, "quantity", "1")),
+                                "reasonCode",
+                                "OUT_OF_STOCK",
+                                "description",
+                                "Seller unreachable")))
+                .get("aftersaleNo")
+                .asString();
+        String list = "/api/admin/v1/aftersales?queue=ALL&orderNo=" + no + "&sellerId=";
+        assertThat(ok(admin.get(list + sellerId)).at("/items/0/sellerId").asString())
+                .isEqualTo(sellerId);
+        assertThat(ok(admin.get(list + "1")).get("total").asLong()).isZero();
+        assertThat(ok(admin.get("/api/admin/v1/aftersales/" + refund))
+                        .at("/summary/sellerId")
+                        .asString())
+                .isEqualTo(sellerId);
+        assertThat(ok(owner.get(SELLER + "/aftersales/" + refund))
+                        .get("timeline")
+                        .toString())
+                .contains("PLATFORM");
+        assertThat(jdbc.sql("SELECT seller_id FROM operation_log WHERE action = 'aftersale:seller-refund'"
+                                + " AND target_id = ?")
+                        .param(refund)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(sellerId);
+        error(admin.get("/api/admin/v1/aftersales/AS-NOPE"), 404, "AFTERSALE_NOT_FOUND");
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            JsonNode entries = ok(owner.get(SELLER + "/settlement/entries?orderNo=" + no));
+            assertThat(sum(entries, "income")).as(entries.toString()).isEqualByComparingTo("0");
+            assertThat(sum(entries, "commission")).isEqualByComparingTo("0");
+        });
+        for (String t : List.of(own, site)) {
+            ok(admin.send("POST", "/api/admin/v1/promotion/templates/" + t + "/status", Map.of("status", "ENDED")));
+        }
+    }
+
+    String coupon(String name, String amount, boolean crossSeller) throws Exception {
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("name", name);
+        t.put("type", "AMOUNT_OFF");
+        t.put("purpose", "MARKETING");
+        t.put("faceValue", usd(amount));
+        t.put("validityType", "RELATIVE");
+        t.put("validDays", 30);
+        t.put("distribution", "CLAIM");
+        t.put("budget", usd("1000.00"));
+        t.put("bearer", "PLATFORM");
+        t.put("crossSeller", crossSeller);
+        String id = adminId("/api/admin/v1/promotion/templates", t);
+        ok(admin.send("POST", "/api/admin/v1/promotion/templates/" + id + "/status", Map.of("status", "ACTIVE")));
+        return id;
+    }
+
+    @Test
+    @Order(6)
     void suspensionTakesEverythingOffTheShelf() throws Exception {
         ok(status(sellerId, "SUSPENDED"));
         assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")

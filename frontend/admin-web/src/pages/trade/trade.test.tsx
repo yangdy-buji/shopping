@@ -45,6 +45,27 @@ describe("交易后台", () => {
     vi.unstubAllGlobals();
   });
 
+  it("有第三方商家时显示商家列，可按商家筛选（变更 iteration-5 #1067）", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/orders/search", body: { ...page, items: page.items.map((o) => ({ ...o, sellerId: "7" })) } },
+      { path: "/api/admin/v1/orders/S1/remarks", body: [] },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: { ...detail, sellerId: "7" } },
+      { path: "/api/admin/v1/merchant/seller-options", body: [{ sellerId: "7", name: "Mug House" }] },
+    );
+    renderPage(<OrdersPage />);
+    expect(await screen.findByText("Mug House")).toBeTruthy();
+    fireEvent.mouseDown(await screen.findByLabelText("商家"));
+    fireEvent.click(await screen.findByTitle("自营"));
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === "/api/admin/v1/orders/search" && (c.body as { sellerId?: string })?.sellerId === "1")).toBe(true),
+    );
+    expect(screen.getByRole("link", { name: /导出 CSV/ }).getAttribute("href")).toContain("sellerId=1");
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    await waitFor(() => expect(screen.getAllByText("Mug House").length).toBeGreaterThan(1));
+  });
+
   it("订单详情展示 FTC 延迟通知的同意状态与来源（变更 iteration-5 #175）", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/orders/search", body: page },

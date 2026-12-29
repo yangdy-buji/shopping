@@ -3,6 +3,7 @@ package com.yuanyuan.aftersale.application;
 import com.yuanyuan.aftersale.api.AftersaleAction;
 import com.yuanyuan.aftersale.api.AftersaleAdminApi;
 import com.yuanyuan.aftersale.api.AftersaleError;
+import com.yuanyuan.aftersale.api.AftersaleListQuery;
 import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleSummaryView;
@@ -19,6 +20,7 @@ import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.TimeoutConfigRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
@@ -72,6 +74,12 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
         this.reviews = reviews;
         this.entries = entries;
         this.facts = facts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResult<AftersaleSummaryView> list(Long sellerId, AftersaleListQuery query) {
+        return AftersaleQueries.search(store, views, null, sellerId, query, true);
     }
 
     @Override

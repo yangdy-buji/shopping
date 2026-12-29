@@ -160,6 +160,9 @@ final class PromotionRules {
             throw invalid("totalQuantity", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "totalQuantity"));
         }
         Bearer bearer = cmd.bearer() == null ? Bearer.PLATFORM : cmd.bearer();
+        if (cmd.crossSeller() && (bearer != Bearer.PLATFORM || cmd.type() == CouponType.SHIPPING_OFF)) {
+            throw invalid("crossSeller", MessageText.variant(PromotionError.PROMO_RULE_INVALID, "crossSeller"));
+        }
         if (purpose == CouponPurpose.MARKETING
                 && bearer == Bearer.PLATFORM
                 && (cmd.budget() == null || !cmd.budget().isPositive())) {

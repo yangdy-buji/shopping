@@ -111,7 +111,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                     templates.stream().map(t -> PromoSupport.scope(t.scope)).toList();
             LineFacts facts = catalog.facts(List.of(line), scopes).get(line.lineKey());
             templates = templates.stream()
-                    .filter(t -> t.sellerId.equals(line.sellerId())
+                    .filter(t -> (Boolean.TRUE.equals(t.crossSeller) || t.sellerId.equals(line.sellerId()))
                             && ScopeMatcher.matches(PromoSupport.scope(t.scope), line, facts))
                     .toList();
         }
@@ -335,7 +335,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
         ScopeRule scope = PromoSupport.scope(t.scope);
         return java.util.Optional.of(new QualifyingScopeView(
                 t.id,
-                t.sellerId,
+                Boolean.TRUE.equals(t.crossSeller) ? QualifyingScopeView.ALL_SELLERS : t.sellerId,
                 null,
                 t.name,
                 true,

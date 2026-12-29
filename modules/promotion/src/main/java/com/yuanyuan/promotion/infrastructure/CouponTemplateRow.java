@@ -40,6 +40,7 @@ public class CouponTemplateRow {
     public BigDecimal budget;
     public BigDecimal usedAmount;
     public String bearer;
+    public Boolean crossSeller;
     public String termsVersion;
     public String status;
     public Integer budgetAlerted;

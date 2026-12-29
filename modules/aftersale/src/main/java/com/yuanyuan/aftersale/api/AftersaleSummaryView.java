@@ -11,6 +11,7 @@ import java.util.List;
  * @param riskFlag DEST_MISMATCH / TRACKING_REUSED，正常为空
  * @param actions 买家可执行动作（与详情同一个 AftersaleActionPolicy）；后台视图为空
  * @param firstItemImage 首个商品行下单时的商品图
+ * @param sellerId 所属商家（变更 iteration-5 #1067）；旧签名为 0
  */
 public record AftersaleSummaryView(
         String aftersaleNo,
@@ -28,7 +29,8 @@ public record AftersaleSummaryView(
         boolean policyIn,
         String riskFlag,
         List<String> actions,
-        String firstItemImage) {
+        String firstItemImage,
+        long sellerId) {
 
     public AftersaleSummaryView {
         actions = actions == null ? List.of() : List.copyOf(actions);
@@ -66,6 +68,7 @@ public record AftersaleSummaryView(
                 policyIn,
                 riskFlag,
                 List.of(),
-                null);
+                null,
+                0);
     }
 }

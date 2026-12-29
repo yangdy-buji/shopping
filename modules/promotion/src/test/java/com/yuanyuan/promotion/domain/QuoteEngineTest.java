@@ -139,6 +139,34 @@ class QuoteEngineTest {
                 true);
     }
 
+    /** 平台券：所有商家的商品都能用（变更 iteration-5 #1067）。 */
+    static CouponCandidate crossSeller(long couponId, String face, String threshold, ScopeRule scope, boolean stack) {
+        CouponCandidate c = amountOff(couponId, face, threshold);
+        return new CouponCandidate(
+                c.couponId(),
+                c.templateId(),
+                null,
+                1L,
+                c.name(),
+                c.type(),
+                c.faceValue(),
+                null,
+                null,
+                c.threshold(),
+                scope,
+                stack,
+                Bearer.PLATFORM,
+                c.purpose(),
+                c.validFrom(),
+                c.validTo(),
+                c.status(),
+                null,
+                2,
+                null,
+                true,
+                true);
+    }
+
     static QuoteEngine.Input input(
             QuoteMode mode,
             List<QuoteLine> lines,
@@ -1098,5 +1126,58 @@ class QuoteEngineTest {
         assertThat(ScopeMatcher.matches(exTag, service, null)).isFalse();
         ScopeRule ft = new ScopeRule(Set.of("VOUCHER"), null, null, null, null, null, null, null, null, false, true);
         assertThat(ScopeMatcher.matches(ft, goods, null)).isFalse();
+    }
+
+    @Nested
+    class CrossSellerCoupon {
+
+        final List<QuoteLine> twoSellers =
+                List.of(line("A", 1L, 1, "60.00", 1, false), line("B", 2L, 2, "40.00", 1, false));
+
+        @Test
+        void ownSellerCouponStaysOnItsSeller() {
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CONFIRM,
+                    twoSellers,
+                    List.of(),
+                    List.of(),
+                    List.of(amountOff(7, "10.00", "0")),
+                    new Selection(7L, null, false, null)));
+            assertThat(sum(r, PromoKind.COUPON, "A")).isEqualTo(Money.usd("10.00"));
+            assertThat(sum(r, PromoKind.COUPON, "B")).isEqualTo(Money.zero());
+        }
+
+        @Test
+        void platformCouponSpreadsOverAllSellersAndCountsTheThresholdTogether() {
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CONFIRM,
+                    twoSellers,
+                    List.of(),
+                    List.of(),
+                    List.of(crossSeller(7, "10.00", "100.00", ALL, true)),
+                    new Selection(7L, null, false, null)));
+            assertThat(sum(r, PromoKind.COUPON, "A")).isEqualTo(Money.usd("6.00"));
+            assertThat(sum(r, PromoKind.COUPON, "B")).isEqualTo(Money.usd("4.00"));
+            assertThat(r.lineAllocations()).allMatch(a -> a.bearer() == Bearer.PLATFORM);
+        }
+
+        @Test
+        void nonStackableCouponDropsOnlyThePromosOfSellersItCovers() {
+            ScopeRule onlyB = new ScopeRule(null, null, null, Set.of(20L), null, null, null, null, null, false, true);
+            List<PromotionRule> promos = List.of(
+                    threshold(1, 1L, ALL, true, 0, null, "10.00", "3.00"),
+                    threshold(2, 2L, ALL, true, 0, null, "10.00", "2.00"));
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CONFIRM,
+                    twoSellers,
+                    List.of(),
+                    promos,
+                    List.of(crossSeller(7, "10.00", "0", onlyB, false)),
+                    new Selection(7L, null, false, null)));
+            assertThat(sum(r, PromoKind.COUPON, "A")).isEqualTo(Money.zero());
+            assertThat(sum(r, PromoKind.COUPON, "B")).isEqualTo(Money.usd("10.00"));
+            assertThat(sum(r, PromoKind.ORDER_PROMO, "A")).isEqualTo(Money.usd("3.00"));
+            assertThat(sum(r, PromoKind.ORDER_PROMO, "B")).isEqualTo(Money.zero());
+        }
     }
 }

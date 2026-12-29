@@ -42,6 +42,7 @@ type FormValues = ScopeFormValues & {
   returnOnRefund?: boolean;
   budget?: string;
   bearer: string;
+  crossSeller?: boolean;
 };
 
 /** 表单 → 接口请求。接口按整份覆盖，表单里没有的字段（用途、规则版本、部分范围条件）从编辑前的模板带回。 */
@@ -70,6 +71,7 @@ export function toTemplateRequest(v: FormValues, china = false, initial?: Templa
     returnOnRefund: v.returnOnRefund !== false,
     budget: money(v.budget),
     bearer: v.bearer,
+    crossSeller: !!v.crossSeller && v.bearer === "PLATFORM" && v.type !== "SHIPPING_OFF",
   };
 }
 
@@ -134,6 +136,7 @@ export function TemplatesTab({ creating, onCreated }: CreateProps) {
               <Space size={4}>
                 {t.purpose === "COMPENSATION" ? <Tag color="purple">{tr("赔付券")}</Tag> : DISTRIBUTION[t.distribution ?? ""]}
                 {t.newBuyerOnly && <Tag>{tr("新人")}</Tag>}
+                {t.crossSeller && <Tag color="blue">{tr("全站可用")}</Tag>}
               </Space>
             ),
           },
@@ -198,6 +201,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
   const [saving, setSaving] = useState(false);
   const type = Form.useWatch("type", form) ?? initial?.type ?? "AMOUNT_OFF";
   const validityType = Form.useWatch("validityType", form) ?? initial?.validityType ?? "RELATIVE";
+  const bearer = Form.useWatch("bearer", form) ?? initial?.bearer ?? "PLATFORM";
   const save = async () => {
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
@@ -236,6 +240,7 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
           returnOnRefund: initial?.returnOnRefund ?? true,
           budget: initial?.budget?.amount,
           bearer: initial?.bearer ?? "PLATFORM",
+          crossSeller: initial?.crossSeller,
           ...scopeFormValues(initial?.scope),
         }}
       >
@@ -340,6 +345,11 @@ function TemplateModal({ initial, onClose, onSaved }: { initial?: TemplateItem; 
           <Form.Item name="returnOnRefund" valuePropName="checked">
             <Checkbox>{tr("整单退款时返还")}</Checkbox>
           </Form.Item>
+          {bearer === "PLATFORM" && type !== "SHIPPING_OFF" && (
+            <Form.Item name="crossSeller" valuePropName="checked">
+              <Checkbox>{tr("所有商家的商品都能用（优惠由平台补给商家）")}</Checkbox>
+            </Form.Item>
+          )}
         </Space>
       </Form>
     </Modal>

@@ -11,6 +11,7 @@ import java.util.List;
  * @param promisedShipBy 承诺发货时间（迭代 3 起有值）
  * @param bizCode 子单业务身份编码（平台 SPI 计划 A3）
  * @param itemSummary 商品摘要：第一个商品行的标题（不含赠品），列表直接看出买了什么（后台验收 2026-12-18 D3）；没有商品行为空
+ * @param sellerId 所属商家（变更 iteration-5 #1067）
  */
 public record SellerOrderRowView(
         String orderNo,
@@ -24,4 +25,5 @@ public record SellerOrderRowView(
         Instant promisedShipBy,
         String bizCode,
         String itemSummary,
-        List<String> tags) {}
+        List<String> tags,
+        long sellerId) {}

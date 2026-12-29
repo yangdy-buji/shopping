@@ -169,3 +169,7 @@
 
 ## 自提单的限制（变更 cn-#148、#149）
 - `application/PickupLimits`：展示（AftersaleEligibility）与执行（申请、未收到货、退差价）共用；只限买家，客服强制退款不受限。判定来自履约 `PickupApi.orders`
+
+## 多商家（变更 iteration-5 #1067）
+- `AftersaleAdminApi.list(sellerId 可空, query)`：平台看全部商家；`AftersaleSummaryView.sellerId`（旧签名构造器为 0）
+- `AftersaleSellerApi` 的写命令末尾带 `byPlatform`（旧签名构造器为 false）：平台员工代第三方商家处理时时间线记 PLATFORM；自营单仍记 SELLER

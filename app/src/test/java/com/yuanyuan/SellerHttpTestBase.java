@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.AccountFlowIntegrationTest.CapturingEmailSender;
+import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.common.storage.S3ObjectStorage;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.HttpCookie;
@@ -107,10 +109,19 @@ abstract class SellerHttpTestBase {
     @Autowired
     CapturingEmailSender mail;
 
+    @Autowired
+    ObjectStorage storage;
+
     final JsonMapper json = JsonMapper.builder().build();
     static final Map<Integer, CookieManager> ADMIN_SESSIONS = new ConcurrentHashMap<>();
 
     Browser admin;
+
+    /** 桶由启动线程异步创建，第一次上传可能早于建桶完成；先确认桶可用再开始。 */
+    @BeforeAll
+    void bucketReady() {
+        await().atMost(Duration.ofSeconds(30)).until(((S3ObjectStorage) storage)::ensureBucket);
+    }
 
     @BeforeAll
     void loginAdmin() throws Exception {
