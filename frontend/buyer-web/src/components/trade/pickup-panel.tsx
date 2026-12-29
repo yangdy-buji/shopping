@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { dayNameOf, hoursText } from "@/lib/opening-hours";
 import { tradeApi, type PickupCode, type PickupInfo } from "@/lib/trade";
+import { StorePlace } from "./store-place";
 
 /** 按门店所在时区（站点业务日时区）写时刻。 */
 export function usePickupTime(): (at: string | undefined) => string {
@@ -75,6 +76,15 @@ export function PickupPanel({ orderNo, orderStatus, canceling = false, pickup, o
           <span className="font-medium">{pickup.storeName}</span>
           {pickup.storeAddress && <span className="block">{pickup.storeAddress}</span>}
           {pickup.note && <span className="block text-ink-muted">{pickup.note}</span>}
+          {pickup.storeAddress && (
+            <StorePlace
+              name={pickup.storeName ?? ""}
+              address={pickup.storeAddress}
+              longitude={pickup.storePlace?.longitude}
+              latitude={pickup.storePlace?.latitude}
+              photos={pickup.storePlace?.photos}
+            />
+          )}
         </dd>
         {pickup.storePhone && (
           <>

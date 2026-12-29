@@ -11633,6 +11633,26 @@
           },
           "storePhone": {
             "type": "string"
+          },
+          "storePlace": {
+            "$ref": "#/components/schemas/PickupPlaceResponse"
+          }
+        }
+      },
+      "PickupPlaceResponse": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -13418,6 +13438,9 @@
             "type": "string"
           },
           "servicePhone": {
+            "type": "string"
+          },
+          "storeMapKey": {
             "type": "string"
           },
           "taxInclusive": {

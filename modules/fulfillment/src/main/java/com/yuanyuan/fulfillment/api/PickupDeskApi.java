@@ -94,8 +94,17 @@ public interface PickupDeskApi {
         }
     }
 
-    /** @param token 标签二维码的令牌，只在这里返回一次，库里只存哈希 */
-    record PickupLabel(String deliveryNo, String pickupNo, String token, int packageCount, Instant holdUntil) {
+    /**
+     * @param token 标签二维码的令牌，只在这里返回一次，库里只存哈希
+     * @param selfService 买家可以扫标签自助取件（备好时门店开着自助、没有要补的差价）；标签据此印“用微信扫一扫”
+     */
+    record PickupLabel(
+            String deliveryNo,
+            String pickupNo,
+            String token,
+            int packageCount,
+            Instant holdUntil,
+            boolean selfService) {
         @Override
         public String toString() {
             return "PickupLabel[deliveryNo=" + deliveryNo + "]";

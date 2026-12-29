@@ -291,6 +291,9 @@ public class CheckoutPageAssembler {
                     s.cancelUntil() == null ? null : s.cancelUntil().toString());
             m.put("selfMaxAmount", money(s.selfMaxAmount()));
             m.put("note", s.note());
+            m.put("longitude", s.place().longitude());
+            m.put("latitude", s.place().latitude());
+            m.put("photos", s.place().photos());
             return m;
         }
     }

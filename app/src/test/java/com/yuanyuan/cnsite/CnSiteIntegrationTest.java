@@ -3522,7 +3522,19 @@ class CnSiteIntegrationTest {
                 java.util.Set.of(java.time.LocalDate.parse("2027-02-06")));
         long warehouse = 990144L;
         var on = new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
-                hours, null, warehouse, true, true, 90, "进门左手边货架");
+                hours,
+                null,
+                warehouse,
+                true,
+                true,
+                90,
+                "进门左手边货架",
+                null,
+                null,
+                new com.yuanyuan.merchant.api.MerchantApi.StorePlace(
+                        new java.math.BigDecimal("119.978"),
+                        new java.math.BigDecimal("30.247"),
+                        List.of("product/2026/12/1.jpg")));
         var saved = merchants.saveStore(storeCommand(null, null, "0571-88888888", on));
         assertThat(saved.displayAddress()).isEqualTo("浙江省杭州市余杭区文一西路 1 号");
         assertThat(merchants.getStores(List.of(saved.id())).getFirst().pickup()).isEqualTo(on);
@@ -3608,7 +3620,13 @@ class CnSiteIntegrationTest {
                         true,
                         true,
                         30,
-                        null)));
+                        null,
+                        null,
+                        null,
+                        new com.yuanyuan.merchant.api.MerchantApi.StorePlace(
+                                new java.math.BigDecimal("119.978"),
+                                new java.math.BigDecimal("30.247"),
+                                List.of("product/2026/12/9.jpg")))));
 
         java.util.function.IntFunction<com.yuanyuan.trade.api.CheckoutApi.CheckoutResult> buy =
                 n -> checkout.createSession(new com.yuanyuan.trade.api.CheckoutApi.CreateSessionCommand(
@@ -3646,6 +3664,10 @@ class CnSiteIntegrationTest {
             assertThat(delivery.pickup().selected()).isFalse();
             assertThat(delivery.pickup().reason()).isNull();
             assertThat(delivery.pickup().selfService()).isTrue();
+            // 门店地图位置与照片随门店资料给买家（cn-#151）
+            var place = delivery.pickup().store().place();
+            assertThat(place.longitude() + "," + place.latitude()).isEqualTo("119.978000,30.247000");
+            assertThat(place.photos()).singleElement().asString().endsWith("product/2026/12/9.jpg");
             assertThat(delivery.warnings()).anyMatch(w -> w.code().equals("ADDRESS_REQUIRED"));
 
             // 商品打了“不支持自提”标签：不能选；撤标后恢复

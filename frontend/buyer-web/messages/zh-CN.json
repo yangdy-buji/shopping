@@ -1587,6 +1587,18 @@
       "qualifiesFreeShipping": "已满足包邮条件（以结算为准）。",
       "qualifiesFreeStandardShipping": "已满足标准配送包邮条件（以结算为准）。"
     },
+    "storePlace": {
+      "mapAlt": "{store}的位置地图，点开看大图",
+      "amap": "高德地图导航",
+      "tencent": "腾讯地图导航",
+      "copy": "复制地址",
+      "copied": "地址已复制",
+      "copyFailed": "没有复制成功，请长按上面的地址复制",
+      "frontPhoto": "{store}门头照",
+      "photo": "{store}照片 {n}",
+      "enlarge": "放大查看：{photo}",
+      "close": "关闭"
+    },
     "fulfillMode": {
       "title": "怎么收货",
       "delivery": "快递配送",
@@ -2026,7 +2038,7 @@
       "staffed": "店员在店时间",
       "closed": "临时停业：{dates}",
       "to": "至",
-      "selfHow": "到店后扫包裹标签上的二维码自助取走，也可以把取货码给店员。",
+      "selfHow": "到店后用微信“扫一扫”扫包裹标签上的二维码自助取走，也可以把取货码给店员。",
       "staffHow": "到店后把取货码给店员取货。",
       "showCode": "显示取货码",
       "hideCode": "收起取货码",

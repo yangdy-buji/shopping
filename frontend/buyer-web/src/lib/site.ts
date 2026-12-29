@@ -82,6 +82,8 @@ export interface SiteParams {
   brandWordmark?: string;
   /** 站点品牌名（站点身份的 settings.brand.name，用户 2026-12-17：品牌按业务身份配置）：文案里的 {siteBrand} 按它替换。 */
   brandName: string;
+  /** 自提门店小地图的腾讯位置服务 key（sys_config site.map.tencent-key，cn-#151）；没有时不显示小地图。 */
+  storeMapKey?: string;
 }
 
 export interface SiteFooterInfo {
@@ -227,6 +229,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         taxInclusive: typeof s?.taxInclusive === "boolean" ? s.taxInclusive : DEFAULT_SITE_PARAMS.taxInclusive,
         brandWordmark: text(s?.brandWordmark) ?? DEFAULT_SITE_PARAMS.brandWordmark,
         brandName: text(s?.brandName) ?? DEFAULT_SITE_PARAMS.brandName,
+        storeMapKey: s?.storeMapKey && /^[A-Z0-9]{5}(-[A-Z0-9]{5}){5}$/.test(s.storeMapKey) ? s.storeMapKey : undefined,
       },
       footer: {
         icpNo: text(s?.icpNo),

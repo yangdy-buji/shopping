@@ -1151,5 +1151,18 @@
   "允许买家自助扫码取件": "Allow self-service pickup by QR code",
   "店员在店时间": "Staffed hours",
   "代取和超过金额上限的订单要由店员交货，买家会看到店员在店时间。": "Staff must hand over orders collected by someone else or above the amount limit. Buyers see the staffed hours.",
-  "取货说明": "Pickup note"
+  "取货说明": "Pickup note",
+  "请用微信扫一扫，自助取件": "Scan with WeChat to pick up",
+  "地图位置（经度,纬度）": "Map location (longitude,latitude)",
+  "请填“经度,纬度”，例如 119.978000,30.247000": "Enter longitude,latitude, for example 119.978000,30.247000",
+  "去高德地图选点，复制坐标": "Pick a point in Amap and copy its coordinates",
+  "在地图上核对这个点": "Check this point on the map",
+  "门店照片": "Store photos",
+  "最多 3 张，第一张是门头照；其余可以拍小区入口、货架位置": "Up to 3. The first is the storefront; the others can show the entrance or the shelf",
+  "门头照": "Storefront",
+  "门店照片 {{n}}": "Store photo {{n}}",
+  "设为门头照": "Make storefront",
+  "删除门店照片 {{n}}": "Delete store photo {{n}}",
+  "上传门头照": "Upload storefront photo",
+  "上传照片": "Upload photo"
 }

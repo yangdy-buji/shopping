@@ -139,6 +139,7 @@ public interface MerchantApi {
      * @param note 取货说明（给买家看）
      * @param cutoffTime 每日截单时间：与 readyTime 一起设置时按“当天截单、次日到货”算可取时间，不再用 prepMinutes；都为 null 表示店里有现货
      * @param readyTime 到货日几点后可取
+     * @param place 地图位置与照片，不为 null（没设为 {@link StorePlace#NONE}）
      */
     record PickupSettings(
             OpeningHours businessHours,
@@ -149,8 +150,10 @@ public interface MerchantApi {
             Integer prepMinutes,
             String note,
             java.time.LocalTime cutoffTime,
-            java.time.LocalTime readyTime) {
+            java.time.LocalTime readyTime,
+            StorePlace place) {
         public PickupSettings {
+            place = place == null ? StorePlace.NONE : place;
             businessHours = businessHours == null ? OpeningHours.none() : businessHours;
             staffedHours = staffedHours == null ? OpeningHours.none() : staffedHours;
         }
@@ -164,6 +167,29 @@ public interface MerchantApi {
                 Integer prepMinutes,
                 String note) {
             this(businessHours, staffedHours, warehouseId, enabled, selfServiceEnabled, prepMinutes, note, null, null);
+        }
+
+        public PickupSettings(
+                OpeningHours businessHours,
+                OpeningHours staffedHours,
+                Long warehouseId,
+                boolean enabled,
+                boolean selfServiceEnabled,
+                Integer prepMinutes,
+                String note,
+                java.time.LocalTime cutoffTime,
+                java.time.LocalTime readyTime) {
+            this(
+                    businessHours,
+                    staffedHours,
+                    warehouseId,
+                    enabled,
+                    selfServiceEnabled,
+                    prepMinutes,
+                    note,
+                    cutoffTime,
+                    readyTime,
+                    null);
         }
 
         /** 预计可取时间，结算页、建单与截单判断共用；一直停业返回 null。 */
@@ -189,6 +215,28 @@ public interface MerchantApi {
 
         public static PickupSettings off() {
             return new PickupSettings(null, null, null, false, false, null, null);
+        }
+    }
+
+    /**
+     * 门店的地图位置与照片（变更 cn-#151）。
+     *
+     * @param longitude 经度，gcj02（高德、腾讯地图同一坐标系），6 位小数；与 latitude 一起有或一起没有
+     * @param latitude 纬度，gcj02
+     * @param photoKeys 照片的对象 key，最多 3 张，第一张是门头照；不为 null
+     */
+    record StorePlace(java.math.BigDecimal longitude, java.math.BigDecimal latitude, List<String> photoKeys) {
+
+        public static final StorePlace NONE = new StorePlace(null, null, null);
+
+        public StorePlace {
+            longitude = degrees(longitude);
+            latitude = degrees(latitude);
+            photoKeys = photoKeys == null ? List.of() : List.copyOf(photoKeys);
+        }
+
+        private static java.math.BigDecimal degrees(java.math.BigDecimal v) {
+            return v == null ? null : v.setScale(6, java.math.RoundingMode.HALF_UP);
         }
     }
 }

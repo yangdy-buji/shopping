@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { data, findAction, toAction, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { StorePlace } from "./store-place";
 import { dayNameOf, hoursText } from "@/lib/opening-hours";
 
 interface PickupStore {
@@ -21,6 +22,10 @@ interface PickupStore {
   cancelUntil?: string;
   selfMaxAmount?: MoneyData;
   note?: string;
+  /** 地图坐标（gcj02）与门店照片，cn-#151 */
+  longitude?: string;
+  latitude?: string;
+  photos?: string[];
 }
 
 interface FulfillModeData {
@@ -104,6 +109,7 @@ function StoreInfo({ store, selfService }: { store: PickupStore; selfService: bo
     <div className="space-y-1 text-sm" data-testid="pickup-store">
       <p className="text-[15px] font-semibold">{store.name}</p>
       <p>{address}</p>
+      <StorePlace name={store.name} address={address} longitude={store.longitude} latitude={store.latitude} photos={store.photos} />
       {store.phone && <p>{t("phone")} <a className="text-brand-600 underline" href={`tel:${store.phone}`}>{store.phone}</a></p>}
       {hoursText(store.businessHours, dayName, t("to")).map((h) => (
         <p key={h} className="text-ink-muted">{h}</p>

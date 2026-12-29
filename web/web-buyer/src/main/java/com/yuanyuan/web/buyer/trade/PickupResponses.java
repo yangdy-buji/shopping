@@ -23,6 +23,7 @@ final class PickupResponses {
      * @param cancelUntil 买家可以自己取消到什么时候（门店截单）；不限为 null。按钮能不能点仍以 actions 的 CANCEL_AFTER_PAY 为准
      * @param businessHours MONDAY … SUNDAY → ["09:00-18:00"]，没有的日子不营业
      * @param staffedHours 店员在店时间，结构同上
+     * @param storePlace 门店的地图位置与照片；没有门店资料为 null
      */
     record PickupInfoResponse(
             String status,
@@ -45,7 +46,8 @@ final class PickupResponses {
             boolean cancelNeedsStoreCheck,
             String dueAmount,
             Instant closedUncollectedAt,
-            Instant cancelUntil) {
+            Instant cancelUntil,
+            PickupPlaceResponse storePlace) {
         static PickupInfoResponse of(BuyerPickupApi.PickupInfo p) {
             return new PickupInfoResponse(
                     p.status(),
@@ -68,7 +70,19 @@ final class PickupResponses {
                     p.cancelNeedsStoreCheck(),
                     p.due() == null ? null : p.due().amount().toPlainString(),
                     p.closedUncollectedAt(),
-                    p.cancelUntil());
+                    p.cancelUntil(),
+                    PickupPlaceResponse.of(p.place()));
+        }
+    }
+
+    /**
+     * @param longitude 经度（gcj02，高德、腾讯、微信地图通用），十进制字符串；没设坐标为 null，与 latitude 一起
+     * @param latitude 纬度（gcj02）
+     * @param photos 门店照片地址，第一张是门头照；没有为空数组
+     */
+    record PickupPlaceResponse(String longitude, String latitude, List<String> photos) {
+        static PickupPlaceResponse of(com.yuanyuan.fulfillment.api.PickupApi.PickupPlace p) {
+            return p == null ? null : new PickupPlaceResponse(p.longitude(), p.latitude(), p.photos());
         }
     }
 

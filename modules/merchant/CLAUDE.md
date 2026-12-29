@@ -30,7 +30,7 @@
 - 测试 `application/MerchantServiceTest`（门店校验、canRedeemAt）
 
 ## 门店自提（变更 cn-#144，设计 24 页 §5）
-- `StoreView` / `SaveStoreCommand` 追加区县、区划代码、电话与 `PickupSettings`（营业时间、店员在店时间、关联发货点、自提与自助开关、备货时长、取货说明）；`SaveStoreCommand.pickup` 为 null 时保留已有设置
+- `StoreView` / `SaveStoreCommand` 追加区县、区划代码、电话与 `PickupSettings`（营业时间、店员在店时间、关联发货点、自提与自助开关、备货时长、取货说明、地图位置与照片 `StorePlace`，cn-#151）；`SaveStoreCommand.pickup` 为 null 时保留已有设置
 - `OpeningHours`：营业中判定、按营业时间累计备货时长、保留到第 N 个营业日关门；库内 JSON 由 `OpeningHoursJson` 读写
 - 中国站地址要 6 位区划代码、不要邮编，`state` 存省级名称；美国站校验不变
 - `warehouse_id` 只存库存仓库编号，一个发货点只属于一家门店（唯一键）；仓库是否存在、是否启用由 web-admin 校验（本模块不依赖库存）

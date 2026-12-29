@@ -14029,6 +14029,37 @@
         ]
       }
     },
+    "/api/admin/v1/merchant/stores/photos/uploads": {
+      "post": {
+        "operationId": "storeCreatePhotoUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "签发门店照片预签名上传地址（浏览器直传，PUT 时带相同 Content-Type）",
+        "tags": [
+          "admin-store"
+        ]
+      }
+    },
     "/api/admin/v1/merchant/stores/pickup-warehouses": {
       "get": {
         "operationId": "pickupWarehouses",
@@ -42561,6 +42592,9 @@
           },
           "scanUrl": {
             "type": "string"
+          },
+          "selfService": {
+            "type": "boolean"
           }
         }
       },
@@ -49876,6 +49910,17 @@
           }
         }
       },
+      "StorePhoto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "StorePickup": {
         "type": "object",
         "properties": {
@@ -49889,8 +49934,20 @@
           "enabled": {
             "type": "boolean"
           },
+          "latitude": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          },
           "note": {
             "type": "string"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorePhoto"
+            }
           },
           "prepMinutes": {
             "type": "integer",
@@ -49947,6 +50004,21 @@
           },
           "zip": {
             "type": "string"
+          }
+        }
+      },
+      "StoreUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -865,7 +865,12 @@ class PickupDesk implements PickupDeskApi {
 
     private static PickupLabel label(PickupOrderRow po, String token) {
         return new PickupLabel(
-                po.deliveryNo, no(po.pickupSeq), token, po.packageCount, FulfillmentStore.instant(po.holdUntil));
+                po.deliveryNo,
+                no(po.pickupSeq),
+                token,
+                po.packageCount,
+                FulfillmentStore.instant(po.holdUntil),
+                Boolean.TRUE.equals(po.selfService) && po.dueAmount == null);
     }
 
     /** 序号 → 取货号：0 → A-001，999 → B-001。 */

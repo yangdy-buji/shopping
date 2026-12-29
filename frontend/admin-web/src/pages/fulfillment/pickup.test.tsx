@@ -236,11 +236,18 @@ describe("门店自提（cn-#144）", () => {
   });
 
   it("标签每件打印一张，不含买家信息", () => {
-    printLabels(label, "余杭店", "<svg></svg>");
+    printLabels({ ...label, selfService: false }, "余杭店", "<svg></svg>");
     const frame = document.querySelector("iframe") as HTMLIFrameElement;
     const pages = Array.from(frame.contentDocument!.querySelectorAll("section")).map((x) => x.textContent);
     expect(pages).toEqual(["余杭店A-0011 / 2", "余杭店A-0012 / 2"]);
     expect(frame.contentDocument!.querySelectorAll("svg")).toHaveLength(2);
+    frame.remove();
+  });
+
+  it("能自助取件的标签写明用微信扫（cn-#151）", () => {
+    printLabels({ ...label, selfService: true }, "余杭店", "<svg></svg>");
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    expect(frame.contentDocument!.querySelector("section")?.textContent).toBe("余杭店A-0011 / 2请用微信扫一扫，自助取件");
     frame.remove();
   });
 });

@@ -15,7 +15,9 @@ import com.yuanyuan.merchant.infrastructure.SellerRow;
 import com.yuanyuan.merchant.infrastructure.ShopMapper;
 import com.yuanyuan.merchant.infrastructure.ShopRow;
 import com.yuanyuan.merchant.infrastructure.StoreMapper;
+import com.yuanyuan.merchant.infrastructure.StorePhotosJson;
 import com.yuanyuan.merchant.infrastructure.StoreRow;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
@@ -24,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,11 @@ class MerchantService implements MerchantApi {
 
     /** 备货时长上限：按营业时间累计 10 天。 */
     static final int MAX_PREP_MINUTES = 10 * 24 * 60;
+
+    static final int MAX_PHOTOS = 3;
+
+    /** 商品图片上传接口签发的 key（公开读）。 */
+    static final Pattern PHOTO_KEY = Pattern.compile("product/\\d{4}/\\d{2}/\\d+\\.(jpg|png|webp)");
 
     static final Set<String> STORE_STATUS = Set.of("ACTIVE", "DISABLED");
 
@@ -160,7 +168,9 @@ class MerchantService implements MerchantApi {
                     .set("pickup_prep_minutes", r.pickupPrepMinutes)
                     .set("pickup_note", r.pickupNote)
                     .set("pickup_cutoff_time", r.pickupCutoffTime)
-                    .set("pickup_ready_time", r.pickupReadyTime);
+                    .set("pickup_ready_time", r.pickupReadyTime)
+                    .set("longitude", r.longitude)
+                    .set("latitude", r.latitude);
         }
         int n;
         try {
@@ -201,6 +211,9 @@ class MerchantService implements MerchantApi {
         r.pickupNote = trimToNull(p.note());
         r.pickupCutoffTime = p.cutoffTime();
         r.pickupReadyTime = p.readyTime();
+        r.longitude = p.place().longitude();
+        r.latitude = p.place().latitude();
+        r.photos = StorePhotosJson.write(p.place().photoKeys());
     }
 
     /**
@@ -273,6 +286,25 @@ class MerchantService implements MerchantApi {
         if (p.note() != null && p.note().trim().length() > 255) {
             throw invalid("merchant.storePickupNote");
         }
+        validatePlace(p.place());
+    }
+
+    /** 坐标须成对且落在中国范围内（经纬度填反也会被拦下）；照片最多 3 张，只收图片上传接口签发的 key。 */
+    private static void validatePlace(StorePlace place) {
+        if ((place.longitude() == null) != (place.latitude() == null)
+                || (place.longitude() != null
+                        && (!between(place.longitude(), 73, 136) || !between(place.latitude(), 3, 54)))) {
+            throw invalid("merchant.storeLocation");
+        }
+        if (place.photoKeys().size() > MAX_PHOTOS
+                || place.photoKeys().stream()
+                        .anyMatch(k -> !PHOTO_KEY.matcher(k).matches())) {
+            throw invalid("merchant.storePhotos");
+        }
+    }
+
+    private static boolean between(BigDecimal v, int min, int max) {
+        return v.compareTo(BigDecimal.valueOf(min)) >= 0 && v.compareTo(BigDecimal.valueOf(max)) <= 0;
     }
 
     private static BizException invalid(String variant) {
@@ -312,6 +344,7 @@ class MerchantService implements MerchantApi {
                         r.pickupPrepMinutes,
                         r.pickupNote,
                         r.pickupCutoffTime,
-                        r.pickupReadyTime));
+                        r.pickupReadyTime,
+                        new StorePlace(r.longitude, r.latitude, StorePhotosJson.read(r.photos))));
     }
 }
