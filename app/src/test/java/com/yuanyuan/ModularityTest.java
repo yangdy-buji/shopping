@@ -54,6 +54,7 @@ class ModularityTest {
             "channel-ai",
             "web-buyer",
             "web-admin",
+            "web-seller",
             "web-open",
             "web-hook",
             "web-b2b");

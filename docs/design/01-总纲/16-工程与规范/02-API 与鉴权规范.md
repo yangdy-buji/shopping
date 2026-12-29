@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | /api/buyer/v1/… | web-buyer | 买家端 buyer-web | 买家会话（部分接口允许游客，如浏览、游客购物车） |
 | /api/admin/v1/… | web-admin | 管理后台 admin-web | 员工会话 + MFA + RBAC |
+| /api/seller/v1/… | web-seller | 商家后台 | 商家员工会话 Cookie `SHOP_SELLER_SID`（邮箱验证码登录）+ `seller:` 权限点；没有声明权限的接口默认拒绝；商家 id 只取会话（iteration-5 #1065） |
 | /open/listing/v1/…、/mcp | web-open | 商家的 Agent、脚本 | 商家 API Key（规范与技能包公开只读） |
 | /webhooks/{渠道}/… | web-hook | Stripe、EasyPost、外部客服工具 | 各渠道签名（接入包按连接验签：支付 `/webhooks/payment/{code}/{连接 id}`、客服工具 `/webhooks/support/{code}/{连接 id}`，旧路径为默认连接的别名，平台 SPI 计划 M5、M2） |
 | /api/b2b/v1/… | web-b2b | B2B 官网（Cloudflare Pages Function 同源转发，浏览器不直连） | 边缘密钥 `X-Edge-Key`；匿名或采购商会话 Cookie `SHOP_B2B_SID`（见 §11） |

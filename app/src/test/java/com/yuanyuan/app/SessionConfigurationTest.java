@@ -38,6 +38,13 @@ class SessionConfigurationTest {
                 .isEqualTo(SessionConfiguration.BUYER_COOKIE);
     }
 
+    @Test
+    void sellerPathsUseTheSellerCookieWhateverTheSpelling() {
+        for (String uri : List.of("/api/seller/v1/staff", "/api/seller;x/v1/staff", "/api/%73eller/v1/staff")) {
+            assertThat(SessionConfiguration.cookieFor(get(uri))).isEqualTo(SessionConfiguration.SELLER_COOKIE);
+        }
+    }
+
     /** B2B 采购商会话用自己的 Cookie；写法变体同样，不会读写买家或员工的 Cookie。 */
     @Test
     void b2bPathsUseTheB2bCookieWhateverTheSpelling() {

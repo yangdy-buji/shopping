@@ -87,6 +87,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/cs/complaints", "cs:complaint|cs:ip_notice", "cs:complaint|cs:ip_notice"],
   ["/cs/settings", "cs:settings", "cs:settings"],
   ["/settlement/ledger", "settlement:read", "settlement:read"],
+  ["/merchant/sellers", "merchant:manage|merchant:review", "merchant:manage|merchant:review"],
   ["/settlement/sellers", "settlement:read", "settlement:read"],
   ["/settlement/reports", "settlement:read", "settlement:read"],
   ["/settlement/reconciliation", "settlement:read", "settlement:read"],
@@ -137,7 +138,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
     expect(MENU.map((g) => g.children!.map((c) => c.label))).toEqual([
       ["工作台", "待我处理", "交易", "客服", "商品", "库存与仓储", "营销与导购"],
       ["商机与客户", "在线接待", "站点内容"],
-      ["供应链", "智能选品"],
+      ["供应链", "智能选品", "入驻商家"],
       ["资金与结算", "支付", "风控"],
       ["平台配置", "系统设置"],
     ]);

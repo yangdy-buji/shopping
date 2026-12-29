@@ -13976,6 +13976,349 @@
         ]
       }
     },
+    "/api/admin/v1/merchant/sellers": {
+      "get": {
+        "operationId": "merchantSellers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pendingOnly",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSellerJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "第三方商家列表；有资料待审核的排在前面",
+        "tags": [
+          "merchant-sellers"
+        ]
+      },
+      "post": {
+        "operationId": "merchantSellerInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteSellerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "邀请商家：建商家与店长账号并发邀请邮件",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/applications/{applicationId}/payout": {
+      "post": {
+        "operationId": "merchantApplicationPayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "applicationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPayout"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "审核时查看完整收款账号（记审计）",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/applications/{applicationId}/review": {
+      "post": {
+        "operationId": "merchantSellerReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "applicationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewSellerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "审核资料；首次通过即开店，退回必须写原因（商家可见）",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/{sellerId}": {
+      "get": {
+        "operationId": "merchantSeller",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商家详情：资料提交记录与员工；收款账号只有后四位",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/{sellerId}/document": {
+      "get": {
+        "operationId": "merchantApplicationDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDocumentUrl"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看资质材料（10 分钟有效）",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/{sellerId}/payout": {
+      "post": {
+        "operationId": "merchantSellerPayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerPayout"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "线下打款时查看商家当前的完整收款账号（记审计）",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/{sellerId}/resend-invite": {
+      "post": {
+        "operationId": "merchantSellerResendInvite",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "给还没登录过的店长重发邀请邮件",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
+    "/api/admin/v1/merchant/sellers/{sellerId}/status": {
+      "post": {
+        "operationId": "merchantSellerStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeSellerStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerDetailJson"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "暂停、恢复商家，或取消还没通过审核的邀请",
+        "tags": [
+          "merchant-sellers"
+        ]
+      }
+    },
     "/api/admin/v1/merchant/stores": {
       "get": {
         "operationId": "list_3",
@@ -33959,6 +34302,17 @@
           "newPassword"
         ]
       },
+      "ChangeSellerStatusRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ChannelRowResponse": {
         "type": "object",
         "properties": {
@@ -39422,6 +39776,28 @@
           }
         }
       },
+      "InviteSellerRequest": {
+        "type": "object",
+        "properties": {
+          "cooperationMode": {
+            "type": "string",
+            "enum": [
+              "SELF",
+              "CONSIGNMENT",
+              "MARKETPLACE"
+            ]
+          },
+          "ownerEmail": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "sellerName": {
+            "type": "string"
+          }
+        }
+      },
       "InvoiceView": {
         "type": "object",
         "properties": {
@@ -42698,6 +43074,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SellerEntryJson"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultSellerJson": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerJson"
             }
           },
           "page": {
@@ -46730,6 +47129,17 @@
           }
         }
       },
+      "ReviewSellerRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
       "RiskAddBlockRequest": {
         "type": "object",
         "properties": {
@@ -48713,6 +49123,35 @@
           }
         }
       },
+      "SellerAddress": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          }
+        }
+      },
       "SellerAdjustmentJson": {
         "type": "object",
         "properties": {
@@ -48743,6 +49182,37 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "SellerApplicationAdminJson": {
+        "type": "object",
+        "properties": {
+          "applicationId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/SellerProfile"
+          },
+          "reviewNote": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -48840,6 +49310,48 @@
           }
         }
       },
+      "SellerDetailJson": {
+        "type": "object",
+        "properties": {
+          "applications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerApplicationAdminJson"
+            }
+          },
+          "seller": {
+            "$ref": "#/components/schemas/SellerJson"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerStaffAdminJson"
+            }
+          }
+        }
+      },
+      "SellerDocument": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerDocumentUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "SellerEntryJson": {
         "type": "object",
         "properties": {
@@ -48909,6 +49421,130 @@
             "type": "string"
           },
           "sellerName": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerJson": {
+        "type": "object",
+        "properties": {
+          "cooperationMode": {
+            "type": "string",
+            "enum": [
+              "SELF",
+              "CONSIGNMENT",
+              "MARKETPLACE"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pendingApplicationId": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerPayout": {
+        "type": "object",
+        "properties": {
+          "accountHolder": {
+            "type": "string"
+          },
+          "accountNo": {
+            "type": "string"
+          },
+          "bankCode": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerProfile": {
+        "type": "object",
+        "properties": {
+          "businessAddress": {
+            "$ref": "#/components/schemas/SellerAddress"
+          },
+          "businessType": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SellerDocument"
+            }
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "payout": {
+            "$ref": "#/components/schemas/SellerPayout"
+          },
+          "registrationNo": {
+            "type": "string"
+          },
+          "returnAddress": {
+            "$ref": "#/components/schemas/SellerAddress"
+          },
+          "shopName": {
+            "type": "string"
+          }
+        }
+      },
+      "SellerStaffAdminJson": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "PRODUCT",
+              "SERVICE",
+              "WAREHOUSE"
+            ]
+          },
+          "staffId": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         }

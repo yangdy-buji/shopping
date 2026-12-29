@@ -95,6 +95,27 @@ class AccessInterceptorTest {
                 .isEqualTo("COMMON_UNAUTHENTICATED");
     }
 
+    /** 商家后台默认拒绝；平台员工的 "*" 在这里也不通，商家员工进不了运营后台（iteration-5 #1065）。 */
+    @Test
+    void sellerEndpointsNeedASellerSession() throws Exception {
+        SessionPrincipal seller = new SessionPrincipal(
+                "SELLER_STAFF", 3, 7L, "Lee", Set.of("product:offer"), NOW, NOW.plusSeconds(60), 0);
+        assertThat(call("/api/seller/v1/auth/login", "login", null)).isTrue();
+        for (String uri : List.of("/api/seller/v1/x", "/api/seller;x/v1/x", "/api/%73eller/v1/x")) {
+            assertThat(call(uri, "offers", seller)).as(uri).isTrue();
+            assertThatThrownBy(() -> call(uri, "undeclared", seller)).hasMessageContaining("permission");
+            for (SessionPrincipal other : new SessionPrincipal[] {null, buyer(), admin(Set.of("*"))}) {
+                assertThatThrownBy(() -> call(uri, "offers", other))
+                        .as(uri)
+                        .extracting("code")
+                        .isEqualTo("COMMON_UNAUTHENTICATED");
+            }
+        }
+        assertThatThrownBy(() -> call("/api/admin/v1/offers", "offers", seller))
+                .extracting("code")
+                .isEqualTo("COMMON_UNAUTHENTICATED");
+    }
+
     private boolean call(String uri, String method, SessionPrincipal principal) throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", uri);
         if (principal != null) {

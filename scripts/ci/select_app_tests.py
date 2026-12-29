@@ -60,6 +60,7 @@ I18N_MIN_TEXT = 8
 WEB_ROOTS = {
     "web/web-buyer": "/api/buyer/v1/",
     "web/web-admin": "/api/admin/v1/",
+    "web/web-seller": "/api/seller/v1/",
     "web/web-b2b": "/api/b2b/v1/",
     "web/web-open": "/open/",
     "web/web-hook": "/webhooks/",

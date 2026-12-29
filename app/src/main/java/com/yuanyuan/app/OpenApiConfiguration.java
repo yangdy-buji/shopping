@@ -32,6 +32,16 @@ public class OpenApiConfiguration {
                 .build();
     }
 
+    /** 商家后台接口（变更 iteration-5 #1065）。 */
+    @Bean
+    GroupedOpenApi sellerApi() {
+        return GroupedOpenApi.builder()
+                .group("seller")
+                .pathsToMatch("/api/seller/v1/**")
+                .addOpenApiCustomizer(pageSizeDescription(PageQuery.MAX_SIZE))
+                .build();
+    }
+
     @Bean
     GroupedOpenApi openApi() {
         return GroupedOpenApi.builder()

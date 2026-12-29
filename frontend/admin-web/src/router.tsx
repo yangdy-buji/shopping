@@ -52,6 +52,7 @@ const PickupDeskPage = page(() => import("./pages/fulfillment/PickupDeskPage"), 
 const VoucherDeskPage = page(() => import("./pages/fulfillment/VoucherDeskPage"), "VoucherDeskPage");
 const ShippingCenterPage = page(() => import("./pages/fulfillment/ShippingCenterPage"), "ShippingCenterPage");
 const LedgerPage = page(() => import("./pages/settlement/LedgerPage"), "LedgerPage");
+const SellersPage = page(() => import("./pages/merchant/SellersPage"), "SellersPage");
 const SellerSettlementPage = page(() => import("./pages/settlement/SellerSettlementPage"), "SellerSettlementPage");
 const FinanceReportsPage = page(() => import("./pages/settlement/FinanceReportsPage"), "FinanceReportsPage");
 const ReconciliationPage = page(() => import("./pages/settlement/ReconciliationPage"), "ReconciliationPage");
@@ -226,6 +227,7 @@ export const PAGES: RouteObject[] = [
   { path: "listing/submissions", element: <SubmissionsPage /> },
   { path: "listing/submissions/:submissionNo", element: <SubmissionDetailPage /> },
   { path: "settlement/ledger", element: <LedgerPage /> },
+  { path: "merchant/sellers", element: <SellersPage /> },
   { path: "settlement/sellers", element: <SellerSettlementPage /> },
   { path: "settlement/reports", element: <FinanceReportsPage /> },
   { path: "settlement/reconciliation", element: <ReconciliationPage /> },

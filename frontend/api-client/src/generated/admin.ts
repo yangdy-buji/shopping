@@ -5474,6 +5474,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/sellers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 第三方商家列表；有资料待审核的排在前面 */
+        get: operations["merchantSellers"];
+        put?: never;
+        /** 邀请商家：建商家与店长账号并发邀请邮件 */
+        post: operations["merchantSellerInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/applications/{applicationId}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核时查看完整收款账号（记审计） */
+        post: operations["merchantApplicationPayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/applications/{applicationId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 审核资料；首次通过即开店，退回必须写原因（商家可见） */
+        post: operations["merchantSellerReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/{sellerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商家详情：资料提交记录与员工；收款账号只有后四位 */
+        get: operations["merchantSeller"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/{sellerId}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看资质材料（10 分钟有效） */
+        get: operations["merchantApplicationDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/{sellerId}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 线下打款时查看商家当前的完整收款账号（记审计） */
+        post: operations["merchantSellerPayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/{sellerId}/resend-invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 给还没登录过的店长重发邀请邮件 */
+        post: operations["merchantSellerResendInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/merchant/sellers/{sellerId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 暂停、恢复商家，或取消还没通过审核的邀请 */
+        post: operations["merchantSellerStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/stores": {
         parameters: {
             query?: never;
@@ -12831,6 +12968,10 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        ChangeSellerStatusRequest: {
+            reason?: string;
+            status?: string;
+        };
         ChannelRowResponse: {
             campaign?: string;
             /** Format: int64 */
@@ -14737,6 +14878,13 @@ export interface components {
             /** Format: int32 */
             opened?: number;
         };
+        InviteSellerRequest: {
+            /** @enum {string} */
+            cooperationMode?: "SELF" | "CONSIGNMENT" | "MARKETPLACE";
+            ownerEmail?: string;
+            ownerName?: string;
+            sellerName?: string;
+        };
         InvoiceView: {
             company?: boolean;
             /** Format: date-time */
@@ -15935,6 +16083,15 @@ export interface components {
         };
         PageResultSellerEntryJson: {
             items?: components["schemas"]["SellerEntryJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerJson: {
+            items?: components["schemas"]["SellerJson"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -17372,6 +17529,10 @@ export interface components {
             status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
             submissionId?: string;
         };
+        ReviewSellerRequest: {
+            approved?: boolean;
+            note?: string;
+        };
         RiskAddBlockRequest: {
             /** Format: date-time */
             expiresAt?: string;
@@ -18035,6 +18196,16 @@ export interface components {
             orders?: number;
             revenue?: string;
         };
+        SellerAddress: {
+            city?: string;
+            contactName?: string;
+            country?: string;
+            line1?: string;
+            line2?: string;
+            phone?: string;
+            postalCode?: string;
+            region?: string;
+        };
         SellerAdjustmentJson: {
             adjustmentNo?: string;
             amount?: components["schemas"]["MoneyJson"];
@@ -18046,6 +18217,18 @@ export interface components {
             sellerId?: string;
             sellerName?: string;
             status?: string;
+        };
+        SellerApplicationAdminJson: {
+            applicationId?: string;
+            kind?: string;
+            profile?: components["schemas"]["SellerProfile"];
+            reviewNote?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+            reviewedBy?: string;
+            status?: string;
+            /** Format: date-time */
+            submittedAt?: string;
         };
         SellerBalanceJson: {
             billed?: components["schemas"]["MoneyJson"];
@@ -18083,6 +18266,19 @@ export interface components {
             source?: string;
             status?: string;
         };
+        SellerDetailJson: {
+            applications?: components["schemas"]["SellerApplicationAdminJson"][];
+            seller?: components["schemas"]["SellerJson"];
+            staff?: components["schemas"]["SellerStaffAdminJson"][];
+        };
+        SellerDocument: {
+            fileName?: string;
+            key?: string;
+            type?: string;
+        };
+        SellerDocumentUrl: {
+            url?: string;
+        };
         SellerEntryJson: {
             billNo?: string;
             bizNo?: string;
@@ -18109,6 +18305,48 @@ export interface components {
             refNo?: string;
             sellerId?: string;
             sellerName?: string;
+        };
+        SellerJson: {
+            /** @enum {string} */
+            cooperationMode?: "SELF" | "CONSIGNMENT" | "MARKETPLACE";
+            /** Format: date-time */
+            createdAt?: string;
+            legalName?: string;
+            name?: string;
+            pendingApplicationId?: string;
+            sellerId?: string;
+            status?: string;
+        };
+        SellerPayout: {
+            accountHolder?: string;
+            accountNo?: string;
+            bankCode?: string;
+            bankName?: string;
+        };
+        SellerProfile: {
+            businessAddress?: components["schemas"]["SellerAddress"];
+            businessType?: string;
+            categories?: string;
+            contactName?: string;
+            contactPhone?: string;
+            documents?: components["schemas"]["SellerDocument"][];
+            legalName?: string;
+            payout?: components["schemas"]["SellerPayout"];
+            registrationNo?: string;
+            returnAddress?: components["schemas"]["SellerAddress"];
+            shopName?: string;
+        };
+        SellerStaffAdminJson: {
+            /** Format: date-time */
+            createdAt?: string;
+            email?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+            name?: string;
+            /** @enum {string} */
+            role?: "OWNER" | "PRODUCT" | "SERVICE" | "WAREHOUSE";
+            staffId?: string;
+            status?: string;
         };
         ServiceAreaCommand: {
             /** Format: int32 */
@@ -28955,6 +29193,221 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ListingValidationView"];
+                };
+            };
+        };
+    };
+    merchantSellers: {
+        parameters: {
+            query?: {
+                status?: string;
+                keyword?: string;
+                pendingOnly?: boolean;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerJson"];
+                };
+            };
+        };
+    };
+    merchantSellerInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteSellerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDetailJson"];
+                };
+            };
+        };
+    };
+    merchantApplicationPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPayout"];
+                };
+            };
+        };
+    };
+    merchantSellerReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSellerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDetailJson"];
+                };
+            };
+        };
+    };
+    merchantSeller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDetailJson"];
+                };
+            };
+        };
+    };
+    merchantApplicationDocument: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDocumentUrl"];
+                };
+            };
+        };
+    };
+    merchantSellerPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPayout"];
+                };
+            };
+        };
+    };
+    merchantSellerResendInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDetailJson"];
+                };
+            };
+        };
+    };
+    merchantSellerStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeSellerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerDetailJson"];
                 };
             };
         };

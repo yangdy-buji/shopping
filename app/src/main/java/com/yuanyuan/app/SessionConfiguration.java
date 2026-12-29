@@ -30,6 +30,8 @@ public class SessionConfiguration {
 
     static final String BUYER_COOKIE = ClientHeaders.BUYER_SESSION_COOKIE;
     static final String ADMIN_COOKIE = "SHOP_ADMIN_SID";
+    /** 商家后台员工（变更 iteration-5 #1065）。 */
+    static final String SELLER_COOKIE = "SHOP_SELLER_SID";
     /** B2B 贸易站采购商（设计 22-B2B 贸易站 §5.1）。 */
     static final String B2B_COOKIE = "SHOP_B2B_SID";
 
@@ -42,6 +44,7 @@ public class SessionConfiguration {
             @Value("${shop.auth.header-session.enabled:false}") boolean headerSession) {
         CookieHttpSessionIdResolver buyer = resolver(BUYER_COOKIE, secure, null);
         CookieHttpSessionIdResolver admin = resolver(ADMIN_COOKIE, secure, null);
+        CookieHttpSessionIdResolver seller = resolver(SELLER_COOKIE, secure, null);
         CookieHttpSessionIdResolver b2b = resolver(B2B_COOKIE, secure, B2B_COOKIE_AGE);
         HeaderHttpSessionIdResolver header = new HeaderHttpSessionIdResolver(ClientHeaders.SESSION_TOKEN);
         return new HttpSessionIdResolver() {
@@ -51,6 +54,7 @@ public class SessionConfiguration {
                 }
                 return switch (cookieFor(request)) {
                     case ADMIN_COOKIE -> admin;
+                    case SELLER_COOKIE -> seller;
                     case B2B_COOKIE -> b2b;
                     default -> buyer;
                 };
@@ -82,13 +86,16 @@ public class SessionConfiguration {
         if (path.startsWith("/api/admin/")) {
             return ADMIN_COOKIE;
         }
+        if (path.startsWith("/api/seller/")) {
+            return SELLER_COOKIE;
+        }
         return path.startsWith("/api/b2b/") ? B2B_COOKIE : BUYER_COOKIE;
     }
 
     private static CookieHttpSessionIdResolver resolver(String name, boolean secure, Duration maxAge) {
         DefaultCookieSerializer s = new DefaultCookieSerializer();
         s.setCookieName(name);
-        // 三个 Cookie 的 Path 都是 /，隔离靠“按请求路径选名字”与会话里的身份类型（AccessInterceptor、Auth），不靠 Path
+        // 四个 Cookie 的 Path 都是 /，隔离靠“按请求路径选名字”与会话里的身份类型（AccessInterceptor、Auth），不靠 Path
         s.setCookiePath("/");
         s.setUseHttpOnlyCookie(true);
         s.setSameSite("Lax");

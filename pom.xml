@@ -74,6 +74,7 @@
     <module>web/web-admin</module>
     <module>web/web-open</module>
     <module>web/web-hook</module>
+    <module>web/web-seller</module>
     <module>web/web-b2b</module>
     <module>app</module>
   </modules>
@@ -343,6 +344,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-admin</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-open</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-hook</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>web-seller</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-b2b</artifactId><version>${project.version}</version></dependency>
     </dependencies>
   </dependencyManagement>

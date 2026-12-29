@@ -141,7 +141,10 @@ public class CsrfFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 规范化路径：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
         String p = RequestPaths.of(request);
-        return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/") || p.startsWith(B2B_PREFIX))
+        return !(p.startsWith("/api/buyer/")
+                        || p.startsWith("/api/admin/")
+                        || p.startsWith("/api/seller/")
+                        || p.startsWith(B2B_PREFIX))
                 || ONE_CLICK_UNSUBSCRIBE.equals(p)
                 || CSP_REPORTS.equals(p)
                 || TOUCHPOINTS.equals(p)

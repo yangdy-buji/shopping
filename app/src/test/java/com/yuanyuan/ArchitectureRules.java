@@ -43,7 +43,11 @@ final class ArchitectureRules {
                 noClasses()
                         .that()
                         .resideInAnyPackage(
-                                root + ".web.buyer..", root + ".web.admin..", root + ".web.open..", root + ".web.b2b..")
+                                root + ".web.buyer..",
+                                root + ".web.admin..",
+                                root + ".web.seller..",
+                                root + ".web.open..",
+                                root + ".web.b2b..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAPackage(channel)
