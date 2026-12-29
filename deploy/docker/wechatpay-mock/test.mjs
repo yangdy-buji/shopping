@@ -228,6 +228,11 @@ test('小程序 stable_token 与发货信息录入；token 不对回 40001', asy
   const list = await ctl('GET', '/_mock/shipping');
   assert.equal(list.json.uploads[0].shipping_list[0].tracking_no, 'SF1234567890');
   assert.equal(list.json.uploads[0].shipping_list[0].contact, undefined);
+  const key = (no) => ({ order_number_type: 1, mchid: '1900000001', out_trade_no: no });
+  const combined = `/wxa/sec/order/upload_combined_shipping_info?access_token=${t.access_token}`;
+  assert.notEqual((await mp(combined, { order_key: key('C1') })).errcode, 0);
+  assert.equal((await mp(combined, { order_key: key('C1'), sub_orders: [{ order_key: key('C1_01'), logistics_type: 1, delivery_mode: 1, shipping_list: [{ tracking_no: 'YT1', express_company: 'YTO' }] }] })).errcode, 0);
+  assert.equal((await ctl('GET', '/_mock/shipping')).json.uploads[0].sub_orders[0].shipping_list[0].tracking_no, 'YT1');
 });
 
 test('小程序登录换 openid 与手机号快速验证', async () => {

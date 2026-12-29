@@ -16,6 +16,9 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +42,7 @@ import org.springframework.stereotype.Component;
  *       按虚拟发货（logistics_type 3，不带运单号与快递公司，只有商品描述）登记一次；父单里还有未关闭的实物子单时仍按快递走上面的实物路径（cn-#67）
  *   <li>已付款子单关单（OrderClosed wasPaid，未发货取消、整单拦截等）后按剩余子单补登记：别的子单可能早已发完，不会再有 OrderShipped / FulfillmentSucceeded。
  *       剩余实物子单须都已到已发货或已完成，没有剩余实物子单时按虚拟发货判定（cn-#120）
- *   <li>顺丰要收件人联系方式：收货人手机号按 {@link PiiMasker#maskCnMobile} 掩码后传；包裹多于 15 个只传前 15 个
+ *   <li>顺丰要收件人联系方式：收货人手机号按 {@link PiiMasker#maskCnMobile} 掩码后传；包裹多于 15 个只传 15 个，各子单轮流取（合单支付时每笔子单都要有包裹，#1072）
  * </ul>
  * 监听器不向外抛异常（登记失败只记日志，不让事件重投与支付的重试叠加）。
  */
@@ -188,7 +191,7 @@ class WechatShippingListener {
                     continue;
                 }
                 packages.add(new PaymentShippingApi.ShippingPackage(
-                        p.trackingNo(), p.carrierCode(), describe(p, items), contact));
+                        p.trackingNo(), p.carrierCode(), describe(p, items), contact, o.orderNo));
             }
         }
         if (packages.isEmpty() && !collected.isEmpty()) {
@@ -210,15 +213,26 @@ class WechatShippingListener {
         }
         if (packages.size() > MAX_PACKAGES) {
             log.warn(
-                    "wechat shipping info: {} packages, only the first {} are sent: parent={}",
+                    "wechat shipping info: {} packages, only {} are sent: parent={}",
                     packages.size(),
                     MAX_PACKAGES,
                     parentOrderNo);
-            packages = packages.subList(0, MAX_PACKAGES);
+            packages = limit(packages);
         }
         PaymentShippingApi.RequestOutcome r = shipping.requestShippingUpload(
                 new PaymentShippingApi.ShippingUploadRequest(parentOrderNo, "EXPRESS", packages));
         log.info("wechat shipping info {}: parent={}, packages={}", r, parentOrderNo, packages.size());
+    }
+
+    /** 只留 15 个；各子单轮流取，合单支付时每个商家的子单都要有包裹。 */
+    static List<PaymentShippingApi.ShippingPackage> limit(List<PaymentShippingApi.ShippingPackage> packages) {
+        Map<String, Integer> seen = new HashMap<>();
+        Map<PaymentShippingApi.ShippingPackage, Integer> round = new IdentityHashMap<>();
+        packages.forEach(p -> round.put(p, seen.merge(p.orderNo(), 1, Integer::sum)));
+        return packages.stream()
+                .sorted(Comparator.comparing(round::get))
+                .limit(MAX_PACKAGES)
+                .toList();
     }
 
     /** 父单下未关闭的实物子单。 */

@@ -6,6 +6,8 @@ import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.PaymentShippingApi;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
+import com.yuanyuan.payment.infrastructure.PaySplitMapper;
+import com.yuanyuan.payment.infrastructure.PaySplitMapper.PaySplitRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.ShippingUploadMapper;
@@ -15,7 +17,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -39,7 +43,9 @@ public class ShippingInfoService implements PaymentShippingApi {
     private static final Logger log = LoggerFactory.getLogger(ShippingInfoService.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static final String PROVIDER = "wechatpay";
+    static final Set<String> PROVIDERS = Set.of("wechatpay", "wechatpay-ecommerce");
+    /** 微信每笔（子）订单最多收 15 个包裹。 */
+    static final int MAX_PACKAGES = 15;
     /** 第 n 次失败后的等待（共 7 次重试，合计约 45 小时）；用完记 FAILED。 */
     static final List<Duration> BACKOFF = List.of(
             Duration.ofMinutes(1),
@@ -58,6 +64,7 @@ public class ShippingInfoService implements PaymentShippingApi {
     private final ChannelPaymentApi channels;
     private final WechatAuthApi wechat;
     private final PaySupport s;
+    private final PaySplitMapper splits;
 
     ShippingInfoService(
             PayOrderMapper orders,
@@ -65,13 +72,15 @@ public class ShippingInfoService implements PaymentShippingApi {
             ShippingUploadMapper uploads,
             ChannelPaymentApi channels,
             WechatAuthApi wechat,
-            PaySupport s) {
+            PaySupport s,
+            PaySplitMapper splits) {
         this.orders = orders;
         this.txns = txns;
         this.uploads = uploads;
         this.channels = channels;
         this.wechat = wechat;
         this.s = s;
+        this.splits = splits;
     }
 
     /**
@@ -88,7 +97,7 @@ public class ShippingInfoService implements PaymentShippingApi {
         PayTransactionRow t = txns.findByTxnNo(o.paidTxnNo);
         if (t == null
                 || !"SUCCEEDED".equals(t.status)
-                || !PROVIDER.equals(t.provider)
+                || !PROVIDERS.contains(t.provider)
                 || !"WECHAT_JSAPI".equals(t.frontActionType)
                 || CheckoutPaymentService.officialAccount(t.clientType)) {
             return RequestOutcome.NOT_APPLICABLE;
@@ -203,10 +212,7 @@ public class ShippingInfoService implements PaymentShippingApi {
                     openid,
                     r.logisticsType,
                     Boolean.TRUE.equals(r.allDelivered),
-                    packages.stream()
-                            .map(p -> new ChannelPaymentApi.ShippingPackageDto(
-                                    p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact()))
-                            .toList(),
+                    bySplit(packages, splits.ofTxn(r.txnNo)),
                     s.now()));
         } catch (RuntimeException e) {
             log.warn(
@@ -216,6 +222,29 @@ public class ShippingInfoService implements PaymentShippingApi {
             return new ChannelPaymentApi.ShippingUploadResult(
                     "RETRY", "ERROR", e.getClass().getSimpleName());
         }
+    }
+
+    /** 合单支付：包裹归到各自的子单；说明整个父单的（虚拟、自提）每个子单各带一份。不是合单支付时原样带上。 */
+    static List<ChannelPaymentApi.ShippingPackageDto> bySplit(
+            List<ShippingPackage> packages, List<PaySplitRow> splits) {
+        if (splits.isEmpty()) {
+            return packages.stream().map(p -> dto(p, "")).toList();
+        }
+        List<ChannelPaymentApi.ShippingPackageDto> out = new ArrayList<>();
+        for (PaySplitRow x : splits) {
+            packages.stream()
+                    .filter(p -> p.orderNo() == null
+                            || p.orderNo().isEmpty()
+                            || p.orderNo().equals(x.orderNo))
+                    .limit(MAX_PACKAGES)
+                    .forEach(p -> out.add(dto(p, x.splitNo)));
+        }
+        return out;
+    }
+
+    private static ChannelPaymentApi.ShippingPackageDto dto(ShippingPackage p, String splitNo) {
+        return new ChannelPaymentApi.ShippingPackageDto(
+                p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact(), splitNo);
     }
 
     private static ShippingUploadView view(ShippingUploadRow r) {

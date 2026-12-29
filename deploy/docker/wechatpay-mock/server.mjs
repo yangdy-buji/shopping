@@ -7,7 +7,7 @@
 //   POST /v3/refund/domestic/refunds                     申请退款（PROCESSING，WECHATPAY_MOCK_REFUND_DELAY_MS 后转 SUCCESS 并回调）；同一退款单号回原结果
 //   GET  /v3/refund/domestic/refunds/{no}                查退款（RESOURCE_NOT_EXISTS 404）
 //   GET  /v3/bill/tradebill?bill_date=&bill_type=ALL     交易账单元数据（当日无交易 400 NO_STATEMENT_EXIST），download_url 指向 /v3/billdownload/file
-//   POST /cgi-bin/stable_token、/wxa/sec/order/upload_shipping_info   小程序接口调用凭证与发货信息录入
+//   POST /cgi-bin/stable_token、/wxa/sec/order/upload_shipping_info、upload_combined_shipping_info   小程序接口调用凭证与发货信息录入
 //   GET  /sns/jscode2session、/sns/oauth2/access_token  小程序 / App 登录换 openid（小程序审计 S5，cn-#59）：校验 appid 与 secret；
 //        code 形如 mock-<名字> 时 openid 由名字决定（同名同一个人），其他 code（开发者工具里 wx.login 的随机值）一律给同一个 openid
 //   POST /wxa/business/getuserphonenumber?access_token=  手机号快速验证组件的 code 换手机号：code 是 11 位大陆号码就用它，否则按 code 派生 139 号段
@@ -459,7 +459,7 @@ export function createMockServer(options = {}) {
       const phone = /^1\d{10}$/.test(code) ? code : `139${String(parseInt(createHash('sha256').update(code).digest('hex').slice(0, 12), 16) % 100000000).padStart(8, '0')}`;
       return { errcode: 0, errmsg: 'ok', phone_info: { phoneNumber: phone, purePhoneNumber: phone, countryCode: '86', watermark: { appid: mpAppId, timestamp: Math.floor(now() / 1000) } } };
     }
-    // upload_shipping_info
+    // upload_shipping_info、upload_combined_shipping_info（合单：每笔子单一段）
     if (!state.tokens.has(url.searchParams.get('access_token') ?? '')) return { errcode: 40001, errmsg: 'invalid credential, access_token is invalid or not latest' };
     const f = state.faults.get('upload');
     if (f && f.count !== 0) {
@@ -467,7 +467,10 @@ export function createMockServer(options = {}) {
       return { errcode: Number(f.code), errmsg: 'mock fault' };
     }
     const b = JSON.parse(body || '{}');
-    state.shipping.unshift({ at: new Date(now()).toISOString(), order_key: b.order_key, logistics_type: b.logistics_type, delivery_mode: b.delivery_mode, shipping_list: (b.shipping_list ?? []).map((s) => ({ tracking_no: s.tracking_no, express_company: s.express_company })) });
+    const view = (o) => ({ order_key: o.order_key, logistics_type: o.logistics_type, delivery_mode: o.delivery_mode, shipping_list: (o.shipping_list ?? []).map((s) => ({ tracking_no: s.tracking_no, express_company: s.express_company })) });
+    const combined = path.endsWith('upload_combined_shipping_info');
+    if (combined && !b.sub_orders?.length) return { errcode: 268485216, errmsg: 'sub_orders missing' };
+    state.shipping.unshift({ at: new Date(now()).toISOString(), ...(combined ? { order_key: b.order_key, sub_orders: b.sub_orders.map(view) } : view(b)) });
     return { errcode: 0, errmsg: 'ok' };
   }
 
@@ -545,7 +548,7 @@ async function pay(){await fetch(${js(`/_mock/transactions/${o.outTradeNo}/pay`)
     if (req.method === 'GET' && (path === '/sns/jscode2session' || path === '/sns/oauth2/access_token')) {
       return [200, login(url), 'text/plain', true];
     }
-    if (req.method === 'POST' && (path === '/cgi-bin/stable_token' || path === '/wxa/sec/order/upload_shipping_info' || path === '/wxa/business/getuserphonenumber')) {
+    if (req.method === 'POST' && (path === '/cgi-bin/stable_token' || path === '/wxa/sec/order/upload_shipping_info' || path === '/wxa/sec/order/upload_combined_shipping_info' || path === '/wxa/business/getuserphonenumber')) {
       return [200, mp(path, url, body), null, true];
     }
     // ---- 微信支付 APIv3 ----

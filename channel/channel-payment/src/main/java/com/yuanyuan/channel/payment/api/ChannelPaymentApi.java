@@ -143,8 +143,10 @@ public interface ChannelPaymentApi {
     /**
      * @param carrierCode 平台快递公司编码（渠道编码由接入包映射）
      * @param receiverContact 已掩码的收件人联系方式（顺丰必填）
+     * @param splitNo 合单支付时包裹属于哪一笔子单，其他为空
      */
-    record ShippingPackageDto(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {}
+    record ShippingPackageDto(
+            String trackingNo, String carrierCode, String itemDesc, String receiverContact, String splitNo) {}
 
     /**
      * @param outcome UPLOADED / ALREADY_UPLOADED / RETRY / REJECTED
@@ -709,6 +711,65 @@ public interface ChannelPaymentApi {
 
     /** 分账后买家退款：先把平台分走的钱退回商家账户。 */
     SellerTransferResult giveBackSplit(SplitKey split, String settleNo, String returnNo, Money amount);
+
+    // ---- 商家进件（支付契约 1.5，多商家中国站 iteration-5 #1072） ----
+
+    /** 该渠道要不要平台代商家提交开户资料。渠道没配好时为 false。 */
+    boolean supportsSellerApplyment(String provider);
+
+    /** 上传一张证件图片，返回渠道的图片标识；平台不留存。 */
+    String uploadApplymentImage(String provider, String fileName, byte[] content);
+
+    /** 提交进件申请；同一申请号被驳回后可以改了再交。资料不合规抛 CHANNEL_PAYMENT_STATE。 */
+    ApplymentView submitApplyment(ApplymentCommand cmd);
+
+    /** 渠道没有这个申请时抛 CHANNEL_PAYMENT_TOKEN_INVALID。 */
+    ApplymentView queryApplyment(String provider, String applymentNo);
+
+    /**
+     * 进件资料；字段含义见契约 ApplymentRequest。全是证件与银行账户信息，只经过、不落库，toString 不输出。
+     *
+     * @param company true 企业，false 个体工商户
+     * @param corporateAccount true 对公账户，false 经营者个人账户
+     */
+    record ApplymentCommand(
+            String provider,
+            String applymentNo,
+            boolean company,
+            String shortName,
+            String licenseImage,
+            String licenseNumber,
+            String licenseName,
+            String licenseAddress,
+            String licenseFrom,
+            String licenseTo,
+            String personName,
+            String idNumber,
+            String idFrontImage,
+            String idBackImage,
+            String idFrom,
+            String idTo,
+            boolean corporateAccount,
+            String bank,
+            String branch,
+            String accountName,
+            String accountNumber,
+            String contactPhone,
+            String storeName,
+            String storeUrl) {
+
+        @Override
+        public String toString() {
+            return "ApplymentCommand[provider=" + provider + ", applymentNo=" + applymentNo + "]";
+        }
+    }
+
+    /**
+     * @param status REVIEWING / NEED_VERIFY / NEED_SIGN / REJECTED / ACTIVE / DISABLED
+     * @param channelAccountId 开通后才有
+     * @param actionUrl 要商家扫码打开的页面，没有时为空
+     */
+    record ApplymentView(String status, String channelAccountId, String actionUrl, List<String> notes) {}
 
     /** 合单里的一笔子单；字段含义见契约 SplitRef。 */
     record SplitKey(String provider, String channelPaymentId, String splitNo, String channelAccountId) {}

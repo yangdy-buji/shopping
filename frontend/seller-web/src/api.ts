@@ -80,6 +80,8 @@ export const sellerApi = {
   bill: (no: string) => get<S["SellerBillJson"]>(`/settlement/bills/${enc(no)}`),
   holds: () => get<S["SellerHoldJson"][]>("/settlement/holds"),
   payoutAccount: () => get<S["SellerPayoutAccountJson"]>("/settlement/payout-account"),
+  applyment: () => get<S["SellerApplymentJson"]>("/settlement/applyment"),
+  submitApplyment: (body: S["SellerApplymentRequest"]) => send<S["SellerApplymentJson"]>("POST", "/settlement/applyment", body),
   payoutOnboarding: () => send<S["SellerPayoutLinkJson"]>("POST", "/settlement/payout-account/onboarding"),
 };
 
@@ -94,6 +96,19 @@ export async function uploadProductImage(original: File): Promise<string> {
   const ticket = await send<S["SellerImageUploadJson"]>("POST", "/products/images", { fileName: file.name, contentType: file.type, sizeBytes: file.size });
   await put(ticket.putUrl, ticket.contentType ?? file.type, file);
   return ticket.publicUrl!;
+}
+
+/** 开户证件照：经平台转给微信支付，返回它的图片标识。 */
+export async function uploadApplymentImage(original: File): Promise<string> {
+  const { file } = await prepareImage(original, { maxEdge: 2400, maxBytes: 2 * 1024 * 1024 });
+  const content = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const r = await send<S["ApplymentImageJson"]>("POST", "/settlement/applyment/images", { content });
+  return r.imageId!;
 }
 
 /** 资质材料：私有文件，返回对象键。 */

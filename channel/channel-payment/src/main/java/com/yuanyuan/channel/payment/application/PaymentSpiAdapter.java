@@ -523,6 +523,47 @@ final class PaymentSpiAdapter implements PaymentProvider {
                 split(k, (port, ctx) -> port.giveBack(ctx, PaymentSpiMappings.split(k), settleNo, returnNo, amount)));
     }
 
+    // ---------------------------------------------------------------- 商家进件（iteration-5 #1072）
+
+    private static com.yuanyuan.spi.payment.SellerApplymentPort applyments(com.yuanyuan.spi.payment.PaymentProvider p) {
+        return port(p.sellerApplyments(), "sellerApplyments");
+    }
+
+    @Override
+    public boolean supportsSellerApplyment() {
+        try {
+            return invoker.provider(CONTRACT, connections.site())
+                    .byCode(code)
+                    .call((p, ctx) -> p.sellerApplyments().isPresent());
+        } catch (SpiException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public String uploadApplymentImage(String fileName, byte[] content) {
+        return call((p, ctx) -> applyments(p).uploadImage(ctx, fileName, content));
+    }
+
+    @Override
+    public ChannelPaymentApi.ApplymentView submitApplyment(ChannelPaymentApi.ApplymentCommand cmd) {
+        ProviderResult<com.yuanyuan.spi.payment.ApplymentStatus> r = exec(
+                null,
+                bindings.find(code, Type.SELLER_APPLYMENT, cmd.applymentNo()),
+                (p, ctx) -> applyments(p).submit(ctx, PaymentSpiMappings.applyment(cmd)));
+        bind(Type.SELLER_APPLYMENT, cmd.applymentNo(), r.connectionId(), null);
+        return PaymentSpiMappings.applyment(r.value());
+    }
+
+    @Override
+    public ChannelPaymentApi.ApplymentView queryApplyment(String applymentNo) {
+        String connection = existing(Type.SELLER_APPLYMENT, applymentNo);
+        com.yuanyuan.spi.payment.ApplymentStatus a =
+                call(connection, (p, ctx) -> applyments(p).query(ctx, applymentNo));
+        bind(Type.SELLER_ACCOUNT, a.channelAccountId(), connection, null);
+        return PaymentSpiMappings.applyment(a);
+    }
+
     // ---------------------------------------------------------------- webhook
 
     @Override

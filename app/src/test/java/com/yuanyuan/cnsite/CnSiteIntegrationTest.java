@@ -502,6 +502,8 @@ class CnSiteIntegrationTest {
         // 平台收付通（iteration-5 #1071）：同一个桩、同一组测试密钥
         String e = "shop.biz.connections.wechatpay-ecommerce-main.";
         r.add(e + "settings.base-url", WECHATPAY::baseUrl);
+        r.add(e + "settings.mp-base-url", WECHATPAY::baseUrl);
+        r.add(e + "credentials.miniProgramAppSecret", () -> "env:test.wechatpay.mpsecret");
         r.add(e + "settings.mchid", () -> "1900000001");
         r.add(e + "settings.merchant-serial-no", () -> "SERIAL-CN");
         r.add(e + "settings.wechatpay-public-key-id", () -> "PUB_KEY_ID_CN");
@@ -650,6 +652,9 @@ class CnSiteIntegrationTest {
 
     @Autowired
     com.yuanyuan.fulfillment.api.FulfillmentApi fulfillment;
+
+    @Autowired
+    com.yuanyuan.payment.api.SellerApplymentApi applyments;
 
     @Autowired
     com.yuanyuan.fulfillment.api.SellerFulfillmentApi sellerFulfillment;
@@ -2013,6 +2018,151 @@ class CnSiteIntegrationTest {
                         .query(java.math.BigDecimal.class)
                         .single())
                 .isEqualByComparingTo("60.00");
+    }
+
+    /** 商家开通微信收款（iteration-5 #1072）：图片与资料直接转给微信，被驳回后同一申请号再交，签约后才能收款；平台只留账号后四位。 */
+    @Test
+    void sellersOpenAWechatPayAccountThroughThePlatform() {
+        long seller = 990_905L;
+        var stub = WECHATPAY.ecommerce;
+        assertThat(applyments.available()).isTrue();
+        assertThat(applyments.refreshApplyment(seller)).isEmpty();
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+        String image = applyments.uploadImage(png);
+        assertThat(image).startsWith("media-");
+        assertThat(stub.uploads.getLast()).contains("image.png");
+        var form = new com.yuanyuan.payment.api.SellerApplymentApi.SellerApplymentForm(
+                true,
+                "茶杯铺",
+                image,
+                "91330110MA00000000",
+                "杭州茶杯有限公司",
+                "杭州市余杭区",
+                "2020-01-01",
+                "长期",
+                "张三",
+                "33010019900101123X",
+                image,
+                image,
+                "2020-01-01",
+                "2040-01-01",
+                true,
+                "招商银行",
+                "招商银行杭州支行",
+                "杭州茶杯有限公司",
+                "6225880123456789",
+                "13800001234",
+                "茶杯铺",
+                "https://www.vsshop.test");
+        var sent = applyments.submitApplyment(seller, 1L, form);
+        assertThat(sent.status()).isEqualTo("REVIEWING");
+        assertThat(sent.accountTail()).isEqualTo("6789");
+        String no = sent.applymentNo();
+        // 证件号、银行账号加密后才发出；库里也没有
+        assertThat(stub.applyments.get(no).toString())
+                .contains("91330110MA00000000", image)
+                .doesNotContain("33010019900101123X", "6225880123456789", "13800001234");
+        assertThat(jdbc.sql("SELECT * FROM pay_seller_applyment WHERE seller_id = :s")
+                        .param("s", seller)
+                        .query()
+                        .singleRow()
+                        .toString())
+                .doesNotContain("33010019900101123X", "6225880123456789");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> applyments.submitApplyment(seller, 1L, form))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("PAY_SELLER_APPLYMENT_IN_PROGRESS"));
+
+        stub.applymentStates.put(
+                no,
+                Map.of(
+                        "applyment_state",
+                        "REJECTED",
+                        "audit_detail",
+                        List.of(Map.of("param_name", "id_card_copy", "reject_reason", "照片模糊"))));
+        assertThat(applyments.refreshApplyment(seller).orElseThrow().notes()).containsExactly("id_card_copy：照片模糊");
+        assertThat(sellerPayouts.account(seller).orElseThrow().status()).isEqualTo("ONBOARDING");
+        stub.applymentStates.remove(no);
+        assertThat(applyments.submitApplyment(seller, 1L, form).applymentNo()).isEqualTo(no);
+
+        stub.applymentStates.put(
+                no,
+                Map.of("applyment_state", "NEED_SIGN", "sign_url", "https://sign.test/1", "sub_mchid", "1900990905"));
+        assertThat(applyments.refreshApplyment(seller).orElseThrow().actionUrl())
+                .isEqualTo("https://sign.test/1");
+        assertThat(sellerPayouts.account(seller).orElseThrow().active()).isFalse();
+        stub.applymentStates.put(no, Map.of("applyment_state", "FINISH", "sub_mchid", "1900990905"));
+        var account = sellerPayouts.refreshAccount(seller).orElseThrow();
+        assertThat(account.active()).isTrue();
+        assertThat(account.channelAccountId()).isEqualTo("1900990905");
+        stub.applymentStates.put(no, Map.of("applyment_state", "FROZEN"));
+        assertThat(sellerPayouts.refreshAccount(seller).orElseThrow().status()).isEqualTo("DISABLED");
+    }
+
+    /** 小程序里合单付的款（iteration-5 #1072）：发货后一次上传，每个商家的子单各带自己的包裹。 */
+    @Test
+    void combinedMiniProgramPaymentsReportShipmentsPerSeller() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        java.util.function.Function<String, com.yuanyuan.common.Money> yuan = v -> com.yuanyuan.common.Money.of(v, cny);
+        jdbc.sql("INSERT INTO pay_seller_account (seller_id, provider, channel_account_id, status, requirements,"
+                        + " checked_at, created_at, updated_at) VALUES (990911, 'wechatpay-ecommerce', '1900990911', 'ACTIVE', '',"
+                        + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), (990912, 'wechatpay-ecommerce', '1900990912',"
+                        + " 'ACTIVE', '', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        jdbc.sql(
+                        "INSERT IGNORE INTO user_wechat_openid (id, user_id, app, app_id, openid, created_at, updated_at)"
+                                + " VALUES (990911, 990911, 'miniprogram', 'wxTESTMP', 'oMK11', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        var pay = payment.startPayment(
+                new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                        "PCNMKS:req",
+                        payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                                "PCNMKS",
+                                com.yuanyuan.common.paytoken.PayerType.BUYER,
+                                990_911L,
+                                yuan.apply("30.00"),
+                                "NORMAL",
+                                Instant.now().plusSeconds(3 * 3600),
+                                Instant.now(),
+                                null)),
+                        com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY,
+                        null,
+                        false,
+                        "1.2.3.4",
+                        "sess",
+                        "vsshop.2c",
+                        "oMK11",
+                        "miniprogram",
+                        null),
+                List.of(
+                        new com.yuanyuan.payment.api.PaymentApi.SellerShare(
+                                "SCNMKS1", 990_911L, yuan.apply("10.00"), yuan.apply("0.00")),
+                        new com.yuanyuan.payment.api.PaymentApi.SellerShare(
+                                "SCNMKS2", 990_912L, yuan.apply("20.00"), yuan.apply("0.00"))));
+        WECHATPAY.ecommerce.pay(pay.txnNo());
+        eventually(() -> assertThat(payment.syncByParentOrder("PCNMKS").status())
+                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+
+        assertThat(shippingUploads.requestShippingUpload(
+                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingUploadRequest(
+                                "PCNMKS",
+                                "EXPRESS",
+                                List.of(
+                                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
+                                                "YT001", "YTO", "茶杯*1", null, "SCNMKS1"),
+                                        new com.yuanyuan.payment.api.PaymentShippingApi.ShippingPackage(
+                                                "ZT002", "ZTO", "茶壶*1", null, "SCNMKS2")))))
+                .isEqualTo(com.yuanyuan.payment.api.PaymentShippingApi.RequestOutcome.REQUESTED);
+        assertThat(jdbc.sql("SELECT status FROM pay_shipping_upload WHERE txn_no = :t")
+                        .param("t", pay.txnNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("UPLOADED");
+        WechatPayStub.Call up = WECHATPAY.uploads().getLast();
+        assertThat(up.path()).startsWith("/wxa/sec/order/upload_combined_shipping_info");
+        Map<String, String> subNos = WECHATPAY.ecommerce.subNosByMerchant(pay.txnNo());
+        assertThat(up.body())
+                .contains(subNos.get("1900990911"), subNos.get("1900990912"), "YT001", "ZT002", "\"openid\":\"oMK11\"");
     }
 
     /**

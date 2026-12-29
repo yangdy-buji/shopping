@@ -121,6 +121,14 @@ public interface PaymentProvider {
     ChannelPaymentApi.SellerTransferResult giveBackSplit(
             ChannelPaymentApi.SplitKey split, String settleNo, String returnNo, com.yuanyuan.common.Money amount);
 
+    boolean supportsSellerApplyment();
+
+    String uploadApplymentImage(String fileName, byte[] content);
+
+    ChannelPaymentApi.ApplymentView submitApplyment(ChannelPaymentApi.ApplymentCommand cmd);
+
+    ChannelPaymentApi.ApplymentView queryApplyment(String applymentNo);
+
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);
 

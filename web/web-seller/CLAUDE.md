@@ -15,3 +15,4 @@
 - 售后同意退货必须选 `BUYER_SELF` 或 `RETURNLESS`：平台付费面单的钱目前没有向商家扣，不开放。
 - 守护 app `SellerIdentityGuardTest`（请求里不得有商家 id、不得写死自营商家）；整链与两商家隔离 app `SellerConsoleIntegrationTest`。新增按编号取数据的接口时在隔离用例里加一条。
 - OpenAPI schema 名全局合并，返回体用 `SellerXxxJson` 命名，避免与 web-admin 重名。
+- 开通微信支付收款 `SellerApplymentController`（iteration-5 #1072，只给中国站入驻商家）：执照名称和号码取审核通过的资料；请求体全是证件信息，不要记进日志或审计。

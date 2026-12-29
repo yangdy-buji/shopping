@@ -40,7 +40,8 @@ public final class WechatEcommerceProvider implements PaymentProvider {
                     PaymentCapability.PARTIAL_REFUND,
                     PaymentCapability.SETTLEMENT_REPORT,
                     PaymentCapability.SPLIT_SETTLEMENT,
-                    PaymentCapability.SELLER_APPLYMENT)
+                    PaymentCapability.SELLER_APPLYMENT,
+                    PaymentCapability.SHIPPING_INFO)
             .map(Enum::name)
             .collect(Collectors.toUnmodifiableSet());
 
@@ -49,6 +50,7 @@ public final class WechatEcommerceProvider implements PaymentProvider {
     private final WechatEcommerceRefunds refunds = new WechatEcommerceRefunds(client);
     private final WechatEcommerceSplits splits = new WechatEcommerceSplits(client);
     private final WechatEcommerceApplyments applyments = new WechatEcommerceApplyments(client);
+    private final WechatShippingInfo shippingInfo = new WechatShippingInfo();
     private final WechatPayReconciliation reconciliation = new WechatPayReconciliation(client, true);
     private final WechatPayWebhooks webhooks = new WechatPayWebhooks(WechatEcommerceMapping::event);
 
@@ -104,6 +106,11 @@ public final class WechatEcommerceProvider implements PaymentProvider {
     @Override
     public Optional<SplitSettlementPort> splitSettlement() {
         return Optional.of(splits);
+    }
+
+    @Override
+    public Optional<com.yuanyuan.spi.payment.ShippingInfoPort> shippingInfo() {
+        return Optional.of(shippingInfo);
     }
 
     @Override

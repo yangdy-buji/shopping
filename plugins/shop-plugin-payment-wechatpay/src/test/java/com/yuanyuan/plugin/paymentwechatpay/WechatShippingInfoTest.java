@@ -134,6 +134,43 @@ class WechatShippingInfoTest {
         assertThat(b.path("shipping_list")).hasSize(3);
     }
 
+    /** 合单支付（iteration-5 #1072）：合单号定位整笔支付，每笔子单带自己的包裹。 */
+    @Test
+    void combinedPaymentsReportEachSubOrderSeparately() {
+        ShippingInfoRequest r = new ShippingInfoRequest(
+                "TXN1",
+                "oPAYER",
+                ShippingInfoRequest.LogisticsType.EXPRESS,
+                true,
+                List.of(
+                        new ShippingInfoRequest.ShippingPackage("SF1", "SF", "保温杯*1", null, "TXN1_01"),
+                        new ShippingInfoRequest.ShippingPackage("YT1", "YTO", "茶杯*1", null, "TXN1_02"),
+                        new ShippingInfoRequest.ShippingPackage("SF2", "SF", "杯盖*1", null, "TXN1_01")),
+                Instant.parse("2026-12-03T02:00:00Z"));
+
+        assertThat(new WechatEcommerceProvider()
+                        .shippingInfo()
+                        .orElseThrow()
+                        .upload(ctx, r)
+                        .outcome())
+                .isEqualTo(ShippingInfoResult.Outcome.UPLOADED);
+
+        assertThat(calls.getLast().path()).startsWith("/wxa/sec/order/upload_combined_shipping_info?access_token=");
+        JsonNode b = WechatPayPaymentProvider.JSON.readTree(calls.getLast().body());
+        assertThat(b.path("order_key").path("out_trade_no").asString()).isEqualTo("TXN1");
+        assertThat(b.has("shipping_list")).isFalse();
+        assertThat(b.path("payer").path("openid").asString()).isEqualTo("oPAYER");
+        JsonNode first = b.path("sub_orders").get(0);
+        assertThat(first.path("order_key").path("out_trade_no").asString()).isEqualTo("TXN1_01");
+        assertThat(first.path("order_key").path("mchid").asString()).isEqualTo("1900000001");
+        assertThat(first.path("delivery_mode").asInt()).isEqualTo(2);
+        assertThat(first.path("shipping_list")).hasSize(2);
+        JsonNode second = b.path("sub_orders").get(1);
+        assertThat(second.path("delivery_mode").asInt()).isEqualTo(1);
+        assertThat(second.path("shipping_list").get(0).path("express_company").asString())
+                .isEqualTo("YTO");
+    }
+
     @Test
     void virtualDeliveryCarriesNoTrackingNumberOrCarrier() {
         ShippingInfoRequest v = new ShippingInfoRequest(

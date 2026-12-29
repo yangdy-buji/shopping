@@ -34,7 +34,7 @@ class SellerSessions implements WebMvcConfigurer {
     static final Duration ABSOLUTE = Duration.ofHours(12);
 
     private static final String EPOCH = "shop.sellerSessionEpoch";
-    private static final String CURRENT = SellerSessions.class.getName() + ".current";
+    static final String CURRENT = SellerSessions.class.getName() + ".current";
 
     private final SellerAccountApi accounts;
     private final Clock clock;

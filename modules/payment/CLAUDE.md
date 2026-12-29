@@ -197,4 +197,8 @@
   - 分账与退款互斥：分账前锁子单并核对没有在途退款；分账中的退款等下次重试。`RefundRequestCommand.orderNo` 指明子单，关单后到账、重复付款的整笔退款由 `RefundEngine.refundWhole` 按子单拆开
   - 分账后退款先退回服务费（`refund_order.give_back`），商家承担的部分写 `SELLER_TRANSFER` 流入流水，refBizNo = 原结算单号；这类流水不在微信交易账单里，对账排除
   - 测试：`SplitPaymentsTest`、app `CnSiteIntegrationTest#marketplaceOrdersArePaidIntoEachSellersAccountThenSplitAndRefunded`（真实接入包 + 进程内桩）
+- 商家开户申请（iteration-5 #1072）：`SellerApplymentApi`（`SellerApplymentService`，表 `pay_seller_applyment`）。证件图片、证件号、银行账号只经过，不能落库、不能进日志；带这些字段的 record 都覆盖 `toString`
+  - 先占一行（SUBMITTING）再调渠道；结果没确认停在 SUBMITTING，可用同一申请号再交。`record` 按 version 条件更新，核对结果不会盖掉刚重新提交的
+  - `SellerPayoutApi.account` 在开通前返回申请的状态、账户号为空；开通时写 `pay_seller_account`
+- 合单付款的发货信息（#1072）：`ShippingPackage.orderNo` 指明子单，`ShippingInfoService.bySplit` 换成渠道的子单号，接入包据此改用合单接口
 - 任务 `payment.seller-reversal-retry` 核对结果未知的撤回；转账的核对由 settlement 的任务重调 `transfer`

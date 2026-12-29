@@ -3,6 +3,7 @@ import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { Alert, App, Descriptions, Drawer, Form as AntForm, Input, InputNumber, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t } from "../../i18n";
+import { useChinaSite } from "../../site";
 import { formatSiteTime } from "../../siteTime";
 import { Button, Form, Modal } from "../../ui/async";
 import { sellerSettlementApi as api, type SellerTransfer } from "./sellerSettlementApi";
@@ -70,6 +71,7 @@ export function SellerPayoutDrawer({ sellerId, name, canWrite, onClose }: { sell
   const [recovering, setRecovering] = useState<SellerTransfer>();
   const q = useQuery({ queryKey: ["seller-settlement", "payout", sellerId], queryFn: () => api.payout(sellerId, true) });
   const p = q.data;
+  const china = useChinaSite();
   const status = ACCOUNT_STATUS[p?.status ?? ""];
   return (
     <Drawer open width={960} title={t("收款账户 · {{seller}}", { seller: name })} onClose={onClose}>
@@ -82,8 +84,8 @@ export function SellerPayoutDrawer({ sellerId, name, canWrite, onClose }: { sell
               {p.status === "NONE" && t("商家在商家后台的“货款与账单”里开通")}
             </Space>
           </Descriptions.Item>
-          {p.channelAccountId && <Descriptions.Item label={t("Stripe 账户号")}>{p.channelAccountId}</Descriptions.Item>}
-          {(p.requirements?.length ?? 0) > 0 && <Descriptions.Item label={t("还缺的资料")}>{p.requirements?.join("、")}</Descriptions.Item>}
+          {p.channelAccountId && <Descriptions.Item label={china ? t("微信支付二级商户号") : t("Stripe 账户号")}>{p.channelAccountId}</Descriptions.Item>}
+          {(p.requirements?.length ?? 0) > 0 && <Descriptions.Item label={china ? t("微信支付的说明") : t("还缺的资料")}>{p.requirements?.join("、")}</Descriptions.Item>}
         </Descriptions>
       )}
       <Table<SellerTransfer>
@@ -111,7 +113,7 @@ export function SellerPayoutDrawer({ sellerId, name, canWrite, onClose }: { sell
           {
             title: t("操作"),
             render: (_, r) =>
-              canWrite && r.kind === "TRANSFER" && r.status === "DONE" ? (
+              canWrite && !china && r.kind === "TRANSFER" && r.status === "DONE" ? (
                 <Button size="small" danger onClick={() => setRecovering(r)}>
                   {t("撤回货款")}
                 </Button>

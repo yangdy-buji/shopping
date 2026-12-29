@@ -11,7 +11,7 @@ import java.util.Objects;
  * @param payerOpenId 付款人 openid（个人标识，不进日志）
  * @param logisticsType 物流方式
  * @param allDelivered 分拆发货（多于一个包裹）时是否已全部发出
- * @param packages 包裹，1–15 个；快递时运单号与快递公司编码必填
+ * @param packages 包裹，1–15 个，合单支付时每笔子单 1–15 个；快递时运单号与快递公司编码必填
  * @param uploadTime 上传时间，须晚于该订单上一次上传
  */
 public record ShippingInfoRequest(
@@ -56,8 +56,20 @@ public record ShippingInfoRequest(
      * @param carrierCode 平台快递公司编码（承运商字典 carrier_code，如 SF、YD）；渠道侧编码由接入包按连接参数映射，映射不到时不发送
      * @param itemDesc 商品描述，最多 120 字
      * @param receiverContact 收件人联系方式，已掩码（如 +86-138****1234）；顺丰必填
+     * @param splitNo 合单支付时包裹属于哪一笔子单（契约 1.5），其他为空
      */
-    public record ShippingPackage(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {}
+    public record ShippingPackage(
+            String trackingNo, String carrierCode, String itemDesc, String receiverContact, String splitNo) {
+
+        /** 契约 1.2 的形状：不是合单支付。 */
+        public ShippingPackage(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {
+            this(trackingNo, carrierCode, itemDesc, receiverContact, "");
+        }
+
+        public ShippingPackage {
+            splitNo = splitNo == null ? "" : splitNo;
+        }
+    }
 
     @Override
     public String toString() {

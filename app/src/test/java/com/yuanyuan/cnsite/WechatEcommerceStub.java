@@ -43,11 +43,21 @@ final class WechatEcommerceStub {
     private final Map<String, String> states = new ConcurrentHashMap<>();
     private final Map<String, Long> balances = new ConcurrentHashMap<>();
     private final Map<String, String> sharings = new ConcurrentHashMap<>();
+    final List<String> uploads = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** 进件：最近一次提交的内容，按申请号。 */
+    final Map<String, JsonNode> applyments = new ConcurrentHashMap<>();
+    /** 进件查询的应答，按申请号；没设过是审核中。 */
+    final Map<String, Map<String, Object>> applymentStates = new ConcurrentHashMap<>();
+
     private final Map<String, Long> refunds = new ConcurrentHashMap<>();
 
     WechatEcommerceStub(HttpServer server, Replier replier) {
         this.replier = replier;
         server.createContext("/v3/combine-transactions/", ex -> serve(ex, this::combine));
+        server.createContext("/v3/merchant/media/upload", ex -> {
+            uploads.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.ISO_8859_1));
+            replier.reply(ex, 200, json(Map.of("media_id", "media-" + uploads.size())));
+        });
         server.createContext("/v3/ecommerce/", ex -> serve(ex, this::ecommerce));
     }
 
@@ -165,6 +175,17 @@ final class WechatEcommerceStub {
     }
 
     private String ecommerce(String method, String path, JsonNode b, Map<String, String> query) {
+        if (path.startsWith("/v3/ecommerce/applyments/")) {
+            if ("POST".equals(method)) {
+                applyments.put(b.path("out_request_no").asString(), b);
+                return json(Map.of("applyment_id", 1));
+            }
+            String no = path.substring(path.lastIndexOf('/') + 1);
+            if (!applyments.containsKey(no)) {
+                throw new Refused(404, "RESOURCE_NOT_EXISTS");
+            }
+            return json(applymentStates.getOrDefault(no, Map.of("applyment_state", "AUDITING")));
+        }
         if (path.startsWith("/v3/ecommerce/refunds/")) {
             return "GET".equals(method) ? refundView(path.substring(path.lastIndexOf('/') + 1)) : refund(b);
         }

@@ -31,7 +31,7 @@ public interface PaymentShippingApi {
 
     /**
      * @param logisticsType EXPRESS / SAME_CITY / VIRTUAL / PICKUP
-     * @param packages 1–15 个包裹（多于 15 个由调用方截断）
+     * @param packages 1–15 个包裹（多于 15 个由调用方截断），合单支付时每个子单 1–15 个
      */
     record ShippingUploadRequest(String parentOrderNo, String logisticsType, List<ShippingPackage> packages) {
         public ShippingUploadRequest {
@@ -43,8 +43,15 @@ public interface PaymentShippingApi {
      * @param carrierCode 平台快递公司编码（承运商字典 carrier_code）；渠道编码由接入包按连接参数映射
      * @param itemDesc 商品描述（≤ 120 字）
      * @param receiverContact 已掩码的收件人手机号（如 +86-138****1234），顺丰必填
+     * @param orderNo 包裹属于哪个子单；为空表示说明的是整个父单（虚拟商品、自提）。入驻商家的合单支付据此分到各子单（iteration-5 #1072）
      */
-    record ShippingPackage(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {}
+    record ShippingPackage(
+            String trackingNo, String carrierCode, String itemDesc, String receiverContact, String orderNo) {
+
+        public ShippingPackage(String trackingNo, String carrierCode, String itemDesc, String receiverContact) {
+            this(trackingNo, carrierCode, itemDesc, receiverContact, "");
+        }
+    }
 
     record ShippingUploadView(
             String txnNo,

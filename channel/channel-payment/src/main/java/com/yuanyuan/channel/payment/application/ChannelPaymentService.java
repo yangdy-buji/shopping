@@ -197,4 +197,25 @@ class ChannelPaymentService implements ChannelPaymentApi {
             SplitKey split, String settleNo, String returnNo, com.yuanyuan.common.Money amount) {
         return provider(split.provider()).giveBackSplit(split, settleNo, returnNo, amount);
     }
+
+    @Override
+    public boolean supportsSellerApplyment(String provider) {
+        PaymentProvider p = providers.find(provider);
+        return p != null && p.ready() && p.supportsSellerApplyment();
+    }
+
+    @Override
+    public String uploadApplymentImage(String provider, String fileName, byte[] content) {
+        return provider(provider).uploadApplymentImage(fileName, content);
+    }
+
+    @Override
+    public ApplymentView submitApplyment(ApplymentCommand cmd) {
+        return provider(cmd.provider()).submitApplyment(cmd);
+    }
+
+    @Override
+    public ApplymentView queryApplyment(String provider, String applymentNo) {
+        return provider(provider).queryApplyment(applymentNo);
+    }
 }

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
 import { useStaffSession } from "../../session";
+import { useChinaSite } from "../../site";
 import { formatSiteTime } from "../../siteTime";
 import { Button, Form, Modal } from "../../ui/async";
 import { pageOf, pageParam, useUrlState } from "../../ui/useUrlState";
@@ -241,6 +242,7 @@ function BalancesTab({ canWrite }: { canWrite: boolean }) {
 }
 
 function BillsTab({ canWrite }: { canWrite: boolean }) {
+  const china = useChinaSite();
   const qc = useQueryClient();
   const submit = useSubmit();
   const [url, setUrl] = useUrlState({ billStatus: undefined, billPage: undefined });
@@ -316,8 +318,8 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
               canWrite && r.status === "CREATED" ? (
                 <Space>
                   <Popconfirm
-                    title={t("把 {{amount}} 转到商家的 Stripe 账户？", { amount: fmt(r.netAmount) })}
-                    description={t("从平台的 Stripe 余额转出，立即执行。")}
+                    title={china ? t("把 {{amount}} 结算给商家？", { amount: fmt(r.netAmount) }) : t("把 {{amount}} 转到商家的 Stripe 账户？", { amount: fmt(r.netAmount) })}
+                    description={china ? t("平台分走服务费，其余货款解冻到商家的微信支付账户，立即执行，不能撤回。") : t("从平台的 Stripe 余额转出，立即执行。")}
                     onConfirm={() => transfer(r)}
                     disabled={(r.heldOrders ?? 0) > 0}
                   >

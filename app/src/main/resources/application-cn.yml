@@ -131,6 +131,7 @@ shop:
           merchantPrivateKey: ${WECHATPAY_ECOMMERCE_MERCHANT_PRIVATE_KEY_REF:secret:${shop.env}/wechatpay-ecommerce/merchant-private-key}
           apiV3Key: ${WECHATPAY_ECOMMERCE_API_V3_KEY_REF:secret:${shop.env}/wechatpay-ecommerce/api-v3-key}
           wechatpayPublicKey: ${WECHATPAY_ECOMMERCE_PUBLIC_KEY_REF:secret:${shop.env}/wechatpay-ecommerce/public-key}
+          miniProgramAppSecret: ${WECHATPAY_MP_APP_SECRET_REF:env:WECHAT_MP_APP_SECRET}
         settings:
           base-url: ${WECHATPAY_ECOMMERCE_BASE_URL:https://api.mch.weixin.qq.com}
           mchid: ${WECHATPAY_ECOMMERCE_MCHID:}
@@ -146,6 +147,8 @@ shop:
           description: ${WECHATPAY_DESCRIPTION:vsshop 订单}
           connect-timeout-ms: ${WECHATPAY_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${WECHATPAY_READ_TIMEOUT_MS:10000}
+          express-codes: ${WECHATPAY_EXPRESS_CODES:}
+          mp-base-url: ${WECHATPAY_MP_BASE_URL:https://api.weixin.qq.com}
       # 支付宝开放平台（C3-2，cn-#32）：公钥模式、RSA2。AppID 与卖家 ID（2088 开头，填了就核对通知）在部署环境里填；应用私钥与支付宝公钥放 secrets 文件
       # （SHOP_SECRET_<环境>_ALIPAY_APP_PRIVATE_KEY / _PUBLIC_KEY），不进仓库。沙箱网关 https://openapi-sandbox.dl.alipaydev.com/gateway.do。
       # 回调地址须是外网可达的 https；return-url 是付款后浏览器回到的结果页（{parent} 换成父单号）。未配齐时 health 为 DOWN，收银台按渠道不可用处理

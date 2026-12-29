@@ -49,7 +49,7 @@ final class WechatPayStub {
         server.createContext("/v3/pay/transactions/", this::handle);
         server.createContext("/v3/refund/domestic/refunds", this::refund);
         server.createContext("/cgi-bin/stable_token", this::mp);
-        server.createContext("/wxa/sec/order/upload_shipping_info", this::mp);
+        server.createContext("/wxa/sec/order/", this::mp);
         ecommerce = new WechatEcommerceStub(server, this::reply);
         server.start();
     }
@@ -94,7 +94,7 @@ final class WechatPayStub {
 
     List<Call> uploads() {
         return calls.stream()
-                .filter(c -> c.path().startsWith("/wxa/sec/order/upload_shipping_info"))
+                .filter(c -> c.path().startsWith("/wxa/sec/order/upload_"))
                 .toList();
     }
 
