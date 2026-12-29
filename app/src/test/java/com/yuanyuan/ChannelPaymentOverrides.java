@@ -53,6 +53,9 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
         refundCalls.clear();
         canceled.clear();
         settlement = null;
+        sellerTransfer = null;
+        sellerReversal = null;
+        sellerAccountStatus = null;
         breakerOpen = false;
         confirmRejectedByBreaker = false;
         confirmUnknownResult = false;
@@ -216,5 +219,54 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public ChannelPaymentApi.ShippingUploadResult uploadShippingInfo(ChannelPaymentApi.ShippingUploadCommand cmd) {
         throw new UnsupportedOperationException("测试桩未实现：uploadShippingInfo");
+    }
+
+    // ---- 商家收款（iteration-5 #1068）：委托真实实现；用例可登记转账、撤回的结果 ----
+
+    /** 非空时所有转给商家的请求由它应答。 */
+    public volatile Function<SellerTransferCommand, SellerTransferResult> sellerTransfer;
+
+    /** 非空时所有撤回由它应答。 */
+    public volatile Function<SellerReversalCommand, SellerTransferResult> sellerReversal;
+
+    /** 商家账户的状态；为空委托真实实现。 */
+    public volatile String sellerAccountStatus;
+
+    private SellerAccountView account(String id) {
+        return new SellerAccountView(id, sellerAccountStatus, List.of());
+    }
+
+    @Override
+    public boolean supportsSellerPayout(String provider) {
+        return real.supportsSellerPayout(provider);
+    }
+
+    @Override
+    public SellerAccountView createSellerAccount(SellerAccountCommand cmd) {
+        return sellerAccountStatus != null ? account("acct_" + cmd.sellerRef()) : real.createSellerAccount(cmd);
+    }
+
+    @Override
+    public String sellerOnboardingLink(String provider, String channelAccountId, String returnUrl, String refreshUrl) {
+        return sellerAccountStatus != null
+                ? "https://connect.stripe.test/" + channelAccountId
+                : real.sellerOnboardingLink(provider, channelAccountId, returnUrl, refreshUrl);
+    }
+
+    @Override
+    public SellerAccountView querySellerAccount(String provider, String channelAccountId) {
+        return sellerAccountStatus != null
+                ? account(channelAccountId)
+                : real.querySellerAccount(provider, channelAccountId);
+    }
+
+    @Override
+    public SellerTransferResult transferToSeller(SellerTransferCommand cmd) {
+        return sellerTransfer != null ? sellerTransfer.apply(cmd) : real.transferToSeller(cmd);
+    }
+
+    @Override
+    public SellerTransferResult reverseSellerTransfer(SellerReversalCommand cmd) {
+        return sellerReversal != null ? sellerReversal.apply(cmd) : real.reverseSellerTransfer(cmd);
     }
 }

@@ -2,6 +2,9 @@
 # profile 只能叠加，删不掉基础 application.yml 的键：美国站的能力绑定都写在 vsmall.2c 上（cn-#5），中国站身份不继承它们，每项能力在 vsshop.2c 上显式绑定。
 # 首次部署顺序：migrate → site-init（scripts/cn/init-site.sh，启用中国站身份、停用美国站与 B2B 身份）→ web / worker。
 shop:
+  seller:
+    # 中国站没有 Stripe，商家货款线下付款后登记
+    payout-provider: ""
   site:
     currency: CNY
     business-zone: Asia/Shanghai

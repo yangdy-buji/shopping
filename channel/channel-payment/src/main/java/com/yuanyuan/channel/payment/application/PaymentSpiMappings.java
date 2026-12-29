@@ -1,6 +1,7 @@
 package com.yuanyuan.channel.payment.application;
 
 import com.yuanyuan.channel.payment.api.CaptureMode;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCardChecks;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelConfirmCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
@@ -304,5 +305,14 @@ final class PaymentSpiMappings {
                                 p.trackingNo(), p.carrierCode(), p.itemDesc(), p.receiverContact()))
                         .toList(),
                 cmd.uploadTime());
+    }
+
+    static ChannelPaymentApi.SellerAccountView sellerAccount(com.yuanyuan.spi.payment.PayoutAccount a) {
+        return new ChannelPaymentApi.SellerAccountView(
+                a.channelAccountId(), a.status().name(), a.requirements());
+    }
+
+    static ChannelPaymentApi.SellerTransferResult sellerTransfer(com.yuanyuan.spi.payment.PayoutResult r) {
+        return new ChannelPaymentApi.SellerTransferResult(r.outcome().name(), r.channelId(), r.code());
     }
 }

@@ -100,3 +100,6 @@
 
 ## 中国站 C3-3d（变更 cn-#36）
 - `ChannelPaymentApi.uploadShippingInfo(ShippingUploadCommand)` → `ShippingUploadResult`（outcome 字符串、`done()` / `retryable()`）；`PaymentSpiAdapter` 回到渠道支付号所属连接，包没有端口时 REJECTED（UNSUPPORTED）；`PaymentSpiMappings.shippingInfo`
+
+## 商家收款账户与转账（变更 iteration-5 #1068）
+- `ChannelPaymentApi` 加开户、开户链接、查账户、转账、撤回与 `supportsSellerPayout`；账户与转账绑定所属连接（SELLER_ACCOUNT、SELLER_TRANSFER）

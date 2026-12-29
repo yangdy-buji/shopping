@@ -126,5 +126,5 @@ export const ENTRY_TYPE: Labels = {
   ADJUSTMENT: t("调账"),
 };
 export const ENTRY_STATUS: Labels = { PENDING: t("待结算"), HELD: t("暂停结算"), DUE: t("待出账"), BILLED: t("已出账"), SETTLED: t("已付款") };
-export const BILL_STATUS: Labels = { CREATED: t("待付款"), PAID: t("已付款"), VOID: t("已作废") };
+export const BILL_STATUS: Labels = { CREATED: t("待付款"), PAYING: t("付款中"), PAID: t("已付款"), VOID: t("已作废") };
 export const HOLD_TYPE: Labels = { AFTERSALE: t("售后处理中"), DISPUTE: t("拒付处理中") };

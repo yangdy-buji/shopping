@@ -723,6 +723,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/seller/v1/settlement/payout-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收款账户状态；还不能收款时向渠道核对最新状态 */
+        get: operations["sellerPayoutAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/seller/v1/settlement/payout-account/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取渠道开户页的一次性链接，几分钟内有效；没有账户时先建 */
+        post: operations["sellerPayoutOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/seller/v1/shipping": {
         parameters: {
             query?: never;
@@ -1330,6 +1364,13 @@ export interface components {
             accountNo?: string;
             bankCode?: string;
             bankName?: string;
+        };
+        SellerPayoutAccountJson: {
+            available?: boolean;
+            status?: string;
+        };
+        SellerPayoutLinkJson: {
+            url?: string;
         };
         SellerPriceRequest: {
             confirm?: boolean;
@@ -2685,6 +2726,46 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SellerHoldJson"][];
+                };
+            };
+        };
+    };
+    sellerPayoutAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPayoutAccountJson"];
+                };
+            };
+        };
+    };
+    sellerPayoutOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPayoutLinkJson"];
                 };
             };
         };

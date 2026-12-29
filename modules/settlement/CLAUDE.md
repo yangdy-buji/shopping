@@ -124,3 +124,9 @@
 - 清分在库状态只有 PENDING / SETTLEABLE（已入单）/ SETTLED，“暂停”“可结算”由 `SellerBillMapper.VIEW_STATUS` 推导，不要写进库
 - 出账不记账；付款登记（借 SELLER_PENDING 贷 PLATFORM_BANK）与调账通过（SELLER_ADJUSTMENT）才记账
 - 测试：`app` 的 `SellerBillIntegrationTest`（真实数据库）
+
+## 结算单经渠道转账（变更 iteration-5 #1068）
+- `SellerBillPayoutService`（`SellerBillPayoutApi`）：单先改 PAYING 再调 payment `SellerPayoutApi.transfer`；渠道拒绝退回 CREATED 并记 `payout_error`，结果未知留在 PAYING 由 `SellerPayoutJob`（`settlement.seller-payout`）核对
+- 入账只在 `SellerPayoutListener`（订阅 PayFlowRecorded，type = SELLER_TRANSFER，refBizNo = 结算单号）：转出记账并改 PAID；撤回记反向分录并写 ADJUSTMENT 清分
+- 自动转账开关 `settlement.auto-payout`，缺省关闭
+- 测试：app `SellerPayoutIntegrationTest`（模拟渠道）

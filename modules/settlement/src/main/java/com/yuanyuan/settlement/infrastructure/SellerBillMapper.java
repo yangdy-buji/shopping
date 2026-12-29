@@ -135,6 +135,27 @@ public interface SellerBillMapper {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
+    /** 开始渠道转账；影响 0 行说明状态已变。 */
+    @Update(
+            "UPDATE settle_bill SET status = 'PAYING', payout_error = NULL, closed_by = #{operator}, updated_at = #{now}"
+                    + " WHERE bill_no = #{billNo} AND status = 'CREATED'")
+    int startPayout(@Param("billNo") String billNo, @Param("operator") long operator, @Param("now") LocalDateTime now);
+
+    @Update("UPDATE settle_bill SET status = 'CREATED', payout_error = #{code}, closed_by = NULL, updated_at = #{now}"
+            + " WHERE bill_no = #{billNo} AND status = 'PAYING'")
+    int payoutRefused(@Param("billNo") String billNo, @Param("code") String code, @Param("now") LocalDateTime now);
+
+    @Update("UPDATE settle_bill SET status = 'PAID', paid_on = #{paidOn}, pay_reference = #{reference},"
+            + " updated_at = #{now} WHERE bill_no = #{billNo} AND status = 'PAYING'")
+    int payoutDone(
+            @Param("billNo") String billNo,
+            @Param("paidOn") LocalDate paidOn,
+            @Param("reference") String reference,
+            @Param("now") LocalDateTime now);
+
+    @Select("SELECT bill_no FROM settle_bill WHERE status = #{status} ORDER BY id LIMIT 500")
+    List<String> billNosByStatus(@Param("status") String status);
+
     @Update("UPDATE settle_entry SET status = 'SETTLED', version = version + 1, updated_at = #{now}"
             + " WHERE bill_no = #{billNo} AND status = 'SETTLEABLE'")
     int settleEntries(@Param("billNo") String billNo, @Param("now") LocalDateTime now);
@@ -239,6 +260,7 @@ public interface SellerBillMapper {
         public LocalDate paidOn;
         public String payReference;
         public Long closedBy;
+        public String payoutError;
         public String closeReason;
         public Long createdBy;
         public LocalDateTime createdAt;

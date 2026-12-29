@@ -20,7 +20,10 @@ final class PaymentConnectionBindings {
         REFUND,
         DISPUTE,
         CUSTOMER,
-        WALLET_ORDER
+        WALLET_ORDER,
+        /** 商家收款账户与转账（iteration-5 #1068）。 */
+        SELLER_ACCOUNT,
+        SELLER_TRANSFER
     }
 
     private static final Logger log = LoggerFactory.getLogger(PaymentConnectionBindings.class);

@@ -251,6 +251,7 @@ final class StripeJson {
             case "refund", "payment_refund" -> "REFUND";
             case "dispute", "dispute_reversal" -> "DISPUTE";
             case "payout" -> "PAYOUT";
+            case "transfer", "transfer_reversal" -> "SELLER_TRANSFER";
             default -> "ADJUSTMENT";
         };
         String cur = text(bt, "currency");

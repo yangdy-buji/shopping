@@ -431,7 +431,8 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
                 b.payReference,
                 b.closeReason,
                 "CREATED".equals(b.status) ? bills.heldOrders(b.billNo) : 0,
-                instant(b.createdAt));
+                instant(b.createdAt),
+                b.payoutError);
     }
 
     private static EntryView view(EntryViewRow e) {
@@ -491,7 +492,7 @@ class SellerBillService implements SellerSettlementApi, OpsSettlementApi {
         return r.effectiveFrom.isAfter(now) ? "SCHEDULED" : "CURRENT";
     }
 
-    private BillRow requireBill(String billNo) {
+    BillRow requireBill(String billNo) {
         BillRow b = billNo == null ? null : bills.bill(billNo);
         if (b == null) {
             throw new BizException(SettlementError.SETTLE_BILL_NOT_FOUND);

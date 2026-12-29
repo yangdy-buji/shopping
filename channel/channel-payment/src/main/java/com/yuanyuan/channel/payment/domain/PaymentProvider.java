@@ -94,6 +94,20 @@ public interface PaymentProvider {
                 "REJECTED", "UNSUPPORTED", "provider has no shipping info port");
     }
 
+    // ---- 商家收款（iteration-5 #1068） ----
+
+    boolean supportsSellerPayout();
+
+    ChannelPaymentApi.SellerAccountView createSellerAccount(ChannelPaymentApi.SellerAccountCommand cmd);
+
+    String sellerOnboardingLink(String channelAccountId, String returnUrl, String refreshUrl);
+
+    ChannelPaymentApi.SellerAccountView querySellerAccount(String channelAccountId);
+
+    ChannelPaymentApi.SellerTransferResult transferToSeller(ChannelPaymentApi.SellerTransferCommand cmd);
+
+    ChannelPaymentApi.SellerTransferResult reverseSellerTransfer(ChannelPaymentApi.SellerReversalCommand cmd);
+
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);
 

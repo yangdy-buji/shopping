@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.AccountFlowIntegrationTest.CapturingEmailSender;
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import java.net.CookieManager;
@@ -24,6 +25,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -31,6 +33,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -92,6 +95,12 @@ abstract class SellerHttpTestBase {
         }
 
         @Bean
+        @Primary
+        ChannelPaymentOverrides channelOverrides(@Qualifier("channelPaymentService") ChannelPaymentApi real) {
+            return new ChannelPaymentOverrides(real);
+        }
+
+        @Bean
         CapturingEmailSender capturingEmailSender() {
             return new CapturingEmailSender();
         }
@@ -108,6 +117,9 @@ abstract class SellerHttpTestBase {
 
     @Autowired
     CapturingEmailSender mail;
+
+    @Autowired
+    ChannelPaymentOverrides channels;
 
     @Autowired
     ObjectStorage storage;

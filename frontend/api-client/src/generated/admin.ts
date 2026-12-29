@@ -9368,6 +9368,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从已转给商家的款里撤回一部分，理由必填；商家余额不足时 status 为 FAILED、failCode 为 INSUFFICIENT_BALANCE */
+        post: operations["sellerTransferRecover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把结算单经渠道转给商家；PAYING 为转账中，稍后自动变为已付款；被拒时退回 CREATED 并给出 payoutError，可再试 */
+        post: operations["sellerBillTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/sellers/bills/{billNo}/void": {
         parameters: {
             query?: never;
@@ -9497,6 +9531,23 @@ export interface paths {
         };
         /** 商家清分明细；status：PENDING 未到期 / HELD 暂停 / DUE 可结算 / BILLED 待付款 / SETTLED 已付款 */
         get: operations["sellerSettlementEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/{sellerId}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商家的渠道收款账户与最近的转账、撤回 */
+        get: operations["sellerPayout"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17276,6 +17327,11 @@ export interface components {
             taxAmount?: components["schemas"]["Money"];
             type?: string;
         };
+        RecoverTransferRequest: {
+            amount?: string;
+            reason?: string;
+            requestNo?: string;
+        };
         RefundAttemptRow: {
             attemptNo?: string;
             channelRefundId?: string;
@@ -18277,6 +18333,7 @@ export interface components {
             /** Format: date */
             paidOn?: string;
             payReference?: string;
+            payoutError?: string;
             /** Format: date */
             periodEnd?: string;
             /** Format: date */
@@ -18349,6 +18406,16 @@ export interface components {
             bankCode?: string;
             bankName?: string;
         };
+        SellerPayoutJson: {
+            available?: boolean;
+            channelAccountId?: string;
+            /** Format: date-time */
+            checkedAt?: string;
+            provider?: string;
+            requirements?: string[];
+            status?: string;
+            transfers?: components["schemas"]["SellerTransferJson"][];
+        };
         SellerProfile: {
             businessAddress?: components["schemas"]["SellerAddress"];
             businessType?: string;
@@ -18373,6 +18440,19 @@ export interface components {
             role?: "OWNER" | "PRODUCT" | "SERVICE" | "WAREHOUSE";
             staffId?: string;
             status?: string;
+        };
+        SellerTransferJson: {
+            amount?: components["schemas"]["MoneyJson"];
+            billNo?: string;
+            channelId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            failCode?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            kind?: string;
+            status?: string;
+            transferNo?: string;
         };
         ServiceAreaCommand: {
             /** Format: int32 */
@@ -35431,6 +35511,54 @@ export interface operations {
             };
         };
     };
+    sellerTransferRecover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerTransferJson"];
+                };
+            };
+        };
+    };
+    sellerBillTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBillJson"];
+                };
+            };
+        };
+    };
     sellerBillVoid: {
         parameters: {
             query?: never;
@@ -35645,6 +35773,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultSellerEntryJson"];
+                };
+            };
+        };
+    };
+    sellerPayout: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerPayoutJson"];
                 };
             };
         };

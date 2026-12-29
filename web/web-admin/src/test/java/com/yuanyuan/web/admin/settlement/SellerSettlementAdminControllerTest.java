@@ -17,7 +17,9 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.payment.api.SellerPayoutApi;
 import com.yuanyuan.settlement.api.OpsSettlementApi;
+import com.yuanyuan.settlement.api.SellerBillPayoutApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi.BillView;
 import com.yuanyuan.user.api.AuditApi;
@@ -44,9 +46,11 @@ class SellerSettlementAdminControllerTest {
     final SellerSettlementApi sellers = mock(SellerSettlementApi.class);
     final AuditApi audit = mock(AuditApi.class);
     final MerchantApi merchants = mock(MerchantApi.class);
+    final SellerBillPayoutApi billPayouts = mock(SellerBillPayoutApi.class);
+    final SellerPayoutApi payouts = mock(SellerPayoutApi.class);
     final PlatformTransactionManager txm = mock(PlatformTransactionManager.class);
-    final SellerSettlementAdminController controller =
-            new SellerSettlementAdminController(ops, sellers, merchants, audit, new TransactionTemplate(txm));
+    final SellerSettlementAdminController controller = new SellerSettlementAdminController(
+            ops, sellers, merchants, audit, new TransactionTemplate(txm), billPayouts, payouts);
 
     @Test
     void everyWriteNeedsTheSellerSettlementPermission() {
@@ -56,7 +60,7 @@ class SellerSettlementAdminControllerTest {
                 .containsExactly(Permissions.SETTLEMENT_READ);
         assertThat(Arrays.stream(SellerSettlementAdminController.class.getDeclaredMethods())
                         .filter(m -> m.isAnnotationPresent(PostMapping.class)))
-                .hasSize(8)
+                .hasSize(10)
                 .allSatisfy(
                         m -> assertThat(m.getAnnotation(RequirePermission.class).value())
                                 .containsExactly(Permissions.SETTLEMENT_SELLER));

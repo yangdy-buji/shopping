@@ -82,6 +82,7 @@ public abstract class PaymentProviderTck extends PackageTck {
                     PaymentProvider::wallet,
                     names(PaymentCapability.SAVED_METHODS, PaymentCapability.WALLET_ORDER))
             .port("shippingInfo", PaymentProvider::shippingInfo, names(PaymentCapability.SHIPPING_INFO))
+            .port("sellerPayouts", PaymentProvider::sellerPayouts, names(PaymentCapability.SELLER_PAYOUT))
             .build();
 
     /** 「渠道」要模拟的场景。 */

@@ -14,7 +14,7 @@ import java.util.Optional;
  * <p>所有方法以 {@link CallContext} 为首参：连接、凭证、令牌缓存、合并后的参数都从这里取，包不自己读配置与环境变量。
  * {@link #health} 只看本连接的凭证与参数是否齐全，不访问外部系统（平台据此判断「渠道已就绪」）。
  */
-@SpiContract(capability = "payment", version = "1.3")
+@SpiContract(capability = "payment", version = "1.4")
 public interface PaymentProvider extends CapabilityProvider {
 
     /** webhook 验签与解析（必备）。 */
@@ -41,6 +41,11 @@ public interface PaymentProvider extends CapabilityProvider {
 
     /** 发货信息上传（契约 1.2，中国站 cn-#36：微信小程序发货信息管理）；缺省没有。 */
     default Optional<ShippingInfoPort> shippingInfo() {
+        return Optional.empty();
+    }
+
+    /** 商家收款账户与转账（契约 1.4，iteration-5 #1068：美国站平台入驻）；缺省没有。 */
+    default Optional<SellerPayoutPort> sellerPayouts() {
         return Optional.empty();
     }
 }

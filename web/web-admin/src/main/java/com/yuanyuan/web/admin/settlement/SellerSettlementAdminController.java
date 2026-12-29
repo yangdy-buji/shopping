@@ -10,7 +10,9 @@ import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.payment.api.SellerPayoutApi;
 import com.yuanyuan.settlement.api.OpsSettlementApi;
+import com.yuanyuan.settlement.api.SellerBillPayoutApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
@@ -51,18 +53,24 @@ class SellerSettlementAdminController {
     private final MerchantApi merchants;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final SellerBillPayoutApi billPayouts;
+    private final SellerPayoutApi payouts;
 
     SellerSettlementAdminController(
             OpsSettlementApi ops,
             SellerSettlementApi sellers,
             MerchantApi merchants,
             AuditApi audit,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            SellerBillPayoutApi billPayouts,
+            SellerPayoutApi payouts) {
         this.ops = ops;
         this.sellers = sellers;
         this.merchants = merchants;
         this.audit = audit;
         this.tx = tx;
+        this.billPayouts = billPayouts;
+        this.payouts = payouts;
     }
 
     record SellerBalanceJson(
@@ -93,7 +101,37 @@ class SellerSettlementAdminController {
             String payReference,
             String closeReason,
             int heldOrders,
-            Instant createdAt) {}
+            Instant createdAt,
+            String payoutError) {}
+
+    /**
+     * @param available 本站点能否经渠道转账
+     * @param status NONE 没开户 / ONBOARDING 资料没交齐 / REVIEWING 渠道审核中 / ACTIVE 可收款 / DISABLED 停用
+     * @param requirements 渠道还要商家补的资料名称
+     */
+    record SellerPayoutJson(
+            boolean available,
+            String provider,
+            String channelAccountId,
+            String status,
+            List<String> requirements,
+            Instant checkedAt,
+            List<SellerTransferJson> transfers) {}
+
+    /** @param kind TRANSFER 转给商家 / REVERSAL 撤回；@param status PENDING / DONE / FAILED */
+    record SellerTransferJson(
+            String transferNo,
+            String kind,
+            String billNo,
+            MoneyJson amount,
+            String status,
+            String channelId,
+            String failCode,
+            Instant createdAt,
+            Instant finishedAt) {}
+
+    /** @param requestNo 页面生成的请求号，重复提交只撤回一次 */
+    record RecoverTransferRequest(String requestNo, String amount, String reason) {}
 
     record SellerEntryJson(
             String entryNo,
@@ -308,6 +346,79 @@ class SellerSettlementAdminController {
                 new Names());
     }
 
+    @Operation(
+            operationId = "sellerBillTransfer",
+            summary = "把结算单经渠道转给商家；PAYING 为转账中，稍后自动变为已付款；被拒时退回 CREATED 并给出 payoutError，可再试")
+    @PostMapping("/bills/{billNo}/transfer")
+    @RequirePermission(Permissions.SETTLEMENT_SELLER)
+    SellerBillJson transferBill(@PathVariable String billNo, HttpServletRequest http) {
+        // 渠道调用不能放在事务里：先转账，再单独记审计
+        SellerSettlementApi.BillView b = billPayouts.payBill(billNo, operator(http));
+        write(() -> b, x -> audit("transfer", x, null), http);
+        return json(b, new Names());
+    }
+
+    @Operation(operationId = "sellerPayout", summary = "商家的渠道收款账户与最近的转账、撤回")
+    @GetMapping("/{sellerId}/payout")
+    SellerPayoutJson payout(@PathVariable String sellerId, @RequestParam(defaultValue = "false") boolean refresh) {
+        long id = id(sellerId);
+        boolean available = payouts.available();
+        SellerPayoutApi.SellerPayoutAccount a =
+                (refresh && available ? payouts.refreshAccount(id) : payouts.account(id)).orElse(null);
+        return new SellerPayoutJson(
+                available,
+                a == null ? null : a.provider(),
+                a == null ? null : a.channelAccountId(),
+                a == null ? "NONE" : a.status(),
+                a == null ? List.of() : a.requirements(),
+                a == null ? null : a.checkedAt(),
+                payouts.transfers(id, 50).stream()
+                        .map(SellerSettlementAdminController::json)
+                        .toList());
+    }
+
+    @Operation(
+            operationId = "sellerTransferRecover",
+            summary = "从已转给商家的款里撤回一部分，理由必填；商家余额不足时 status 为 FAILED、failCode 为 INSUFFICIENT_BALANCE")
+    @PostMapping("/bills/{billNo}/recover")
+    @RequirePermission(Permissions.SETTLEMENT_SELLER)
+    SellerTransferJson recoverTransfer(
+            @PathVariable String billNo, @RequestBody RecoverTransferRequest req, HttpServletRequest http) {
+        String reason = reason(new SettlementReasonRequest(req.reason()));
+        if (req.requestNo() == null || !req.requestNo().matches("[A-Za-z0-9-]{8,64}")) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        SellerPayoutApi.SellerTransferView t =
+                payouts.reverse(billNo, req.requestNo(), money(req.amount()), operator(http));
+        write(
+                () -> t,
+                x -> new AuditEntry(
+                        "settlement:transfer:recover",
+                        "SETTLE_BILL",
+                        billNo,
+                        x.sellerId(),
+                        detail(
+                                "transferNo", x.transferNo(),
+                                "amount", x.amount().toPlainString(),
+                                "status", x.status()),
+                        reason),
+                http);
+        return json(t);
+    }
+
+    private static SellerTransferJson json(SellerPayoutApi.SellerTransferView t) {
+        return new SellerTransferJson(
+                t.transferNo(),
+                t.kind(),
+                t.billNo(),
+                MoneyJson.of(t.amount()),
+                t.status(),
+                t.channelId(),
+                t.failCode(),
+                t.createdAt(),
+                t.finishedAt());
+    }
+
     @Operation(operationId = "sellerBillVoid", summary = "作废待付款的结算单，明细退回可结算")
     @PostMapping("/bills/{billNo}/void")
     @RequirePermission(Permissions.SETTLEMENT_SELLER)
@@ -514,7 +625,8 @@ class SellerSettlementAdminController {
                 b.payReference(),
                 b.closeReason(),
                 b.heldOrders(),
-                b.createdAt());
+                b.createdAt(),
+                b.payoutError());
     }
 
     private static SellerAdjustmentJson json(OpsSettlementApi.AdjustmentView a, Names names) {

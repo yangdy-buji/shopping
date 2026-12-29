@@ -122,6 +122,61 @@ describe("商家结算", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("/9/entries") && c.path.includes("status=DUE"))).toBe(true));
   });
 
+  it("转账先确认；被拒时说明原因，结算单可再转", async () => {
+    serve(
+      writer,
+      { path: `${base}/bills?`, body: { items: [bill({ payoutError: "INSUFFICIENT_BALANCE" }), bill({ billNo: "SB4", status: "PAYING" })], total: 2 } },
+      { method: "POST", path: `${base}/bills/SB1/transfer`, body: bill({ payoutError: "INSUFFICIENT_BALANCE" }) },
+    );
+    renderPage(<SellerSettlementPage />, "/?tab=bills");
+    expect(await screen.findByText("上次转账被拒：余额不足")).toBeTruthy();
+    const paying = screen.getByText("SB4").closest("tr") as HTMLElement;
+    expect(within(paying).getByText("转账中")).toBeTruthy();
+    expect(within(paying).queryByRole("button", { name: /^转\s*账$/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /^转\s*账$/ }));
+    expect(posts()).toHaveLength(0);
+    ok(await screen.findByRole("tooltip"));
+    await waitFor(() => expect(posts()[0]?.path).toBe(`${base}/bills/SB1/transfer`));
+    await waitFor(() => expect(screen.getAllByText("上次转账被拒：余额不足").length).toBeGreaterThan(1));
+  });
+
+  const acme = { path: `${base}/balances`, body: [{ sellerId: "9", sellerName: "Acme", due: usd("0.00") }] };
+  const transferRow = { transferNo: "PT1", billNo: "SB1", kind: "TRANSFER", amount: usd("72.00"), status: "DONE", channelId: "tr_1", createdAt: "2026-12-01T00:00:00Z" };
+
+  it("撤回货款：被拒后换新请求号重试", async () => {
+    serve(
+      writer,
+      acme,
+      { path: `${base}/9/payout`, body: { available: true, status: "ACTIVE", channelAccountId: "acct_1", requirements: [], transfers: [transferRow, { ...transferRow, transferNo: "PT2", kind: "REVERSAL", status: "PENDING" }] } },
+      { method: "POST", path: `${base}/bills/SB1/recover`, body: { ...transferRow, kind: "REVERSAL", status: "FAILED", failCode: "INSUFFICIENT_BALANCE" } },
+    );
+    renderPage(<SellerSettlementPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "收款账户" }));
+    expect(await screen.findByText("acct_1")).toBeTruthy();
+    expect(screen.getByText("可以收款")).toBeTruthy();
+    const recover = await screen.findAllByRole("button", { name: "撤回货款" });
+    expect(recover).toHaveLength(1);
+    fireEvent.click(recover[0]);
+    const dialog = await lastDialog();
+    fill(dialog, "金额", "20");
+    fill(dialog, "理由", " 拒付 ");
+    ok(dialog);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0].body).toMatchObject({ amount: "20", reason: "拒付" });
+    expect(await screen.findByText("渠道拒绝了撤回：余额不足")).toBeTruthy();
+    ok(dialog);
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect((posts()[1].body as { requestNo: string }).requestNo).not.toBe((posts()[0].body as { requestNo: string }).requestNo);
+  });
+
+  it("本站点不能在线转账时说明改用线下付款", async () => {
+    serve(writer, acme, { path: `${base}/9/payout`, body: { available: false, status: "NONE", transfers: [] } });
+    renderPage(<SellerSettlementPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "收款账户" }));
+    expect(await screen.findByText("本站点不能在线转账，请线下付款后登记。")).toBeTruthy();
+    expect(screen.queryByText("没有开通")).toBeNull();
+  });
+
   it("作废结算单必须写理由；作废失败时弹窗不关", async () => {
     serve(
       writer,

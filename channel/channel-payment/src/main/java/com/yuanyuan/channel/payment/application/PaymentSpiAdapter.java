@@ -1,5 +1,6 @@
 package com.yuanyuan.channel.payment.application;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelConfirmCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelCreatePaymentCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.ChannelEventView;
@@ -25,9 +26,15 @@ import com.yuanyuan.spi.payment.EventPage;
 import com.yuanyuan.spi.payment.PaymentEvent;
 import com.yuanyuan.spi.payment.PaymentOutcome;
 import com.yuanyuan.spi.payment.PaymentsPort;
+import com.yuanyuan.spi.payment.PayoutAccount;
+import com.yuanyuan.spi.payment.PayoutAccountRequest;
+import com.yuanyuan.spi.payment.PayoutResult;
+import com.yuanyuan.spi.payment.PayoutReversalRequest;
+import com.yuanyuan.spi.payment.PayoutTransferRequest;
 import com.yuanyuan.spi.payment.ReconciliationPort;
 import com.yuanyuan.spi.payment.RefundOutcome;
 import com.yuanyuan.spi.payment.RefundsPort;
+import com.yuanyuan.spi.payment.SellerPayoutPort;
 import com.yuanyuan.spi.payment.SettlementBatch;
 import com.yuanyuan.spi.payment.SettlementLine;
 import com.yuanyuan.spi.payment.ShippingInfoResult;
@@ -391,6 +398,79 @@ final class PaymentSpiAdapter implements PaymentProvider {
                                 ShippingInfoResult.Outcome.REJECTED, "UNSUPPORTED", "no shipping info port")));
         return new com.yuanyuan.channel.payment.api.ChannelPaymentApi.ShippingUploadResult(
                 r.outcome().name(), r.code(), r.message());
+    }
+
+    // ---------------------------------------------------------------- 商家收款（iteration-5 #1068）
+
+    private static SellerPayoutPort sellerPayouts(com.yuanyuan.spi.payment.PaymentProvider p) {
+        return port(p.sellerPayouts(), "sellerPayouts");
+    }
+
+    @Override
+    public boolean supportsSellerPayout() {
+        return call((p, ctx) -> p.sellerPayouts().isPresent());
+    }
+
+    /** 按身份选连接建账户，之后的查询与转账都回到这个连接。 */
+    @Override
+    public ChannelPaymentApi.SellerAccountView createSellerAccount(ChannelPaymentApi.SellerAccountCommand cmd) {
+        ProviderResult<PayoutAccount> r = exec(
+                null,
+                null,
+                (p, ctx) -> sellerPayouts(p)
+                        .createAccount(
+                                ctx,
+                                new PayoutAccountRequest(
+                                        cmd.sellerRef(), cmd.email(), cmd.displayName(), cmd.country())));
+        bind(Type.SELLER_ACCOUNT, r.value().channelAccountId(), r.connectionId(), null);
+        return PaymentSpiMappings.sellerAccount(r.value());
+    }
+
+    @Override
+    public String sellerOnboardingLink(String channelAccountId, String returnUrl, String refreshUrl) {
+        return call(
+                existing(Type.SELLER_ACCOUNT, channelAccountId),
+                (p, ctx) -> sellerPayouts(p).onboardingLink(ctx, channelAccountId, returnUrl, refreshUrl));
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerAccountView querySellerAccount(String channelAccountId) {
+        return PaymentSpiMappings.sellerAccount(call(
+                existing(Type.SELLER_ACCOUNT, channelAccountId),
+                (p, ctx) -> sellerPayouts(p).queryAccount(ctx, channelAccountId)));
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerTransferResult transferToSeller(ChannelPaymentApi.SellerTransferCommand cmd) {
+        String connection = existing(Type.SELLER_ACCOUNT, cmd.channelAccountId());
+        PayoutResult r = call(
+                connection,
+                (p, ctx) -> sellerPayouts(p)
+                        .transfer(
+                                ctx,
+                                new PayoutTransferRequest(
+                                        cmd.transferNo(),
+                                        cmd.attempt(),
+                                        cmd.resend(),
+                                        cmd.channelAccountId(),
+                                        cmd.amount())));
+        bind(Type.SELLER_TRANSFER, r.channelId(), connection, null);
+        return PaymentSpiMappings.sellerTransfer(r);
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerTransferResult reverseSellerTransfer(ChannelPaymentApi.SellerReversalCommand cmd) {
+        return PaymentSpiMappings.sellerTransfer(call(
+                existing(Type.SELLER_TRANSFER, cmd.channelTransferId()),
+                (p, ctx) -> sellerPayouts(p)
+                        .reverse(
+                                ctx,
+                                new PayoutReversalRequest(
+                                        cmd.reversalNo(),
+                                        cmd.attempt(),
+                                        cmd.resend(),
+                                        cmd.channelTransferId(),
+                                        cmd.amount()))));
     }
 
     // ---------------------------------------------------------------- webhook

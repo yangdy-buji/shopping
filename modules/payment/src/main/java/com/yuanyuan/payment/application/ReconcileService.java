@@ -313,6 +313,7 @@ class ReconcileService implements ReconcileAdminApi {
             case "CHARGE" -> "COLLECT";
             case "REFUND" -> "REFUND";
             case "DISPUTE" -> "DISPUTE";
+            case "SELLER_TRANSFER" -> "SELLER_TRANSFER";
             case "PAYOUT" -> "PAYOUT";
             default -> "ADJUSTMENT";
         };

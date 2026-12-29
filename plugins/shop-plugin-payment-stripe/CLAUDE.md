@@ -12,6 +12,7 @@
 
 ## 行为要点
 - 幂等键：建单 txnNo、确认 txnNo + 令牌 SHA-256 前 16 位（已保存的卡 `txnNo:saved`）、退款 attemptNo、证据提交记录号、Customer `cus:` + payerRef。
+- 商家转账（`StripeSellerPayouts`，iteration-5 #1068）：Accounts v2 收款方，手续费与亏损由平台承担；转账幂等键 `单号:次数`，`resend` 时先按 transfer_group（撤回按 metadata `reversal_no`）查。目前只对本地桩测过（`StripeSellerPayoutsTest`），没连过 Stripe 测试环境。
 - 错误翻译见 `StripePaymentProvider.translate`；2xx 空响应与超时为 UNKNOWN_OUTCOME；补拉超过 50 页截断并置 `EventPage.truncated`；对账超过 100 页抛 RETRYABLE。
 - 不打指标、不建线程；日志只记 code 与 request id。
 
