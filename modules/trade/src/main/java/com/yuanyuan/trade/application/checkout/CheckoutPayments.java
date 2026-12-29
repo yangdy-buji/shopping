@@ -3,9 +3,11 @@ package com.yuanyuan.trade.application.checkout;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.log.BizLogContext;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.TxnStatus;
@@ -19,9 +21,11 @@ import com.yuanyuan.trade.application.order.OrderBizCodeService;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
+import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -222,18 +226,47 @@ public class CheckoutPayments {
     /** 卡 / PayPal：按应付令牌发起支付（建支付单）。 */
     private PaymentApi.PaymentStartView startCardPayment(
             PayRequest req, PayableToken token, String bizCode, PaymentMethodType method) {
-        return payment.startPayment(new PaymentApi.StartPaymentCommand(
-                req.requestId(),
-                token,
-                method,
-                req.paymentMethod().savedMethodId(),
-                req.paymentMethod().savePaymentMethod(),
-                req.clientIp(),
-                req.sessionId(),
-                bizCode,
-                req.paymentMethod().payerOpenId(),
-                req.paymentMethod().clientType(),
-                NO_GOODS_DESCRIPTION));
+        return start(
+                req,
+                new PaymentApi.StartPaymentCommand(
+                        req.requestId(),
+                        token,
+                        method,
+                        req.paymentMethod().savedMethodId(),
+                        req.paymentMethod().savePaymentMethod(),
+                        req.clientIp(),
+                        req.sessionId(),
+                        bizCode,
+                        req.paymentMethod().payerOpenId(),
+                        req.paymentMethod().clientType(),
+                        NO_GOODS_DESCRIPTION));
+    }
+
+    private PaymentApi.PaymentStartView start(PayRequest req, PaymentApi.StartPaymentCommand cmd) {
+        List<PaymentApi.SellerShare> shares = sellerShares(req.parentOrderNo());
+        return shares.isEmpty() ? payment.startPayment(cmd) : payment.startPayment(cmd, shares);
+    }
+
+    /** 父单里有平台入驻商家的子单时，每张子单的应付与平台出资的优惠（含赔付券）；没有则为空（iteration-5 #1071）。 */
+    public List<PaymentApi.SellerShare> sellerShares(String parentOrderNo) {
+        List<TradeOrderRow> subs = orderLines.ordersOf(parentOrderNo);
+        if (subs.stream().noneMatch(o -> o.cooperationMode == CooperationMode.MARKETPLACE)) {
+            return List.of();
+        }
+        return subs.stream()
+                .map(o -> new PaymentApi.SellerShare(
+                        o.orderNo,
+                        o.sellerId,
+                        Money.of(o.payAmount, SiteContext.currency()),
+                        Money.of(platformSubsidy(o.orderNo), SiteContext.currency())))
+                .toList();
+    }
+
+    private BigDecimal platformSubsidy(String orderNo) {
+        return orderLines.detailsOf(orderNo).stream()
+                .filter(d -> "PLATFORM".equals(d.bearer) && d.amount.signum() < 0)
+                .map(d -> d.amount.negate())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** 短事务回写父单的支付单号。 */
@@ -326,18 +359,20 @@ public class CheckoutPayments {
                                 ? UserError.RISK_BLOCKED.name()
                                 : UserError.RISK_CHALLENGE_REQUIRED.name());
             }
-            PaymentApi.PaymentStartView start = payment.startPayment(new PaymentApi.StartPaymentCommand(
-                    req.requestId(),
-                    token,
-                    method,
-                    null,
-                    false,
-                    req.clientIp(),
-                    req.sessionId(),
-                    bizCode,
-                    req.paymentMethod().payerOpenId(),
-                    req.paymentMethod().clientType(),
-                    goodsDescription(req, method)));
+            PaymentApi.PaymentStartView start = start(
+                    req,
+                    new PaymentApi.StartPaymentCommand(
+                            req.requestId(),
+                            token,
+                            method,
+                            null,
+                            false,
+                            req.clientIp(),
+                            req.sessionId(),
+                            bizCode,
+                            req.paymentMethod().payerOpenId(),
+                            req.paymentMethod().clientType(),
+                            goodsDescription(req, method)));
             payNo = start.payNo();
             String no = payNo;
             tx.executeWithoutResult(st ->

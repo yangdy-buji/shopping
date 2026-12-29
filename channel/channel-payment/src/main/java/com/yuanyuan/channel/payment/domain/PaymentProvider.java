@@ -108,6 +108,19 @@ public interface PaymentProvider {
 
     ChannelPaymentApi.SellerTransferResult reverseSellerTransfer(ChannelPaymentApi.SellerReversalCommand cmd);
 
+    boolean supportsSplitPayment();
+
+    com.yuanyuan.common.Money splitFrozen(ChannelPaymentApi.SplitKey split);
+
+    ChannelPaymentApi.SellerTransferResult subsidizeSplit(
+            ChannelPaymentApi.SplitKey split, String subsidyNo, com.yuanyuan.common.Money amount);
+
+    ChannelPaymentApi.SellerTransferResult settleSplit(
+            ChannelPaymentApi.SplitKey split, String settleNo, com.yuanyuan.common.Money platformShare);
+
+    ChannelPaymentApi.SellerTransferResult giveBackSplit(
+            ChannelPaymentApi.SplitKey split, String settleNo, String returnNo, com.yuanyuan.common.Money amount);
+
     /** 验签并解析；验签失败抛 CHANNEL_PAYMENT_WEBHOOK_SIGNATURE_INVALID。 */
     ParsedWebhook parseWebhook(Map<String, String> headers, byte[] body);
 

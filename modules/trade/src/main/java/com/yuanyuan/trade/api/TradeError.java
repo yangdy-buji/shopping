@@ -89,6 +89,11 @@ public enum TradeError implements ErrorCode {
     TRADE_TEST_ITEMS_MIXED(
             ErrorCategory.BUSINESS_RULE,
             "Test items must be ordered separately. Remove them, or order only test items."),
+    /** 平台入驻商家的商品与平台自己卖的商品货款进不同账户，中国站要分开下单（iteration-5 #1071）。 */
+    TRADE_SELLERS_MIXED(
+            ErrorCategory.BUSINESS_RULE,
+            "Items sold by marketplace sellers must be ordered separately from items sold by us. Please check out one"
+                    + " group at a time."),
     /** 邀约内测（cn-#108）：账号手机号不在受邀名单里，不能进结算、不能提交订单。 */
     TRADE_INVITE_ONLY(
             ErrorCategory.BUSINESS_RULE,

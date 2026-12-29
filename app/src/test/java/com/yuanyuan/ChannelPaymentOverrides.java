@@ -63,6 +63,32 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     }
 
     @Override
+    public boolean supportsSplitPayment(String provider) {
+        return real.supportsSplitPayment(provider);
+    }
+
+    @Override
+    public com.yuanyuan.common.Money splitFrozen(SplitKey split) {
+        return real.splitFrozen(split);
+    }
+
+    @Override
+    public SellerTransferResult subsidizeSplit(SplitKey split, String subsidyNo, com.yuanyuan.common.Money amount) {
+        return real.subsidizeSplit(split, subsidyNo, amount);
+    }
+
+    @Override
+    public SellerTransferResult settleSplit(SplitKey split, String settleNo, com.yuanyuan.common.Money platformShare) {
+        return real.settleSplit(split, settleNo, platformShare);
+    }
+
+    @Override
+    public SellerTransferResult giveBackSplit(
+            SplitKey split, String settleNo, String returnNo, com.yuanyuan.common.Money amount) {
+        return real.giveBackSplit(split, settleNo, returnNo, amount);
+    }
+
+    @Override
     public ChannelPaymentResult createPayment(ChannelCreatePaymentCommand cmd) {
         return real.createPayment(cmd);
     }

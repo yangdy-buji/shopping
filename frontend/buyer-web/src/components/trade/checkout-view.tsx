@@ -141,7 +141,7 @@ export function CheckoutView({ sid }: { sid: string }) {
   useEffect(() => {
     if (!payAmount || isZeroAmount(payAmount)) return;
     let live = true;
-    paypalApi.options(payAmount).then(
+    paypalApi.options(payAmount, { checkout: sid }).then(
       (o) => {
         if (!live) return;
         setPaypal(paypalConfig(o));
@@ -156,7 +156,7 @@ export function CheckoutView({ sid }: { sid: string }) {
     return () => {
       live = false;
     };
-  }, [payAmount]);
+  }, [payAmount, sid]);
 
   useEffect(() => {
     tradeApi.session(sid).then(setPage, (e) => {

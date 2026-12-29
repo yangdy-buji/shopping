@@ -23,6 +23,19 @@ public interface PaymentApi {
      */
     PaymentStartView startPayment(StartPaymentCommand cmd);
 
+    /**
+     * 平台入驻商家的订单付款（iteration-5 #1071）：只走能把货款给到商家的渠道（合单分账，或收款后再转账），其他方式按不支持拒绝。
+     *
+     * @param shares 每张交易子单一条，金额合计须等于应付
+     */
+    PaymentStartView startPayment(StartPaymentCommand cmd, List<SellerShare> shares);
+
+    /**
+     * @param amount 买家为这张子单付的钱
+     * @param platformSubsidy 平台出资的优惠，结算时由平台补给商家
+     */
+    record SellerShare(String orderNo, long sellerId, Money amount, Money platformSubsidy) {}
+
     /** 服务端确认第一步：失败计数 / 拦截检查（需要时要求 captchaToken）后 inspect 确认令牌，写入支付方式身份并返回；不扣款。 */
     PaymentMethodPreviewView preparePaymentMethod(PreparePaymentMethodCommand cmd);
 
@@ -99,6 +112,9 @@ public interface PaymentApi {
     default List<PaymentOptionView> paymentOptions(long userId, Money amount) {
         return List.of();
     }
+
+    /** 同上；{@code marketplace} 为真时只列平台入驻订单能用的方式（iteration-5 #1071）。 */
+    List<PaymentOptionView> paymentOptions(long userId, Money amount, boolean marketplace);
 
     // ---------------------------------------------------------------- 零元单（变更 iteration-5 #781）
 
@@ -205,9 +221,25 @@ public interface PaymentApi {
             String clientIp,
             String sessionId) {}
 
-    /** @param txnNo 可空：默认支付单的 paid_txn_no */
+    /**
+     * @param txnNo 可空：默认支付单的 paid_txn_no
+     * @param orderNo 退的是哪张交易子单；合单支付的钱在各商家账户里，必须指明（只有一张子单时可空）
+     */
     record RefundRequestCommand(
-            RefundBizType bizType, String bizNo, String payNo, String txnNo, Money amount, String reason) {}
+            RefundBizType bizType,
+            String bizNo,
+            String payNo,
+            String txnNo,
+            Money amount,
+            String reason,
+            String orderNo) {
+
+        /** 不指明子单。 */
+        public RefundRequestCommand(
+                RefundBizType bizType, String bizNo, String payNo, String txnNo, Money amount, String reason) {
+            this(bizType, bizNo, payNo, txnNo, amount, reason, null);
+        }
+    }
 
     /**
      * @param serverConfirmation true：服务端用确认令牌确认（Stripe）

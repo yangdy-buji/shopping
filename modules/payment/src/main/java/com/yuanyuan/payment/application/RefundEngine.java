@@ -16,6 +16,7 @@ import com.yuanyuan.payment.api.RefundExceptionAdminApi.Type;
 import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
+import com.yuanyuan.payment.infrastructure.PaySplitMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
 import com.yuanyuan.payment.infrastructure.PayTransactionRow;
 import com.yuanyuan.payment.infrastructure.RefundMapper;
@@ -23,6 +24,8 @@ import com.yuanyuan.payment.infrastructure.RefundRows.RefundAttemptRow;
 import com.yuanyuan.payment.infrastructure.RefundRows.RefundOrderRow;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -84,6 +87,7 @@ class RefundEngine {
 
     private final ChannelPaymentApi channels;
     private final RefundExceptions exceptions;
+    private final SplitPayments splits;
 
     RefundEngine(
             PaySupport s,
@@ -91,13 +95,15 @@ class RefundEngine {
             PayTransactionMapper txns,
             RefundMapper refunds,
             ChannelPaymentApi channels,
-            RefundExceptions exceptions) {
+            RefundExceptions exceptions,
+            SplitPayments splits) {
         this.s = s;
         this.orders = orders;
         this.txns = txns;
         this.refunds = refunds;
         this.channels = channels;
         this.exceptions = exceptions;
+        this.splits = splits;
     }
 
     record Created(RefundOrderRow refund, String attemptNo) {}
@@ -109,6 +115,43 @@ class RefundEngine {
     @Transactional(propagation = Propagation.MANDATORY)
     public Created create(
             RefundBizType bizType, String bizNo, String payNo, String txnNo, Money amount, String reason) {
+        return create(bizType, bizNo, payNo, txnNo, amount, reason, null);
+    }
+
+    /**
+     * 整笔退掉一次支付（关单后到账、重复支付）。合单支付的钱在各商家账户里，按子单各建一张退款单，业务号用子单号。
+     *
+     * @return 新建的渠道尝试号，由调用方在事务提交后提交
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<String> refundWhole(RefundBizType bizType, PayTransactionRow t, String reason) {
+        List<PaySplitMapper.PaySplitRow> parts = splits.ofTxn(t.txnNo);
+        if (parts.isEmpty()) {
+            Money full = PaymentMappings.money(t.amount, t.currency);
+            Created c = create(bizType, t.txnNo, t.payNo, t.txnNo, full, reason);
+            return c.attemptNo() == null ? List.of() : List.of(c.attemptNo());
+        }
+        List<String> out = new ArrayList<>();
+        for (PaySplitMapper.PaySplitRow p : parts) {
+            Money amount = PaymentMappings.money(p.amount, p.currency);
+            Created c = create(bizType, p.splitNo, t.payNo, t.txnNo, amount, reason, p.orderNo);
+            if (c.attemptNo() != null) {
+                out.add(c.attemptNo());
+            }
+        }
+        return out;
+    }
+
+    /** @param orderNo 退的交易子单，见 {@link SplitPayments#forRefund} */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Created create(
+            RefundBizType bizType,
+            String bizNo,
+            String payNo,
+            String txnNo,
+            Money amount,
+            String reason,
+            String orderNo) {
         if (amount == null || !amount.isPositive()) {
             throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
         }
@@ -141,6 +184,7 @@ class RefundEngine {
         // 退款回到原收款连接（平台 SPI 计划 M5）：单据上的连接取原交易（渠道路由按 channel-payment 的绑定，这里是副本）
         r.connectionId = t.connectionId;
         r.reason = reason;
+        r.splitNo = splits.forRefund(txnNo, orderNo, amount);
         r.createdAt = s.nowUtc();
         if (refunds.insertIgnoreOrder(r) == 0) {
             RefundOrderRow raced = refunds.findByBiz(bizType.name(), bizNo);
@@ -246,6 +290,11 @@ class RefundEngine {
         PayTransactionRow t = txns.findByTxnNo(r.txnNo);
         ChannelRefundResult res;
         try {
+            SplitPayments.RefundGate gate = r.splitNo == null ? null : splits.beforeRefund(r);
+            if (gate != null && gate.waitFor() != null) {
+                retryLater(a, r, gate.waitFor());
+                return;
+            }
             res = channels.refund(new ChannelRefundCommand(
                     r.provider,
                     attemptNo,
@@ -254,7 +303,8 @@ class RefundEngine {
                     PaymentMappings.money(r.amount, r.currency),
                     r.reason,
                     Map.of("refund_no", r.refundNo, "biz_type", r.bizType),
-                    t.channelChargeId));
+                    t.channelChargeId,
+                    gate == null ? null : gate.key()));
         } catch (BizException e) {
             if (ChannelPaymentError.CHANNEL_PAYMENT_ALREADY_REFUNDED.code().equals(e.code())) {
                 // 渠道说这笔已全额退款：钱已经出去了（本系统先前的尝试、或渠道后台人工退款），不能当失败释放可退额度再退一次。
@@ -353,6 +403,9 @@ class RefundEngine {
         // 支付单只在该交易是它的已付交易时累加（关单后到账、重复支付的自动退款不是），0 行是预期，不检查
         orders.addRefunded(r.payNo, r.txnNo, r.amount, s.nowUtc());
         PayOrderRow o = orders.findByPayNo(r.payNo);
+        if (r.splitNo != null) {
+            splits.refunded(r, o);
+        }
         String ref = channelRefundId != null ? channelRefundId : a.channelRefundId;
         s.recordFlow(
                 "REFUND",

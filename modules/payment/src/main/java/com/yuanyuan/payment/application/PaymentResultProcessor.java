@@ -194,10 +194,7 @@ class PaymentResultProcessor {
         RefundBizType type =
                 "CLOSED".equals(order.status) ? RefundBizType.PAID_AFTER_CLOSED : RefundBizType.DUPLICATE_PAYMENT;
         log.warn("late or duplicate payment: txn={} payOrderStatus={} -> refund {}", txnNo, order.status, type);
-        RefundEngine.Created c = refunds.create(type, txnNo, t.payNo, txnNo, amount, type.name());
-        if (c.attemptNo() != null) {
-            refundAttempts.add(c.attemptNo());
-        }
+        refundAttempts.addAll(refunds.refundWhole(type, t, type.name()));
     }
 
     Outcome fail(String txnNo, FailReason reason, String channelFailCode) {

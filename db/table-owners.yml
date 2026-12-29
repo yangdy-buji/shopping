@@ -222,6 +222,7 @@ payment:
   - pay_seller_account
   - pay_seller_transfer
   - pay_shipping_upload
+  - pay_split
   - pay_transaction
   - refund_order
   - refund_attempt

@@ -27,6 +27,7 @@ class PaymentJobs {
     private final DisputeEvidenceReminder reminder;
     private final ShippingInfoService shipping;
     private final SellerPayoutService sellerPayouts;
+    private final SplitPayments splits;
 
     PaymentJobs(
             PaymentCompensation comp,
@@ -34,7 +35,9 @@ class PaymentJobs {
             JobHeartbeat heartbeat,
             DisputeEvidenceReminder reminder,
             ShippingInfoService shipping,
-            SellerPayoutService sellerPayouts) {
+            SellerPayoutService sellerPayouts,
+            SplitPayments splits) {
+        this.splits = splits;
         this.sellerPayouts = sellerPayouts;
         this.shipping = shipping;
         this.comp = comp;
@@ -88,11 +91,12 @@ class PaymentJobs {
         heartbeat.success(SHIPPING_UPLOAD);
     }
 
-    /** 重发结果未知的商家转账撤回（iteration-5 #1068）。 */
+    /** 重发结果未知的商家转账撤回（iteration-5 #1068）；冻结太久没分账的货款告警（#1071）。 */
     @Scheduled(cron = "20 */10 * * * *")
     @SchedulerLock(name = SELLER_REVERSAL, lockAtMostFor = "PT9M")
     public void sellerReversalRetry() {
         sellerPayouts.retryReversals();
+        splits.alertLongHeld();
         heartbeat.success(SELLER_REVERSAL);
     }
 }

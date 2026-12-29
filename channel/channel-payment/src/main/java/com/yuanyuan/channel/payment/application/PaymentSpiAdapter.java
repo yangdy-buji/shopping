@@ -473,6 +473,56 @@ final class PaymentSpiAdapter implements PaymentProvider {
                                         cmd.amount()))));
     }
 
+    // ---------------------------------------------------------------- 合单支付与分账（iteration-5 #1071）
+
+    private static com.yuanyuan.spi.payment.SplitSettlementPort splits(com.yuanyuan.spi.payment.PaymentProvider p) {
+        return port(p.splitSettlement(), "splitSettlement");
+    }
+
+    /** 分账回到合单所属的连接。 */
+    private <R> R split(
+            ChannelPaymentApi.SplitKey k, BiFunction<com.yuanyuan.spi.payment.SplitSettlementPort, CallContext, R> fn) {
+        return call(existing(Type.PAYMENT, k.channelPaymentId()), (p, ctx) -> fn.apply(splits(p), ctx));
+    }
+
+    @Override
+    public boolean supportsSplitPayment() {
+        // 只看包有没有这个端口，不经熔断：选支付渠道时要用，渠道暂时故障不该变成“不支持”
+        try {
+            return invoker.provider(CONTRACT, connections.site())
+                    .byCode(code)
+                    .call((p, ctx) -> p.splitSettlement().isPresent());
+        } catch (SpiException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public com.yuanyuan.common.Money splitFrozen(ChannelPaymentApi.SplitKey k) {
+        return split(k, (port, ctx) -> port.frozen(ctx, PaymentSpiMappings.split(k)));
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerTransferResult subsidizeSplit(
+            ChannelPaymentApi.SplitKey k, String subsidyNo, com.yuanyuan.common.Money amount) {
+        return PaymentSpiMappings.sellerTransfer(
+                split(k, (port, ctx) -> port.subsidize(ctx, PaymentSpiMappings.split(k), subsidyNo, amount)));
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerTransferResult settleSplit(
+            ChannelPaymentApi.SplitKey k, String settleNo, com.yuanyuan.common.Money platformShare) {
+        return PaymentSpiMappings.sellerTransfer(
+                split(k, (port, ctx) -> port.settle(ctx, PaymentSpiMappings.split(k), settleNo, platformShare)));
+    }
+
+    @Override
+    public ChannelPaymentApi.SellerTransferResult giveBackSplit(
+            ChannelPaymentApi.SplitKey k, String settleNo, String returnNo, com.yuanyuan.common.Money amount) {
+        return PaymentSpiMappings.sellerTransfer(
+                split(k, (port, ctx) -> port.giveBack(ctx, PaymentSpiMappings.split(k), settleNo, returnNo, amount)));
+    }
+
     // ---------------------------------------------------------------- webhook
 
     @Override

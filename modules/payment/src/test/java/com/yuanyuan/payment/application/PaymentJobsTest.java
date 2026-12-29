@@ -25,7 +25,13 @@ class PaymentJobsTest {
         ShippingInfoService shipping = mock(ShippingInfoService.class);
         SellerPayoutService sellerPayouts = mock(SellerPayoutService.class);
         PaymentJobs jobs = new PaymentJobs(
-                comp, s, new JobHeartbeat(new SimpleMeterRegistry()), reminder, shipping, sellerPayouts);
+                comp,
+                s,
+                new JobHeartbeat(new SimpleMeterRegistry()),
+                reminder,
+                shipping,
+                sellerPayouts,
+                mock(SplitPayments.class));
 
         jobs.pendingTxnQuery();
         jobs.pendingRefundQuery();

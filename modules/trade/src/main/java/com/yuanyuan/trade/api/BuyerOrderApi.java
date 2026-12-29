@@ -127,6 +127,9 @@ public interface BuyerOrderApi {
      */
     CheckoutApi.WalletOrderView createPayPalOrder(long userId, String parentOrderNo);
 
+    /** 父单里有没有平台入驻商家的子单，见 {@link CheckoutApi#marketplace}（iteration-5 #1071）。 */
+    boolean marketplace(long userId, String parentOrderNo);
+
     /**
      * 再次购买（phase1-closeout A12，iteration-4 #335；06-交易“收据与再次购买”）：先过 OrderActionPolicy（REBUY），再把该子单仍在售的商品行
      * 按原数量、当前价逐行加入买家购物车（与加购同一校验，数量按可售量与限购截断）；赠品行与服务行不单独加回。

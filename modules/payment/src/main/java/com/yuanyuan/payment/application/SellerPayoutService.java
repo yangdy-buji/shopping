@@ -37,29 +37,35 @@ class SellerPayoutService implements SellerPayoutApi {
 
     /** 发送中的租约，长于渠道写超时。 */
     private static final Duration LEASE = Duration.ofMinutes(2);
+    /** 一张结算单可能有上百笔订单要逐笔分账。 */
+    private static final Duration SPLIT_LEASE = Duration.ofMinutes(20);
 
     private final SellerPayoutMapper mapper;
     private final ChannelPaymentApi channels;
     private final PaySupport s;
     private final IdGenerator ids;
     private final String provider;
+    private final SplitPayments splits;
 
     SellerPayoutService(
             SellerPayoutMapper mapper,
             ChannelPaymentApi channels,
             PaySupport s,
             IdGenerator ids,
+            SplitPayments splits,
             @Value("${shop.seller.payout-provider:}") String provider) {
         this.mapper = mapper;
         this.channels = channels;
         this.s = s;
         this.ids = ids;
         this.provider = provider;
+        this.splits = splits;
     }
 
     @Override
     public boolean available() {
-        return !provider.isBlank() && channels.supportsSellerPayout(provider);
+        return !provider.isBlank()
+                && (channels.supportsSellerPayout(provider) || channels.supportsSplitPayment(provider));
     }
 
     // ---- 账户 ----
@@ -81,7 +87,7 @@ class SellerPayoutService implements SellerPayoutApi {
 
     @Override
     public String startOnboarding(SellerOnboardingRequest r) {
-        if (!available()) {
+        if (provider.isBlank() || !channels.supportsSellerPayout(provider)) {
             throw new BizException(PaymentError.PAY_SELLER_PAYOUT_UNAVAILABLE);
         }
         AccountRow a = mapper.account(r.sellerId());
@@ -111,7 +117,8 @@ class SellerPayoutService implements SellerPayoutApi {
     // ---- 转账与撤回 ----
 
     @Override
-    public SellerTransferView transfer(long sellerId, String billNo, Money amount, long operatorId) {
+    public SellerTransferView transfer(
+            long sellerId, String billNo, Money amount, List<OrderShare> orders, long operatorId) {
         TransferRow t = mapper.transfer(TRANSFER, billNo);
         if (t == null) {
             requirePositive(amount);
@@ -126,7 +133,7 @@ class SellerPayoutService implements SellerPayoutApi {
             t = mapper.transfer(TRANSFER, billNo);
         }
         requireSame(t, sellerId, amount);
-        return send(t);
+        return channels.supportsSplitPayment(t.provider) ? split(t, orders) : send(t);
     }
 
     @Override
@@ -142,6 +149,9 @@ class SellerPayoutService implements SellerPayoutApi {
                     || amount.amount().compareTo(left) > 0) {
                 throw new BizException(PaymentError.PAY_SELLER_REVERSAL_EXCEEDS);
             }
+            if (channels.supportsSplitPayment(source.provider)) {
+                throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+            }
             TransferRow row = row(REVERSAL, requestNo, billNo, source.sellerId, amount, operatorId);
             row.provider = source.provider;
             row.channelAccountId = source.channelAccountId;
@@ -151,6 +161,29 @@ class SellerPayoutService implements SellerPayoutApi {
         });
         requireSame(t, t.sellerId, amount);
         return send(t);
+    }
+
+    /** 合单分账：把这些订单冻结的货款分账并解冻，全部完成才算转账成功。 */
+    private SellerTransferView split(TransferRow t, List<OrderShare> orders) {
+        LocalDateTime now = s.nowUtc();
+        if (mapper.claim(t.id, now.plus(SPLIT_LEASE), now) == 0) {
+            return current(t);
+        }
+        SplitPayments.SettleResult r;
+        try {
+            r = splits.settle(t.sellerId, t.bizNo, money(t), orders);
+        } catch (BizException e) {
+            r = SplitPayments.SettleResult.pending(e.code());
+        }
+        if (r.done()) {
+            done(t, t.transferNo);
+        } else if (r.refused()) {
+            log.warn("split settlement of {} refused: {}", t.bizNo, r.code());
+            mapper.failed(t.id, r.code(), s.nowUtc());
+        } else {
+            mapper.stillPending(t.id, r.code(), s.nowUtc());
+        }
+        return current(t);
     }
 
     private SellerTransferView send(TransferRow t) {
@@ -174,30 +207,35 @@ class SellerPayoutService implements SellerPayoutApi {
             return current(t);
         }
         if ("DONE".equals(r.outcome())) {
-            s.tx(st -> {
-                if (mapper.done(t.id, r.channelId(), s.nowUtc()) > 0) {
-                    s.recordFlow(
-                            FLOW,
-                            TRANSFER.equals(t.kind) ? -1 : 1,
-                            amount,
-                            t.provider,
-                            r.channelId(),
-                            null,
-                            null,
-                            null,
-                            t.transferNo,
-                            "SELLER_BILL",
-                            t.bizNo,
-                            "");
-                }
-                return null;
-            });
+            done(t, r.channelId());
         } else {
             String code = "INSUFFICIENT_BALANCE".equals(r.outcome()) ? r.outcome() : r.code();
             log.warn("seller {} {} refused by {}: {}", t.kind, t.transferNo, t.provider, r.code());
             mapper.failed(t.id, code == null ? "REJECTED" : code.substring(0, Math.min(64, code.length())), s.nowUtc());
         }
         return current(t);
+    }
+
+    /** 记成功并在同一事务里写资金流水。 */
+    private void done(TransferRow t, String channelId) {
+        s.tx(st -> {
+            if (mapper.done(t.id, channelId, s.nowUtc()) > 0) {
+                s.recordFlow(
+                        FLOW,
+                        TRANSFER.equals(t.kind) ? -1 : 1,
+                        money(t),
+                        t.provider,
+                        channelId,
+                        null,
+                        null,
+                        null,
+                        t.transferNo,
+                        "SELLER_BILL",
+                        t.bizNo,
+                        "");
+            }
+            return null;
+        });
     }
 
     /** 定时任务：重发结果未知的撤回（转账由结算按结算单重发）。 */

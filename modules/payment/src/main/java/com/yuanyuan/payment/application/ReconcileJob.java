@@ -37,9 +37,7 @@ class ReconcileJob {
      * （UTC D + 2 02:00）后才生成，03:00 跑时只有 D 之前的日子取得齐。支付宝同理（按北京日出账，cn-#32）。
      */
     static int lagDays(String provider) {
-        return CheckoutPaymentService.WECHATPAY.equals(provider) || CheckoutPaymentService.ALIPAY.equals(provider)
-                ? 2
-                : 1;
+        return CheckoutPaymentService.wechat(provider) || CheckoutPaymentService.ALIPAY.equals(provider) ? 2 : 1;
     }
 
     private final ReconcileService reconcile;

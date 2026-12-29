@@ -113,7 +113,8 @@ class ZeroPayOrderTest {
                 config,
                 service,
                 results,
-                inviteOnly);
+                inviteOnly,
+                mock(SellerModes.class));
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));

@@ -127,7 +127,8 @@ class WechatCheckoutTest {
                                 ? SavedMethodService.Setup.NONE
                                 : RETURNS_DEFAULTS.answer(call)),
                 router,
-                new PaymentAttempts(orders, txns, channels, results));
+                new PaymentAttempts(orders, txns, channels, results),
+                mock(SplitPayments.class));
         when(router.route(eq(PaymentMethodType.WECHAT_PAY), any(), anyLong())).thenReturn("wechatpay");
         fakeTables();
     }

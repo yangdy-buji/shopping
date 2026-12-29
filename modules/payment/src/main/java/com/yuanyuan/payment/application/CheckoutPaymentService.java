@@ -9,6 +9,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.CardMinimum;
 import com.yuanyuan.common.paytoken.PayableToken;
+import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentApi.FrontAction;
 import com.yuanyuan.payment.api.PaymentApi.PaymentStartView;
 import com.yuanyuan.payment.api.PaymentApi.SettleZeroCommand;
@@ -54,6 +55,8 @@ class CheckoutPaymentService {
      * 结果以回调与查单为准。
      */
     static final String WECHATPAY = "wechatpay";
+    /** 微信支付平台收付通（平台入驻订单，iteration-5 #1071）：前端动作与直连商户相同。 */
+    static final String WECHATPAY_ECOMMERCE = "wechatpay-ecommerce";
     /** 微信 prepay_id / code_url 有效期 2 小时：复用同额尝试只在此时长内（留 10 分钟余量）。 */
     static final Duration WECHAT_PREPAY_REUSE = Duration.ofMinutes(110);
 
@@ -94,6 +97,7 @@ class CheckoutPaymentService {
     private final ChannelRouter router;
     private final PaymentAttempts attempts;
     private final Duration lockTtl;
+    private final SplitPayments splits;
 
     CheckoutPaymentService(
             PaySupport s,
@@ -105,8 +109,21 @@ class CheckoutPaymentService {
             PayRedis redis,
             SavedMethodService savedMethods,
             ChannelRouter router,
-            PaymentAttempts attempts) {
-        this(s, orders, txns, channels, results, tokens, redis, savedMethods, router, attempts, DEFAULT_LOCK_TTL);
+            PaymentAttempts attempts,
+            SplitPayments splits) {
+        this(
+                s,
+                orders,
+                txns,
+                channels,
+                results,
+                tokens,
+                redis,
+                savedMethods,
+                router,
+                attempts,
+                splits,
+                DEFAULT_LOCK_TTL);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -121,10 +138,12 @@ class CheckoutPaymentService {
             SavedMethodService savedMethods,
             ChannelRouter router,
             PaymentAttempts attempts,
+            SplitPayments splits,
             @org.springframework.beans.factory.annotation.Value("${shop.payment.start-lock-ttl:PT2M}")
                     Duration lockTtl) {
         this.lockTtl = lockTtl == null || lockTtl.isZero() || lockTtl.isNegative() ? DEFAULT_LOCK_TTL : lockTtl;
         this.router = router;
+        this.splits = splits;
         this.attempts = attempts;
         this.s = s;
         this.orders = orders;
@@ -137,6 +156,11 @@ class CheckoutPaymentService {
     }
 
     PaymentStartView start(StartPaymentCommand cmd) {
+        return start(cmd, List.of());
+    }
+
+    /** @param shares 平台入驻订单的各子单；其他订单为空 */
+    PaymentStartView start(StartPaymentCommand cmd, List<PaymentApi.SellerShare> shares) {
         PayableToken token = cmd.payableToken();
         tokens.verifyPayable(token, s.now());
         // 应付为 0 不走渠道（Stripe 不能建 0 元 PaymentIntent）：交易应改走 settleWithoutCharge（变更 iteration-5 #781）
@@ -181,7 +205,11 @@ class CheckoutPaymentService {
                 && CardMinimum.below(token.amount())) {
             throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
         }
-        String provider = router.route(method, token.amount(), token.payerId());
+        String provider = shares.isEmpty()
+                ? router.route(method, token.amount(), token.payerId())
+                : router.route(method, token.amount(), token.payerId(), true);
+        List<PaymentApi.SellerShare> split = !shares.isEmpty() && splits.supported(provider) ? shares : List.of();
+        splits.requireAccounts(provider, split);
         if (wechatH5 && !method.availableOn(cmd.clientType(), channels.clientConfig(provider))) {
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
@@ -195,7 +223,7 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);
         }
         try {
-            return startLocked(order.payNo, method, provider, cmd, setup);
+            return startLocked(order.payNo, method, provider, cmd, setup, split);
         } finally {
             redis.unlock(order.payNo, lock);
         }
@@ -343,7 +371,8 @@ class CheckoutPaymentService {
             PaymentMethodType method,
             String provider,
             StartPaymentCommand cmd,
-            SavedMethodService.Setup setup) {
+            SavedMethodService.Setup setup,
+            List<PaymentApi.SellerShare> split) {
         PayOrderRow order = orders.findByPayNo(payNo);
         List<PayTransactionRow> all = txns.listByPayNo(payNo);
         // 处理中不重入：先按渠道状态刷新；已没有进行中买家动作的陈旧尝试取消（见 settleInProgress），其余仍处理中提示“上一笔支付处理中”
@@ -365,7 +394,7 @@ class CheckoutPaymentService {
             // 渠道订单已在落单前建好，prepare 时绑定
             return startView(order, t, null);
         }
-        ChannelPaymentResult res = createChannelPayment(order, t, provider, cmd, setup);
+        ChannelPaymentResult res = createChannelPayment(order, t, provider, cmd, setup, split);
         String secret = res.frontAction() == null ? null : res.frontAction().value();
         String actionType = secret == null ? null : PaymentAttempts.actionType(res.frontAction());
         // 跳转地址不复用，每次点支付重新取、旧尝试先取消，也就不留密文：支付宝的地址里有签名时间（约 1–2 KB），微信 H5 的地址只有 5 分钟有效（cn-#87）
@@ -410,7 +439,8 @@ class CheckoutPaymentService {
             }
             // 微信支付：同额、同一种前端动作（JSAPI / 扫码）、prepay 仍有效的尝试返回原前端动作（买家关掉支付窗再点支付）
             // 小程序与公众号的 JSAPI 参数包各签各的 AppID：只在同一发起端之间复用（cn-#68）
-            if (WECHATPAY.equals(provider)
+            if (wechat(provider)
+                    && provider.equals(t.provider)
                     && wechatReusable(t, order.amount, wechatActionType(cmd))
                     && officialAccount(t.clientType) == officialAccount(cmd.clientType())) {
                 return startView(order, t, t.frontActionType, tokens.decrypt(t.clientSecretEnc));
@@ -436,10 +466,11 @@ class CheckoutPaymentService {
             PayTransactionRow t,
             String provider,
             StartPaymentCommand cmd,
-            SavedMethodService.Setup setup) {
+            SavedMethodService.Setup setup,
+            List<PaymentApi.SellerShare> split) {
         Money amount = PaymentMappings.money(order.amount, order.currency);
         ChannelPaymentResult res;
-        boolean wechat = WECHATPAY.equals(provider);
+        boolean wechat = wechat(provider);
         boolean alipay = ALIPAY.equals(provider);
         try {
             res = channels.createPayment(new ChannelCreatePaymentCommand(
@@ -467,7 +498,8 @@ class CheckoutPaymentService {
                     Map.of("parent_order_no", order.parentOrderNo),
                     wechat ? blankToNull(cmd.payerOpenId()) : null,
                     cmd.clientType(),
-                    wechat ? blankToNull(cmd.clientIp()) : null));
+                    wechat ? blankToNull(cmd.clientIp()) : null,
+                    split.isEmpty() ? List.of() : splits.open(t, split)));
         } catch (BizException e) {
             // 渠道没建成 PaymentIntent：本地尝试作废（不算买家付款失败，不计数）
             results.cancel(t.txnNo);
@@ -532,7 +564,7 @@ class CheckoutPaymentService {
 
     /** 可复用的微信支付尝试：CREATED、已建渠道单、同额、同一种前端动作、建单在 {@link #WECHAT_PREPAY_REUSE} 之内。 */
     boolean wechatReusable(PayTransactionRow t, BigDecimal amount, String actionType) {
-        return WECHATPAY.equals(t.provider)
+        return wechat(t.provider)
                 && "CREATED".equals(t.status)
                 && t.channelPaymentId != null
                 && t.clientSecretEnc != null
@@ -540,6 +572,10 @@ class CheckoutPaymentService {
                 && t.amount.compareTo(amount) == 0
                 && t.createdAt != null
                 && t.createdAt.isAfter(s.nowUtc().minus(WECHAT_PREPAY_REUSE));
+    }
+
+    static boolean wechat(String provider) {
+        return WECHATPAY.equals(provider) || WECHATPAY_ECOMMERCE.equals(provider);
     }
 
     /** 公众号内付款（手机微信内置浏览器）；小程序、网页与旧数据（空）不是。 */

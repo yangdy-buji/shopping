@@ -2744,7 +2744,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境） */
+        /** 收银台可用的支付方式（按应付金额与渠道路由；结算页传 checkout 会话、待付款订单传 parentOrderNo，用来排除入驻商家收不了款的方式；PayPal 带 JS SDK 的 clientId 与环境） */
         get: operations["paymentOptionList"];
         put?: never;
         post?: never;
@@ -10023,6 +10023,8 @@ export interface operations {
         parameters: {
             query?: {
                 amount?: string;
+                checkout?: string;
+                parentOrderNo?: string;
             };
             header?: never;
             path?: never;

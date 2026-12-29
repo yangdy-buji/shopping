@@ -360,6 +360,16 @@ public final class TradeTestDoubles {
         }
 
         @Override
+        public List<PaymentOptionView> paymentOptions(long userId, Money amount, boolean marketplace) {
+            return List.of();
+        }
+
+        @Override
+        public PaymentStartView startPayment(StartPaymentCommand cmd, List<SellerShare> shares) {
+            return startPayment(cmd);
+        }
+
+        @Override
         public PaymentStartView startPayment(StartPaymentCommand cmd) {
             if (!signer.verify(cmd.payableToken())) {
                 throw new BizException(CommonError.COMMON_INVALID_ARGUMENT, "bad payable token");

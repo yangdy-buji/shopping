@@ -249,7 +249,8 @@ class RefundFlow {
                     o.payNo,
                     null,
                     Money.of(o.refundTotal, SiteContext.currency()),
-                    o.reasonCode)));
+                    o.reasonCode,
+                    o.orderNo)));
         } catch (BizException e) {
             log.error("aftersale {} refund rejected by payment: {}", no, e.code());
             s.txNew(st -> {

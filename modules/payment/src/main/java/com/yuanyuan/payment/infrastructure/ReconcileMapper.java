@@ -155,10 +155,11 @@ public interface ReconcileMapper {
     @Update("UPDATE pay_flow SET reconciled = 1 WHERE flow_no = #{flowNo} AND reconciled = 0")
     int markReconciled(@Param("flowNo") String flowNo);
 
-    /** 对账日内写入、仍未对平的本地流水（线下退款等非渠道流水不在此 provider 下）。 */
+    /** 对账日内写入、仍未对平的本地流水（线下退款等非渠道流水不在此 provider 下）。收付通的分账不在微信交易账单里，不参与。 */
     @Select("""
             SELECT * FROM pay_flow WHERE provider = #{provider} AND reconciled = 0
-              AND occurred_at >= #{from} AND occurred_at < #{to} ORDER BY id
+              AND occurred_at >= #{from} AND occurred_at < #{to}
+              AND NOT (type = 'SELLER_TRANSFER' AND provider = 'wechatpay-ecommerce') ORDER BY id
             """)
     List<PayFlowRow> unreconciledFlows(
             @Param("provider") String provider, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);

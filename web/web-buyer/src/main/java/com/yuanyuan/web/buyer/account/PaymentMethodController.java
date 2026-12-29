@@ -11,6 +11,8 @@ import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.payment.api.PaymentApi.SavedMethodView;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.api.SavedMethodApi;
+import com.yuanyuan.trade.api.BuyerOrderApi;
+import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.web.buyer.auth.PaymentClient;
 import com.yuanyuan.web.buyer.auth.WechatPayer;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,8 +45,17 @@ class PaymentMethodController {
     private final SavedMethodApi savedMethods;
     private final PaymentApi payment;
     private final WechatPayer wechatPayer;
+    private final CheckoutApi checkouts;
+    private final BuyerOrderApi orders;
 
-    PaymentMethodController(SavedMethodApi savedMethods, PaymentApi payment, WechatPayer wechatPayer) {
+    PaymentMethodController(
+            SavedMethodApi savedMethods,
+            PaymentApi payment,
+            WechatPayer wechatPayer,
+            CheckoutApi checkouts,
+            BuyerOrderApi orders) {
+        this.checkouts = checkouts;
+        this.orders = orders;
         this.savedMethods = savedMethods;
         this.payment = payment;
         this.wechatPayer = wechatPayer;
@@ -60,9 +71,16 @@ class PaymentMethodController {
      */
     record PaymentOption(String method, String provider, Map<String, String> clientConfig) {}
 
-    @Operation(operationId = "paymentOptionList", summary = "收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境）")
+    @Operation(
+            operationId = "paymentOptionList",
+            summary =
+                    "收银台可用的支付方式（按应付金额与渠道路由；结算页传 checkout 会话、待付款订单传 parentOrderNo，用来排除入驻商家收不了款的方式；PayPal 带 JS SDK 的 clientId 与环境）")
     @GetMapping("/options")
-    List<PaymentOption> options(@RequestParam(required = false) String amount, HttpServletRequest http) {
+    List<PaymentOption> options(
+            @RequestParam(required = false) String amount,
+            @RequestParam(required = false) String checkout,
+            @RequestParam(required = false) String parentOrderNo,
+            HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         Money m = null;
         if (amount != null && !amount.isBlank()) {
@@ -81,7 +99,11 @@ class PaymentMethodController {
         WechatPayer.OfficialAccountPayer payer = PaymentClient.WECHAT_H5.equals(clientType)
                 ? wechatPayer.officialAccountPayer(userId, http)
                 : WechatPayer.OfficialAccountPayer.READY;
-        return payment.paymentOptions(userId, m).stream()
+        // 入驻商家的订单只能用能把货款给到商家的方式；两个参数都不传时按平台自营列
+        boolean marketplace = checkout != null
+                ? checkouts.marketplace(userId, checkout)
+                : parentOrderNo != null && orders.marketplace(userId, parentOrderNo);
+        return payment.paymentOptions(userId, m, marketplace).stream()
                 .filter(o -> o.method().availableOn(clientType, o.clientConfig()))
                 .filter(o -> o.method() != PaymentMethodType.WECHAT_PAY
                         || payer != WechatPayer.OfficialAccountPayer.UNAVAILABLE)

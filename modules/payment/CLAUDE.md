@@ -193,4 +193,8 @@
 ## 商家收款账户与转账（变更 iteration-5 #1068）
 - `SellerPayoutApi`（`SellerPayoutService`）：渠道取 `shop.seller.payout-provider`（空 = 本站点不能在线转账）；表 `pay_seller_account`、`pay_seller_transfer`（转账与撤回同表）
 - 先占租约再调渠道；重发时带 `resend`，由接入包先查有没有做成。成功写资金流水 `SELLER_TRANSFER`（转出为负、撤回为正，refBizType = SELLER_BILL），`ReconcileMatcher` 一并对账
+- 合单支付（iteration-5 #1071，中国站 `wechatpay-ecommerce`）：`startPayment(cmd, shares)` 只给入驻商家的订单用，`ChannelRouter.fits` 保证它只走支持分账或支持商家转账的渠道，合单渠道不收其他订单。子单表 `pay_split`，逻辑全在 `SplitPayments`（金额摊分是纯函数 `SplitAllocation`）
+  - 分账与退款互斥：分账前锁子单并核对没有在途退款；分账中的退款等下次重试。`RefundRequestCommand.orderNo` 指明子单，关单后到账、重复付款的整笔退款由 `RefundEngine.refundWhole` 按子单拆开
+  - 分账后退款先退回服务费（`refund_order.give_back`），商家承担的部分写 `SELLER_TRANSFER` 流入流水，refBizNo = 原结算单号；这类流水不在微信交易账单里，对账排除
+  - 测试：`SplitPaymentsTest`、app `CnSiteIntegrationTest#marketplaceOrdersArePaidIntoEachSellersAccountThenSplitAndRefunded`（真实接入包 + 进程内桩）
 - 任务 `payment.seller-reversal-retry` 核对结果未知的撤回；转账的核对由 settlement 的任务重调 `transfer`

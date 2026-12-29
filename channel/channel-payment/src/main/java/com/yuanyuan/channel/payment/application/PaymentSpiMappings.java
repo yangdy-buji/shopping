@@ -80,7 +80,17 @@ final class PaymentSpiMappings {
                 c.metadata(),
                 c.payerOpenId(),
                 c.clientType(),
-                c.payerClientIp());
+                c.payerClientIp(),
+                c.splits().stream()
+                        .map(x -> new com.yuanyuan.spi.payment.PaymentSplit(
+                                x.splitNo(), x.channelAccountId(), x.amount(), x.subsidy()))
+                        .toList());
+    }
+
+    static com.yuanyuan.spi.payment.SplitRef split(ChannelPaymentApi.SplitKey k) {
+        return k == null
+                ? null
+                : new com.yuanyuan.spi.payment.SplitRef(k.channelPaymentId(), k.splitNo(), k.channelAccountId());
     }
 
     static ConfirmRequest confirm(ChannelConfirmCommand c) {
@@ -95,7 +105,8 @@ final class PaymentSpiMappings {
                 c.channelChargeId(),
                 c.amount(),
                 c.reason(),
-                c.metadata());
+                c.metadata(),
+                split(c.split()));
     }
 
     static DisputeEvidence evidence(DisputeEvidenceCommand c) {

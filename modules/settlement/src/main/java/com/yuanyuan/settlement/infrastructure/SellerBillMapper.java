@@ -172,8 +172,18 @@ public interface SellerBillMapper {
             + " WHERE bill_no = #{billNo} AND status = 'PAYING'")
     int payoutRefused(@Param("billNo") String billNo, @Param("code") String code, @Param("now") LocalDateTime now);
 
+    /** 转账还没完成时的原因，单仍在转账中。 */
+    @Update("UPDATE settle_bill SET payout_error = #{code}, updated_at = #{now} WHERE bill_no = #{billNo}"
+            + " AND status = 'PAYING'")
+    int payoutWaiting(@Param("billNo") String billNo, @Param("code") String code, @Param("now") LocalDateTime now);
+
+    /** 本单里有销售清分的订单与各自的净额（同单的退款已并入）。 */
+    @Select("SELECT order_no, SUM(seller_amount) AS net_amount FROM settle_entry WHERE bill_no = #{billNo}"
+            + " AND order_no <> '' GROUP BY order_no HAVING SUM(entry_type = 'SALE') > 0 ORDER BY order_no")
+    List<OrderNetRow> saleOrders(@Param("billNo") String billNo);
+
     @Update("UPDATE settle_bill SET status = 'PAID', paid_on = #{paidOn}, pay_reference = #{reference},"
-            + " updated_at = #{now} WHERE bill_no = #{billNo} AND status = 'PAYING'")
+            + " payout_error = NULL, updated_at = #{now} WHERE bill_no = #{billNo} AND status = 'PAYING'")
     int payoutDone(
             @Param("billNo") String billNo,
             @Param("paidOn") LocalDate paidOn,
@@ -256,6 +266,11 @@ public interface SellerBillMapper {
     @Select("<script>SELECT COUNT(*) FROM settle_adjustment"
             + "<if test='sellerId != null'> WHERE seller_id = #{sellerId}</if></script>")
     long countAdjustments(@Param("sellerId") Long sellerId);
+
+    class OrderNetRow {
+        public String orderNo;
+        public BigDecimal netAmount;
+    }
 
     class HoldRow {
         public String holdType;

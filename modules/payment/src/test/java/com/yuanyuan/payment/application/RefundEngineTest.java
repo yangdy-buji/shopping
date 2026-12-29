@@ -53,6 +53,7 @@ class RefundEngineTest {
     final RefundExceptionMapper exceptionRows = mock(RefundExceptionMapper.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final List<Object> published = new ArrayList<>();
+    final SplitPayments splits = mock(SplitPayments.class);
     RefundEngine engine;
 
     @BeforeEach
@@ -66,7 +67,8 @@ class RefundEngineTest {
                 published::add,
                 mock(ChannelEventMapper.class),
                 tm);
-        engine = new RefundEngine(s, orders, txns, refunds, channels, new RefundExceptions(s, exceptionRows, meters));
+        engine = new RefundEngine(
+                s, orders, txns, refunds, channels, new RefundExceptions(s, exceptionRows, meters), splits);
         when(exceptionRows.insertIgnore(any())).thenReturn(1);
 
         RefundAttemptRow a = new RefundAttemptRow();
@@ -423,5 +425,26 @@ class RefundEngineTest {
         verify(exceptionRows).insertIgnore(argThat(e -> e.type.equals("FAILED_AFTER_SUCCEEDED")));
         verify(txns, never()).releaseRefund(anyString(), any(), any());
         assertThat(published).isEmpty();
+    }
+
+    /** 合单子单还在分账：不发渠道，按退避重试（iteration-5 #1071）。 */
+    @Test
+    void splitRefundWaitsWhileSettling() {
+        RefundOrderRow r = refunds.findByRefundNo("RF1");
+        r.splitNo = "TXN1_01";
+        var key = new ChannelPaymentApi.SplitKey("wechatpay-ecommerce", "TXN1", "TXN1_01", "1900000109");
+        when(splits.beforeRefund(r)).thenReturn(new SplitPayments.RefundGate(key, "SPLIT_SETTLING"));
+
+        engine.submit("RA1");
+
+        verify(channels, never()).refund(any());
+        verify(refunds).scheduleRetry(eq("RA1"), eq(1), any(), any());
+
+        when(splits.beforeRefund(r)).thenReturn(new SplitPayments.RefundGate(key, null));
+        when(channels.refund(any()))
+                .thenReturn(new ChannelRefundResult(
+                        "1900000109/RA1", RefundChannelStatus.PENDING, Money.usd("10.00"), null));
+        engine.submit("RA1");
+        verify(channels).refund(argThat(c -> key.equals(c.split())));
     }
 }

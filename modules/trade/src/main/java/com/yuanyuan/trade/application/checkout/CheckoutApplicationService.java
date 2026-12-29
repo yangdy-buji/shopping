@@ -83,6 +83,7 @@ public class CheckoutApplicationService {
     private final CheckoutPayments payments;
     private final SubmitResultQuery results;
     private final InviteOnlyApi inviteOnly;
+    private final SellerModes sellerModes;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -100,7 +101,9 @@ public class CheckoutApplicationService {
             com.yuanyuan.common.config.SysConfig config,
             CheckoutPayments payments,
             SubmitResultQuery results,
-            InviteOnlyApi inviteOnly) {
+            InviteOnlyApi inviteOnly,
+            SellerModes sellerModes) {
+        this.sellerModes = sellerModes;
         this.inviteOnly = inviteOnly;
         this.store = store;
         this.calculator = calculator;
@@ -230,9 +233,10 @@ public class CheckoutApplicationService {
         }
         // 扩展属性复核（OrderSubmitCheckExt，专题“模型扩展与打标”§7）：必选缺失或非法阻断；定义已废弃的非必选参数落单时丢弃
         requireLineAttrs(s, cmd, calc, parentOrderNo, attempt);
-        // 建会话时已拦混单；会话建好后换规格或商品被打上测试标，在这里兜住
+        // 建会话时已拦混单；会话建好后换规格、商品被打上测试标或商家改了合作模式，在这里兜住
         try {
             TestGoods.requireNotMixed(calc.priced().context());
+            sellerModes.requireNotMixed(calc.priced().context());
         } catch (BizException e) {
             abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
             throw e;
