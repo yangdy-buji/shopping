@@ -59,6 +59,7 @@ class ReconcileService implements ReconcileAdminApi {
             CheckoutPaymentService.STRIPE,
             CheckoutPaymentService.PAYPAL,
             CheckoutPaymentService.WECHATPAY,
+            CheckoutPaymentService.WECHATPAY_ECOMMERCE,
             CheckoutPaymentService.ALIPAY);
 
     static final Duration DUE = Duration.ofDays(2);

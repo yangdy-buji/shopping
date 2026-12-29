@@ -1,11 +1,9 @@
 package com.yuanyuan.payment.application;
 
-import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.events.trade.PaidAfterClosed;
 import com.yuanyuan.payment.api.RefundBizType;
-import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import com.yuanyuan.payment.infrastructure.PayOrderRow;
 import com.yuanyuan.payment.infrastructure.PayTransactionMapper;
@@ -73,11 +71,8 @@ class TradeEventListener {
             log.error("PaidAfterClosed for unknown or unpaid txn {}", e.txnNo());
             return;
         }
-        Money full = PaymentMappings.money(t.amount, t.currency);
-        RefundEngine.Created c =
-                refunds.create(RefundBizType.PAID_AFTER_CLOSED, t.txnNo, t.payNo, t.txnNo, full, "PAID_AFTER_CLOSED");
-        if (c.attemptNo() != null) {
-            s.afterCommit("refund " + c.attemptNo(), () -> refunds.submit(c.attemptNo()));
+        for (String attemptNo : refunds.refundWhole(RefundBizType.PAID_AFTER_CLOSED, t, "PAID_AFTER_CLOSED")) {
+            s.afterCommit("refund " + attemptNo, () -> refunds.submit(attemptNo));
         }
     }
 }

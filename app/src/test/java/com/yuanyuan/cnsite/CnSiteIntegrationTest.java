@@ -499,6 +499,15 @@ class CnSiteIntegrationTest {
         r.add(
                 "test.wechatpay.publickey",
                 () -> pem("PUBLIC KEY", WECHATPAY_PLATFORM.getPublic().getEncoded()));
+        // 平台收付通（iteration-5 #1071）：同一个桩、同一组测试密钥
+        String e = "shop.biz.connections.wechatpay-ecommerce-main.";
+        r.add(e + "settings.base-url", WECHATPAY::baseUrl);
+        r.add(e + "settings.mchid", () -> "1900000001");
+        r.add(e + "settings.merchant-serial-no", () -> "SERIAL-CN");
+        r.add(e + "settings.wechatpay-public-key-id", () -> "PUB_KEY_ID_CN");
+        r.add(e + "credentials.merchantPrivateKey", () -> "env:test.wechatpay.merchantkey");
+        r.add(e + "credentials.apiV3Key", () -> "env:test.wechatpay.apiv3key");
+        r.add(e + "credentials.wechatpayPublicKey", () -> "env:test.wechatpay.publickey");
     }
 
     /** 支付宝（C3-2，cn-#32）：测试时生成的应用密钥与支付宝密钥（支付宝私钥给桩的应答与异步通知签名）。不入库任何 PEM。 */
@@ -712,6 +721,7 @@ class CnSiteIntegrationTest {
                 .containsEntry("stripe", 0)
                 .containsEntry("paypal", 0)
                 .containsEntry("wechatpay", 1)
+                .containsEntry("wechatpay-ecommerce", 1)
                 .containsEntry("alipay", 1);
         // 幂等：再跑一次没有变更
         assertThat(siteInit.run()).isEmpty();
@@ -1846,6 +1856,163 @@ class CnSiteIntegrationTest {
                 .singleRow();
         assertThat(pending.get("status")).isEqualTo("CREATED");
         assertThat(((Number) pending.get("touched")).intValue()).isEqualTo(1);
+    }
+
+    @Autowired
+    com.yuanyuan.payment.api.SellerPayoutApi sellerPayouts;
+
+    /**
+     * 多商家合单支付（iteration-5 #1071），经真实接入包与微信桩：两个入驻商家一次付款、各进自己的二级商户号；付款后部分退款从冻结的钱出；
+     * 按结算单补差、分账、解冻；分账后退款先退回平台分走的部分，商家余额不够时等着重试；支付宝付不了入驻商家的订单。
+     */
+    @Test
+    void marketplaceOrdersArePaidIntoEachSellersAccountThenSplitAndRefunded() {
+        java.util.Currency cny = java.util.Currency.getInstance("CNY");
+        java.util.function.Function<String, com.yuanyuan.common.Money> yuan = v -> com.yuanyuan.common.Money.of(v, cny);
+        jdbc.sql("INSERT INTO pay_seller_account (seller_id, provider, channel_account_id, status, requirements,"
+                        + " checked_at, created_at, updated_at) VALUES (990901, 'wechatpay-ecommerce', '1900990901', 'ACTIVE', '',"
+                        + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)), (990902, 'wechatpay-ecommerce', '1900990902',"
+                        + " 'ACTIVE', '', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .update();
+        java.util.function.BiFunction<
+                        String,
+                        com.yuanyuan.payment.api.PaymentMethodType,
+                        com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand>
+                start = (parent, method) -> new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
+                parent + ":req",
+                payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
+                        parent,
+                        com.yuanyuan.common.paytoken.PayerType.BUYER,
+                        990_901L,
+                        yuan.apply("150.00"),
+                        "NORMAL",
+                        Instant.now().plusSeconds(3 * 3600),
+                        Instant.now(),
+                        null)),
+                method,
+                null,
+                false,
+                "1.2.3.4",
+                "sess",
+                "vsshop.2c",
+                null,
+                "web",
+                null);
+        var shares = List.of(
+                new com.yuanyuan.payment.api.PaymentApi.SellerShare(
+                        "SCNMK1", 990_901L, yuan.apply("100.00"), yuan.apply("10.00")),
+                new com.yuanyuan.payment.api.PaymentApi.SellerShare(
+                        "SCNMK2", 990_902L, yuan.apply("50.00"), yuan.apply("0.00")));
+
+        // 入驻商家的订单只列微信支付；支付宝收的钱到不了商家
+        assertThat(payment.paymentOptions(990_901L, yuan.apply("150.00"), true))
+                .extracting(com.yuanyuan.payment.api.PaymentApi.PaymentOptionView::provider)
+                .containsExactly("wechatpay-ecommerce");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> payment.startPayment(
+                        start.apply("PCNMK0", com.yuanyuan.payment.api.PaymentMethodType.ALIPAY), shares))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("PAY_CAPABILITY_UNSUPPORTED"));
+
+        var pay = payment.startPayment(
+                start.apply("PCNMK1", com.yuanyuan.payment.api.PaymentMethodType.WECHAT_PAY), shares);
+        assertThat(pay.provider()).isEqualTo("wechatpay-ecommerce");
+        assertThat(pay.frontAction().type()).isEqualTo("QR_CODE");
+        var stub = WECHATPAY.ecommerce;
+        Map<String, String> subNos = stub.subNosByMerchant(pay.txnNo());
+        String first = subNos.get("1900990901");
+        assertThat(first).isEqualTo(pay.txnNo() + "_01");
+        assertThat(stub.sub(first).total).isEqualTo(10_000);
+        assertThat(stub.sub(first).maxSubsidy).isEqualTo(1_000);
+        assertThat(stub.sub(subNos.get("1900990902")).total).isEqualTo(5_000);
+        stub.pay(pay.txnNo());
+        eventually(() -> assertThat(payment.syncByParentOrder("PCNMK1").status())
+                .isEqualTo(com.yuanyuan.payment.api.PayOrderStatus.PAID));
+
+        java.util.function.BiFunction<String, String, String> refund =
+                (biz, amount) -> payment.refund(new com.yuanyuan.payment.api.PaymentApi.RefundRequestCommand(
+                                com.yuanyuan.payment.api.RefundBizType.AFTERSALE,
+                                biz,
+                                pay.payNo(),
+                                null,
+                                yuan.apply(amount),
+                                "7天无理由",
+                                "SCNMK1"))
+                        .refundNo();
+        java.util.function.Function<String, String> refundStatus = no -> {
+            var soon = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(1);
+            compensation.queryStaleRefunds(soon, soon);
+            return jdbc.sql("SELECT status FROM refund_order WHERE refund_no = :n")
+                    .param("n", no)
+                    .query(String.class)
+                    .single();
+        };
+        // 没说退哪一笔子单、超过这笔子单的金额，都不受理
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> payment.refund(new com.yuanyuan.payment.api.PaymentApi.RefundRequestCommand(
+                                com.yuanyuan.payment.api.RefundBizType.AFTERSALE,
+                                "ASMK0",
+                                pay.payNo(),
+                                null,
+                                yuan.apply("1.00"),
+                                "7天无理由")))
+                .isInstanceOf(com.yuanyuan.common.BizException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> refund.apply("ASMK0", "100.01"))
+                .isInstanceOf(com.yuanyuan.common.BizException.class);
+        // 分账前退 20：从冻结的钱出
+        String before = refund.apply("ASMK1", "20.00");
+        eventually(() -> assertThat(refundStatus.apply(before)).isEqualTo("SUCCEEDED"));
+        assertThat(stub.sub(first).refunded).isEqualTo(2_000);
+        assertThat(stub.balance("1900990901")).isZero();
+
+        // 分账：剩 80 元货款，补差按剩余比例补 8 元，冻结 79.52 + 8 = 87.52，商家得 78，平台分走 9.52
+        var orderShares =
+                List.of(new com.yuanyuan.payment.api.SellerPayoutApi.OrderShare("SCNMK1", yuan.apply("78.00")));
+        java.util.function.Supplier<String> transfer = () -> sellerPayouts
+                .transfer(990_901L, "SBMK1", yuan.apply("78.00"), orderShares, 0L)
+                .status();
+        eventually(() -> {
+            jdbc.sql("UPDATE pay_seller_transfer SET lease_until = NULL WHERE biz_no = 'SBMK1'")
+                    .update();
+            assertThat(transfer.get()).isEqualTo("DONE");
+        });
+        assertThat(stub.sub(first).shared).isEqualTo(952);
+        assertThat(stub.balance("1900990901")).isEqualTo(7_800);
+        assertThat(stub.sub(subNos.get("1900990902")).finished).isFalse();
+        assertThat(transfer.get()).isEqualTo("DONE");
+        assertThat(stub.balance("1900990901")).isEqualTo(7_800);
+
+        // 分账后退 40（一半）：先退回平台分走的一部分，其余商家承担，记成从结算单撤回
+        stub.setBalance("1900990901", 0);
+        String after = refund.apply("ASMK2", "40.00");
+        eventually(() -> assertThat(jdbc.sql("SELECT give_back_done FROM refund_order WHERE refund_no = :n")
+                        .param("n", after)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1));
+        assertThat(refundStatus.apply(after)).isEqualTo("PROCESSING"); // 商家余额不够，等着
+        long givenBack = stub.balance("1900990901");
+        assertThat(givenBack).isEqualTo(476);
+        stub.setBalance("1900990901", 100_000);
+        eventually(() -> {
+            jdbc.sql(
+                            "UPDATE refund_attempt SET next_retry_at = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE refund_no = :n"
+                                    + " AND status = 'PROCESSING'")
+                    .param("n", after)
+                    .update();
+            assertThat(refundStatus.apply(after)).isEqualTo("SUCCEEDED");
+        });
+        assertThat(jdbc.sql(
+                                "SELECT amount FROM pay_flow WHERE type = 'SELLER_TRANSFER' AND biz_no = :n AND direction = 1")
+                        .param("n", after)
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("35.24");
+        assertThat(jdbc.sql("SELECT refunded FROM pay_split WHERE split_no = :s")
+                        .param("s", first)
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("60.00");
     }
 
     /**

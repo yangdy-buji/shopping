@@ -62,6 +62,9 @@ public interface CheckoutApi {
      */
     WalletOrderView createPayPalOrder(long userId, String sid, String submitToken);
 
+    /** 会话里有没有平台入驻商家的商品；有的话只能用能把货款给到商家的支付方式（iteration-5 #1071）。 */
+    boolean marketplace(long userId, String sid);
+
     /**
      * PayPal 订单（落单前建好、待买家批准）。
      *

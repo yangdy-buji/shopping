@@ -253,6 +253,7 @@ public interface ChannelPaymentApi {
      * @param payerOpenId 微信支付 JSAPI / 小程序的付款人 openid（支付契约 1.1，中国站 cn-#7），其他方式为空；不进日志
      * @param clientType 发起端 web / h5 / miniprogram / app（契约 1.1），为空按 web
      * @param payerClientIp 付款人浏览器的公网 IP（契约 1.3，中国站 cn-#87），微信 H5 支付用；其他方式可为空，不进日志
+     * @param splits 合单支付的子单（契约 1.5，iteration-5 #1071），只有 {@link #supportsSplitPayment} 的渠道能带，其他为空
      */
     record ChannelCreatePaymentCommand(
             String provider,
@@ -269,7 +270,48 @@ public interface ChannelPaymentApi {
             Map<String, String> metadata,
             String payerOpenId,
             String clientType,
-            String payerClientIp) {
+            String payerClientIp,
+            List<SplitItem> splits) {
+
+        public ChannelCreatePaymentCommand {
+            splits = splits == null ? List.of() : List.copyOf(splits);
+        }
+
+        /** 契约 1.3 的形状（15 参）：不分账。 */
+        public ChannelCreatePaymentCommand(
+                String provider,
+                String txnNo,
+                String payNo,
+                Money amount,
+                Set<PaymentMethodType> allowedMethods,
+                String channelCustomerId,
+                String channelPaymentMethodId,
+                SetupFutureUsage setupFutureUsage,
+                CaptureMode captureMode,
+                String statementDescriptor,
+                String transferGroup,
+                Map<String, String> metadata,
+                String payerOpenId,
+                String clientType,
+                String payerClientIp) {
+            this(
+                    provider,
+                    txnNo,
+                    payNo,
+                    amount,
+                    allowedMethods,
+                    channelCustomerId,
+                    channelPaymentMethodId,
+                    setupFutureUsage,
+                    captureMode,
+                    statementDescriptor,
+                    transferGroup,
+                    metadata,
+                    payerOpenId,
+                    clientType,
+                    payerClientIp,
+                    List.of());
+        }
 
         /** 契约 1.1 的形状（14 参）：付款人 IP 为空。 */
         public ChannelCreatePaymentCommand(
@@ -462,6 +504,7 @@ public interface ChannelPaymentApi {
     /**
      * @param attemptNo Idempotency-Key，每次渠道请求新建
      * @param channelChargeId 渠道扣款号（Stripe charge、PayPal capture id）；PayPal 退款按 capture 发起，为空时适配器按订单查询
+     * @param split 合单支付退哪一笔子单（契约 1.5），其他为空
      */
     record ChannelRefundCommand(
             String provider,
@@ -471,7 +514,21 @@ public interface ChannelPaymentApi {
             Money amount,
             String reason,
             Map<String, String> metadata,
-            String channelChargeId) {
+            String channelChargeId,
+            SplitKey split) {
+
+        /** 契约 1.5 之前的构造器（不指明子单），保持源码兼容。 */
+        public ChannelRefundCommand(
+                String provider,
+                String attemptNo,
+                String refundNo,
+                String channelPaymentId,
+                Money amount,
+                String reason,
+                Map<String, String> metadata,
+                String channelChargeId) {
+            this(provider, attemptNo, refundNo, channelPaymentId, amount, reason, metadata, channelChargeId, null);
+        }
 
         /** 迭代 2 的构造器（无扣款号），保持源码兼容。 */
         public ChannelRefundCommand(
@@ -636,6 +693,29 @@ public interface ChannelPaymentApi {
     /** 撤回已转给商家的款（可部分）。 */
     SellerTransferResult reverseSellerTransfer(SellerReversalCommand cmd);
 
+    // ---- 合单支付与分账（支付契约 1.5，多商家中国站 iteration-5 #1071） ----
+
+    /** 该渠道是不是“货款直接进商家账户、平台再分账”的合单支付；是的话建单必须带子单。渠道没配好时为 false。 */
+    boolean supportsSplitPayment(String provider);
+
+    /** 子单里还冻结着、可以分的钱（已扣渠道手续费和已退款）。 */
+    Money splitFrozen(SplitKey split);
+
+    /** 平台补差给商家，须在分账之前，一笔子单最多一次；同一单号可重复调用。 */
+    SellerTransferResult subsidizeSplit(SplitKey split, String subsidyNo, Money amount);
+
+    /** 平台分走 platformShare（可为 0），再把剩余的钱解冻给商家；返回 PROCESSING 时用同样的参数再调。 */
+    SellerTransferResult settleSplit(SplitKey split, String settleNo, Money platformShare);
+
+    /** 分账后买家退款：先把平台分走的钱退回商家账户。 */
+    SellerTransferResult giveBackSplit(SplitKey split, String settleNo, String returnNo, Money amount);
+
+    /** 合单里的一笔子单；字段含义见契约 SplitRef。 */
+    record SplitKey(String provider, String channelPaymentId, String splitNo, String channelAccountId) {}
+
+    /** 建单时的子单；字段含义见契约 PaymentSplit。 */
+    record SplitItem(String splitNo, String channelAccountId, Money amount, Money subsidy) {}
+
     /** @param email 商家邮箱（个人信息，toString 不输出） */
     record SellerAccountCommand(String provider, String sellerRef, String email, String displayName, String country) {
 
@@ -662,6 +742,6 @@ public interface ChannelPaymentApi {
     record SellerReversalCommand(
             String provider, String reversalNo, int attempt, boolean resend, String channelTransferId, Money amount) {}
 
-    /** @param outcome DONE / INSUFFICIENT_BALANCE / REJECTED；@param code 渠道错误码 */
+    /** @param outcome DONE / PROCESSING（只有分账）/ INSUFFICIENT_BALANCE / REJECTED；@param code 渠道错误码 */
     record SellerTransferResult(String outcome, String channelId, String code) {}
 }

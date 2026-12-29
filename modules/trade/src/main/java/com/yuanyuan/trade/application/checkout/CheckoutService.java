@@ -64,6 +64,7 @@ class CheckoutService implements CheckoutApi {
     private final StringRedisTemplate redis;
     private final Clock clock;
     private final CheckoutServices checkoutServices;
+    private final SellerModes sellerModes;
     private final Map<Class<?>, CheckoutActionHandler<?>> handlers = new HashMap<>();
 
     CheckoutService(
@@ -78,7 +79,9 @@ class CheckoutService implements CheckoutApi {
             StringRedisTemplate redis,
             Clock clock,
             List<CheckoutActionHandler<?>> handlers,
-            CheckoutServices checkoutServices) {
+            CheckoutServices checkoutServices,
+            SellerModes sellerModes) {
+        this.sellerModes = sellerModes;
         this.checkoutServices = checkoutServices;
         this.store = store;
         this.calculator = calculator;
@@ -230,6 +233,7 @@ class CheckoutService implements CheckoutApi {
         CheckoutCalculator.Calculation calc =
                 calculator.compute(session, input, PricingMode.CONFIRM, cmd.clientIp(), null, null, List.of(), 0, 1);
         TestGoods.requireNotMixed(calc.priced().context());
+        sellerModes.requireNotMixed(calc.priced().context());
         // calc.input() 是计算后规范化的输入（例如数量被限购截断、配送方式按新分组继承），以它为会话的初始输入
         CheckoutSession.Input normalized = withSellerAttrs(calc, sellerAttrs);
         session = session.withInput(normalized, 1).withToken(calc.token(), now.plus(CheckoutStore.SESSION_TTL));
@@ -487,6 +491,20 @@ class CheckoutService implements CheckoutApi {
 
     @Override
     public WalletOrderView createPayPalOrder(long userId, String sid, String submitToken) {
+        if (marketplace(userId, sid)) {
+            throw new BizException(com.yuanyuan.payment.api.PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
         return payments.createPayPalOrder(owned(userId, sid), submitToken);
+    }
+
+    @Override
+    public boolean marketplace(long userId, String sid) {
+        CheckoutResult r = store.lastResult(owned(userId, sid).sid());
+        return r != null
+                && r.groups() != null
+                && r.groups().stream()
+                        .map(CheckoutApi.SplitGroupView::sellerId)
+                        .distinct()
+                        .anyMatch(sellerModes::marketplace);
     }
 }

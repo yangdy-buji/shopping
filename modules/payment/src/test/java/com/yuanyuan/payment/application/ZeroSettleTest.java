@@ -92,7 +92,8 @@ class ZeroSettleTest {
                 redis,
                 saved,
                 router,
-                new PaymentAttempts(orders, txns, channels, results));
+                new PaymentAttempts(orders, txns, channels, results),
+                mock(SplitPayments.class));
         fakeTables();
     }
 

@@ -333,3 +333,8 @@
 - 依赖追加 merchant（只用 `MerchantApi.getSeller`）：`OrderPlacementService` 把商家合作模式快照到 `trade_order.cooperation_mode`，`OrderPaid.cooperationMode` 带给结算
 - 商品快照 `ProductSnapshot.categoryId` → `OrderPaid.lines[].categoryId`，结算按类目取扣点；旧订单为空
 - `OpsOrderQuery.sellerId`（空为全部商家）、`SellerOrderRowView.sellerId`：后台订单列表与导出按商家筛选（#1067）
+
+## 入驻商家的订单付款（变更 iteration-5 #1071）
+- `SellerModes.requireNotMixed`：中国站自营（含联营）与平台入驻的商品不能同单（`TRADE_SELLERS_MIXED`），结算会话创建与提交时各查一次；美国站不限
+- `CheckoutPayments.sellerShares`：父单有 `cooperationMode = MARKETPLACE` 的子单时，按子单把应付和平台出资的优惠（明细 bearer = PLATFORM）交给支付；PayPal 落单前建单直接拒绝
+- 改地址差额只能从一张子单退：中国站入驻父单有两张以上子单要退差额时不可改

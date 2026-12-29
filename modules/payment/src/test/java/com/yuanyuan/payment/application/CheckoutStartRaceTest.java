@@ -124,7 +124,8 @@ class CheckoutStartRaceTest {
                 redis,
                 mock(SavedMethodService.class),
                 router,
-                new PaymentAttempts(orders, txns, channels, results));
+                new PaymentAttempts(orders, txns, channels, results),
+                mock(SplitPayments.class));
         when(router.route(eq(PaymentMethodType.WECHAT_PAY), any(), anyLong())).thenReturn("wechatpay");
         fakeTables();
     }
@@ -426,6 +427,7 @@ class CheckoutStartRaceTest {
                 mock(SavedMethodService.class),
                 router,
                 new PaymentAttempts(orders, txns, channels, results),
+                mock(SplitPayments.class),
                 configured);
         svc.start(cmd(parent, null, "web"));
         ArgumentCaptor<Duration> ttl = ArgumentCaptor.forClass(Duration.class);

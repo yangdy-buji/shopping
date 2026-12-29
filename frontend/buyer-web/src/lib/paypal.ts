@@ -34,8 +34,9 @@ export interface PayPalConfig {
 
 export const paypalApi = {
   // 带发起端（手机浏览器 h5）：服务端按端只列能付的方式（手机浏览器不列微信扫码，微信内置浏览器不列支付宝）
-  options: (amount?: string) =>
-    request<PaymentOption[]>(`${BUYER}/payment-methods/options${amount ? `?amount=${encodeURIComponent(amount)}` : ""}`, {
+  // of：结算会话或待付款父单，服务端据此去掉收不了入驻商家货款的方式
+  options: (amount: string, of: { checkout: string } | { parentOrderNo: string }) =>
+    request<PaymentOption[]>(`${BUYER}/payment-methods/options?${new URLSearchParams({ amount, ...of })}`, {
       headers: clientTypeHeader(),
     }),
   checkoutOrder: (sid: string, submitToken: string) =>

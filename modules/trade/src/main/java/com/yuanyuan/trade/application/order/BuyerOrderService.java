@@ -292,7 +292,19 @@ class BuyerOrderService implements BuyerOrderApi {
                     ? new BizException(TradeError.TRADE_PAY_DEADLINE_PASSED)
                     : new BizException(TradeError.TRADE_STATUS_INVALID);
         }
+        if (marketplace(userId, parentOrderNo)) {
+            throw new BizException(com.yuanyuan.payment.api.PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
         return checkout.walletOrder(parentOrderNo + ":repay:" + java.util.UUID.randomUUID(), userId, v.amount());
+    }
+
+    @Override
+    public boolean marketplace(long userId, String parentOrderNo) {
+        ParentOrderRow p = orders.parent(parentOrderNo);
+        if (p == null || p.userId != userId) {
+            throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
+        }
+        return !checkout.sellerShares(parentOrderNo).isEmpty();
     }
 
     @Override

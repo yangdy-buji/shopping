@@ -26,14 +26,19 @@ public interface SellerPayoutApi {
     String startOnboarding(SellerOnboardingRequest request);
 
     /**
-     * 按结算单转账，同一结算单最多成功一次；失败后再调用即重试。
+     * 按结算单给商家放款，同一结算单最多成功一次；失败后再调用即重试。先收款后转账的渠道从平台余额转出；合单分账的渠道把
+     * 这些订单冻结的货款分账并解冻（iteration-5 #1071）。
      *
-     * @return PENDING 表示结果未知，稍后用同样的参数再调用
+     * @param orders 本单里的销售订单与各自应付商家的净额；调账等不属于订单的差额不列，由支付摊到这些订单上
+     * @return PENDING 表示还没有结果，稍后用同样的参数再调用
      */
-    SellerTransferView transfer(long sellerId, String billNo, Money amount, long operatorId);
+    SellerTransferView transfer(long sellerId, String billNo, Money amount, List<OrderShare> orders, long operatorId);
+
+    /** @param amount 应付商家的净额，可为 0 或负 */
+    record OrderShare(String orderNo, Money amount) {}
 
     /**
-     * 从该结算单已转出的款里撤回一部分。
+     * 从该结算单已转出的款里撤回一部分。合单分账的渠道不支持，买家退款时会自动从商家余额出。
      *
      * @param requestNo 幂等号
      */

@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -60,10 +61,16 @@ class SellerBillPayoutService implements SellerBillPayoutApi {
                 throw new BizException(SettlementError.SETTLE_BILL_STATE);
             }
         }
-        SellerTransferView t = payouts.transfer(
-                b.sellerId, billNo, Money.of(b.netAmount, Currency.getInstance(b.currency)), operatorId);
+        Currency currency = Currency.getInstance(b.currency);
+        List<SellerPayoutApi.OrderShare> orders = mapper.saleOrders(billNo).stream()
+                .map(o -> new SellerPayoutApi.OrderShare(o.orderNo, Money.of(o.netAmount, currency)))
+                .toList();
+        SellerTransferView t =
+                payouts.transfer(b.sellerId, billNo, Money.of(b.netAmount, currency), orders, operatorId);
         if ("FAILED".equals(t.status())) {
             mapper.payoutRefused(billNo, t.failCode(), now());
+        } else if (t.failCode() != null) {
+            mapper.payoutWaiting(billNo, t.failCode(), now()); // 分账没做完，下次接着做
         }
         return bills.bill(b.sellerId, billNo);
     }

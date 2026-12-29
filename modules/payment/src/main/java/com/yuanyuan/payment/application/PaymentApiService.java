@@ -78,7 +78,12 @@ class PaymentApiService implements PaymentApi {
 
     @Override
     public PaymentStartView startPayment(StartPaymentCommand cmd) {
-        return checkout.start(cmd);
+        return checkout.start(cmd, List.of());
+    }
+
+    @Override
+    public PaymentStartView startPayment(StartPaymentCommand cmd, List<SellerShare> shares) {
+        return checkout.start(cmd, shares);
     }
 
     @Override
@@ -93,7 +98,12 @@ class PaymentApiService implements PaymentApi {
 
     @Override
     public List<PaymentOptionView> paymentOptions(long userId, Money amount) {
-        return router.options(amount, userId).stream()
+        return paymentOptions(userId, amount, false);
+    }
+
+    @Override
+    public List<PaymentOptionView> paymentOptions(long userId, Money amount, boolean marketplace) {
+        return router.options(amount, userId, marketplace).stream()
                 .map(o -> new PaymentOptionView(o.method(), o.provider(), clientConfig(o.provider())))
                 .toList();
     }
@@ -206,8 +216,8 @@ class PaymentApiService implements PaymentApi {
         if (txnNo == null) {
             throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
         }
-        RefundEngine.Created c =
-                s.tx(st -> refunds.create(cmd.bizType(), cmd.bizNo(), o.payNo, txnNo, cmd.amount(), cmd.reason()));
+        RefundEngine.Created c = s.tx(st ->
+                refunds.create(cmd.bizType(), cmd.bizNo(), o.payNo, txnNo, cmd.amount(), cmd.reason(), cmd.orderNo()));
         submitOutsideTx(c.attemptNo());
         return queryRefund(c.refund().refundNo);
     }

@@ -63,6 +63,11 @@ public interface SellerPayoutMapper {
             + " AND status = 'PENDING'")
     int release(@Param("id") long id, @Param("now") LocalDateTime now);
 
+    /** 分账还没完成：放开租约并记下原因，仍是处理中（钱可能已动了一部分，不能退回重来）。 */
+    @Update("UPDATE pay_seller_transfer SET lease_until = NULL, fail_code = #{code}, updated_at = #{now}"
+            + " WHERE id = #{id} AND status = 'PENDING'")
+    int stillPending(@Param("id") long id, @Param("code") String code, @Param("now") LocalDateTime now);
+
     @Select("SELECT * FROM pay_seller_transfer WHERE kind = 'REVERSAL' AND status = 'PENDING'"
             + " AND updated_at < #{before} ORDER BY id LIMIT 100")
     List<TransferRow> pendingReversals(@Param("before") LocalDateTime before);

@@ -91,7 +91,7 @@ export function RepayView({ parent }: { parent: string }) {
   useEffect(() => {
     if (!amount || isZeroAmount(amount)) return;
     let live = true;
-    paypalApi.options(amount).then(
+    paypalApi.options(amount, { parentOrderNo: parent }).then(
       (o) => {
         if (!live) return;
         setPaypal(paypalConfig(o));
@@ -106,7 +106,7 @@ export function RepayView({ parent }: { parent: string }) {
     return () => {
       live = false;
     };
-  }, [amount]);
+  }, [amount, parent]);
 
   useEffect(() => {
     tradeApi.paymentResult(parent).then((r) => {

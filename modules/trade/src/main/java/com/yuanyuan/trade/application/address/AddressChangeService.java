@@ -436,7 +436,8 @@ public class AddressChangeService {
                     payNo,
                     null,
                     Money.of(row.refundAmount, SiteContext.currency()),
-                    "ADDRESS_CHANGE"));
+                    "ADDRESS_CHANGE",
+                    refundedOrder(row)));
             changes.markRefund(
                     row.changeNo, v.refundNo(), "PROCESSING", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             return v.refundNo();
@@ -444,6 +445,18 @@ public class AddressChangeService {
             log.warn("address change refund request failed, will retry: change={}", row.changeNo, e);
             return null;
         }
+    }
+
+    /** 只有一张子单有差额时指明它：平台入驻商家的货款在商家账户里，退款要知道从哪家出。 */
+    private static String refundedOrder(AddressChangeRow row) {
+        List<FeeEntry> entries = TradeJson.read(row.feeDiffs, new TypeReference<List<FeeEntry>>() {});
+        List<String> refunded = entries == null
+                ? List.of()
+                : entries.stream()
+                        .filter(e -> e.refund().signum() > 0)
+                        .map(FeeEntry::orderNo)
+                        .toList();
+        return refunded.size() == 1 ? refunded.getFirst() : null;
     }
 
     /** 改地址风控（ORDER_ADDRESS_CHANGE）：BLOCK 拒绝；CHALLENGE 须带通过验证的 challengeToken。requestId 由幂等键确定性生成，重试不重复计频。 */

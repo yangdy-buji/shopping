@@ -170,4 +170,31 @@ class ChannelPaymentService implements ChannelPaymentApi {
     public SellerTransferResult reverseSellerTransfer(SellerReversalCommand cmd) {
         return provider(cmd.provider()).reverseSellerTransfer(cmd);
     }
+
+    @Override
+    public boolean supportsSplitPayment(String provider) {
+        PaymentProvider p = providers.find(provider);
+        return p != null && p.ready() && p.supportsSplitPayment();
+    }
+
+    @Override
+    public com.yuanyuan.common.Money splitFrozen(SplitKey split) {
+        return provider(split.provider()).splitFrozen(split);
+    }
+
+    @Override
+    public SellerTransferResult subsidizeSplit(SplitKey split, String subsidyNo, com.yuanyuan.common.Money amount) {
+        return provider(split.provider()).subsidizeSplit(split, subsidyNo, amount);
+    }
+
+    @Override
+    public SellerTransferResult settleSplit(SplitKey split, String settleNo, com.yuanyuan.common.Money platformShare) {
+        return provider(split.provider()).settleSplit(split, settleNo, platformShare);
+    }
+
+    @Override
+    public SellerTransferResult giveBackSplit(
+            SplitKey split, String settleNo, String returnNo, com.yuanyuan.common.Money amount) {
+        return provider(split.provider()).giveBackSplit(split, settleNo, returnNo, amount);
+    }
 }

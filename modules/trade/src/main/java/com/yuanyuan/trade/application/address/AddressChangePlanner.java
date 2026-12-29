@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.site.SiteContext;
@@ -157,6 +158,11 @@ class AddressChangePlanner {
             }
             refund = refund.add(d.refund());
             entries.add(feeEntry(o.orderNo, d));
+        }
+        if (entries.stream().filter(e -> e.refund().signum() > 0).count() > 1
+                && SiteContext.chinaSite()
+                && subs.stream().anyMatch(o -> o.cooperationMode == CooperationMode.MARKETPLACE)) {
+            return reject("NOT_MODIFIABLE", version, remaining); // 差额要从几个商家的账户分别退，一次改地址只退一笔
         }
         Map<String, LocalDate[]> promises = promises(subs, neu);
         LocalDate latest = promises.values().stream()

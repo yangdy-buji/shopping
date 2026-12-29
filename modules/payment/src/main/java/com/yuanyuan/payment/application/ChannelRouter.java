@@ -82,12 +82,21 @@ class ChannelRouter {
      * 收银台展示（{@link #options}）不看熔断：打开只持续几十秒，支付方式不该忽隐忽现。
      */
     String route(PaymentMethodType method, Money amount, long payerId) {
-        Optional<String> p = find(method, amount, payerId);
+        return route(method, amount, payerId, false);
+    }
+
+    /** @param marketplace 平台入驻商家的订单：只选能把货款给到商家的渠道（iteration-5 #1071） */
+    String route(PaymentMethodType method, Money amount, long payerId, boolean marketplace) {
+        Optional<String> p = find(method, amount, payerId, marketplace);
         if (p.isPresent()) {
             if (!channels.isAccepting(p.get())) {
                 throw new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE);
             }
             return p.get();
+        }
+        if (marketplace && find(method, amount, payerId).isPresent()) {
+            // 这种方式本身可用，只是付不了入驻商家的订单
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         boolean matched = rules().stream().anyMatch(r -> r.matches(method, amount, payerId));
         if (!matched && belowRuleMinimum(method, amount, payerId)) {
@@ -114,19 +123,35 @@ class ChannelRouter {
             EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY);
 
     Optional<String> find(PaymentMethodType method, Money amount, long payerId) {
+        return find(method, amount, payerId, false);
+    }
+
+    private Optional<String> find(PaymentMethodType method, Money amount, long payerId, boolean marketplace) {
         for (RouteRule r : rules()) {
-            if (r.matches(method, amount, payerId) && channels.isReady(r.provider())) {
+            if (r.matches(method, amount, payerId)
+                    && channels.isReady(r.provider())
+                    && fits(r.provider(), marketplace)) {
                 return Optional.of(r.provider());
             }
         }
         return Optional.empty();
     }
 
+    /** 合单分账渠道只收入驻商家的订单；入驻商家的订单只走合单分账，或收款后能转账给商家的渠道。 */
+    private boolean fits(String provider, boolean marketplace) {
+        boolean split = channels.supportsSplitPayment(provider);
+        return marketplace ? split || channels.supportsSellerPayout(provider) : !split;
+    }
+
     /** 收银台可展示的支付方式（按 {@link #CHECKOUT_METHODS} 顺序），每种给出路由到的 provider。 */
     List<Option> options(Money amount, long payerId) {
+        return options(amount, payerId, false);
+    }
+
+    List<Option> options(Money amount, long payerId, boolean marketplace) {
         List<Option> out = new ArrayList<>();
         for (PaymentMethodType m : CHECKOUT_METHODS) {
-            find(m, amount, payerId).ifPresent(p -> out.add(new Option(m, p)));
+            find(m, amount, payerId, marketplace).ifPresent(p -> out.add(new Option(m, p)));
         }
         return out;
     }

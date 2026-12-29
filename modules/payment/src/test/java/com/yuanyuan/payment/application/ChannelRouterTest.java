@@ -199,4 +199,33 @@ class ChannelRouterTest {
         assertThat(ChannelRouter.CHECKOUT_METHODS)
                 .containsSubsequence(PaymentMethodType.PAYPAL, PaymentMethodType.ALIPAY, PaymentMethodType.WECHAT_PAY);
     }
+
+    /** 入驻商家的订单只走能把钱给到商家的渠道；合单渠道不收平台自己的订单（iteration-5 #1071）。 */
+    @Test
+    void marketplaceOrdersOnlyUseChannelsThatPaySellers() {
+        String usd = "{\"methods\":[\"%s\"],\"currencies\":[\"USD\"]}";
+        when(routes.enabled())
+                .thenReturn(List.of(
+                        row(1, "split", 5, usd.formatted("WECHAT_PAY")),
+                        row(2, "direct", 10, usd.formatted("WECHAT_PAY")),
+                        row(3, "paypal", 10, usd.formatted("PAYPAL")),
+                        row(4, "stripe", 10, usd.formatted("CARD"))));
+        for (String p : List.of("split", "direct")) {
+            when(channels.isReady(p)).thenReturn(true);
+            when(channels.isAccepting(p)).thenReturn(true);
+        }
+        when(channels.supportsSplitPayment("split")).thenReturn(true);
+        when(channels.supportsSellerPayout("stripe")).thenReturn(true);
+        Money ten = Money.usd("10");
+
+        assertThat(router.route(PaymentMethodType.WECHAT_PAY, ten, 7)).isEqualTo("direct");
+        assertThat(router.route(PaymentMethodType.WECHAT_PAY, ten, 7, true)).isEqualTo("split");
+        assertThat(router.route(PaymentMethodType.CARD, ten, 7, true)).isEqualTo("stripe");
+        assertThatThrownBy(() -> router.route(PaymentMethodType.PAYPAL, ten, 7, true))
+                .extracting("code")
+                .isEqualTo("PAY_CAPABILITY_UNSUPPORTED");
+        assertThat(router.options(ten, 7, true))
+                .extracting(ChannelRouter.Option::provider)
+                .containsExactlyInAnyOrder("stripe", "split");
+    }
 }

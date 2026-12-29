@@ -36,6 +36,8 @@ final class WechatPayStub {
     private final Map<String, Long> totals = new ConcurrentHashMap<>();
     private final PrivateKey platformKey;
     private final HttpServer server;
+    /** 平台收付通（多商家，iteration-5 #1071）。 */
+    final WechatEcommerceStub ecommerce;
 
     WechatPayStub(PrivateKey platformKey) {
         this.platformKey = platformKey;
@@ -48,6 +50,7 @@ final class WechatPayStub {
         server.createContext("/v3/refund/domestic/refunds", this::refund);
         server.createContext("/cgi-bin/stable_token", this::mp);
         server.createContext("/wxa/sec/order/upload_shipping_info", this::mp);
+        ecommerce = new WechatEcommerceStub(server, this::reply);
         server.start();
     }
 

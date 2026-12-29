@@ -30,6 +30,12 @@ public final class RefundRows {
         public String reason;
         public String failCode;
         public Integer attemptCount;
+        /** 合单支付退的子单（pay_split，iteration-5 #1071）；其他为空。 */
+        public String splitNo;
+        /** 分账后退款时平台先退回给商家的服务费；还没算过为空。 */
+        public BigDecimal giveBack;
+
+        public Boolean giveBackDone;
         /** 线下退款（切片 P A17）：CHECK / BANK_TRANSFER、支票号或转账流水号、发起人与复核人。 */
         public String offlineChannel;
 

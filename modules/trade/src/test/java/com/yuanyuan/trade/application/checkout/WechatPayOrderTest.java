@@ -250,4 +250,48 @@ class WechatPayOrderTest {
         assertThat(new CheckoutApi.PaymentMethodConfirmation("CARD", null).present())
                 .isFalse();
     }
+
+    /** 父单里有入驻商家的子单：每张子单的应付与平台出资的优惠一起交给支付（iteration-5 #1071）。 */
+    @Test
+    void marketplaceOrdersCarryEachSellersShare() {
+        riskVerdict(RiskApi.RiskVerdict.ALLOW);
+        when(bizCodes.parentBizCode("P1")).thenReturn("vsshop.2c");
+        com.yuanyuan.trade.infrastructure.TradeOrderRow o = new com.yuanyuan.trade.infrastructure.TradeOrderRow();
+        o.orderNo = "O1";
+        o.sellerId = 9L;
+        o.payAmount = new java.math.BigDecimal("88.00");
+        o.cooperationMode = com.yuanyuan.common.model.CooperationMode.MARKETPLACE;
+        when(orders.ordersOf("P1")).thenReturn(List.of(o));
+        when(orders.detailsOf("O1"))
+                .thenReturn(List.of(detail("PLATFORM", "-5.00"), detail("SELLER", "-3.00"), detail(null, "96.00")));
+        when(payment.startPayment(any(), any()))
+                .thenReturn(new PaymentApi.PaymentStartView(
+                        "PAY1",
+                        "TXN1",
+                        "wechatpay-ecommerce",
+                        Money.of("88.00", CNY),
+                        NOW.plusSeconds(1800),
+                        true,
+                        new PaymentApi.FrontAction("QR_CODE", "weixin://x"),
+                        List.of()));
+
+        assertThat(service.pay(request(null, "web")).nextActionType()).isEqualTo("QR_CODE");
+
+        verify(payment, never()).startPayment(any());
+        ArgumentCaptor<List<PaymentApi.SellerShare>> shares = ArgumentCaptor.captor();
+        verify(payment).startPayment(any(), shares.capture());
+        assertThat(shares.getValue()).singleElement().satisfies(x -> {
+            assertThat(x.orderNo()).isEqualTo("O1");
+            assertThat(x.sellerId()).isEqualTo(9L);
+            assertThat(x.amount().amount()).isEqualByComparingTo("88.00");
+            assertThat(x.platformSubsidy().amount()).isEqualByComparingTo("5.00");
+        });
+    }
+
+    private static com.yuanyuan.trade.infrastructure.AmountDetailRow detail(String bearer, String amount) {
+        com.yuanyuan.trade.infrastructure.AmountDetailRow d = new com.yuanyuan.trade.infrastructure.AmountDetailRow();
+        d.bearer = bearer;
+        d.amount = new java.math.BigDecimal(amount);
+        return d;
+    }
 }
