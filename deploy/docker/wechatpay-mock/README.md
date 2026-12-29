@@ -17,6 +17,8 @@
 | `GET /sns/jscode2session`、`GET /sns/oauth2/access_token` | 小程序 / App 登录换 openid（cn-#59）。校验 appid 与 secret（`40013` / `40125`）；code 形如 `mock-<名字>` 时 openid 由名字决定（同名是同一个微信用户），其他 code（开发者工具 `wx.login` 的随机值）一律对应同一个 openid；不发 unionid |
 | `POST /wxa/business/getuserphonenumber` | 手机号快速验证组件的 code 换手机号（cn-#59）。code 本身是 11 位大陆号码时就用它，否则按 code 派生一个 139 号段号码；token 不对返回 `40001` |
 
+平台收付通（多商家，iteration-5 #1070，`ecommerce.mjs`）：合单下单 / 查单 / 关单、补差、分账与完结、分账回退、按子单退款、图片上传和二级商户进件，接口清单见文件头。每个子单按真实规则记账：付款后扣 0.6% 手续费并冻结，分账上限 30%，分账后的退款从二级商户可用余额出，余额不够返回 `NOT_ENOUGH`。
+
 ## 签名与加密
 - 设了 `WECHATPAY_MOCK_MERCHANT_PUBLIC_KEY` 时，按官方算法验请求的 `Authorization: WECHATPAY2-SHA256-RSA2048 …`，签名串为 `METHOD\nURL\nTIMESTAMP\nNONCE\nBODY\n`。签名不对、时间戳超过 5 分钟、商户号与 `WECHATPAY_MOCK_MCHID` 不符时返回 401 `SIGN_ERROR`。
 - 应答与回调用 `WECHATPAY_MOCK_PLATFORM_PRIVATE_KEY` 签名，带 `Wechatpay-Timestamp/Nonce/Serial/Signature` 头；`Serial` 取 `WECHATPAY_MOCK_PUBLIC_KEY_ID`，应与后端的 `WECHATPAY_PUBLIC_KEY_ID` 一致。账单文件不签名，由接入包按 SHA1 校验。
@@ -34,6 +36,9 @@
 | `POST /_mock/refunds/{no}/result?status=SUCCESS\|ABNORMAL\|CLOSED` | 立即给退款定结果并发回调 |
 | `GET /_mock/orders`、`GET /_mock/notifications`、`GET /_mock/shipping` | 订单与退款、最近的回调结果、发货信息录入记录（不含联系方式） |
 | `POST /_mock/fault` | 故障注入，例如 `{"op":"create","status":500,"code":"SYSTEM_ERROR","count":1}`。`op` 可取 `create`、`query`、`close`、`refund`、`bill`、`upload`，`upload` 的 `code` 是 errcode；`count` 缺省表示一直生效；不带 `code` 时清除该 op 的故障 |
+| `GET /_mock/ecommerce` | 合单各子单的冻结 / 已分 / 已退金额、二级商户余额、进件状态 |
+| `POST /_mock/applyments/{申请号}/state?state=&reason=` | 改进件状态：`NEED_SIGN`、`ACCOUNT_NEED_VERIFY`、`REJECTED`、`FINISH` 等 |
+| `POST /_mock/sellers/{二级商户号}/balance?fen=` | 改二级商户可用余额，模拟商家已提现 |
 | `POST /_mock/reset` | 清空全部状态 |
 | `GET /_mock/platform-public-key` | 平台公钥（PEM） |
 

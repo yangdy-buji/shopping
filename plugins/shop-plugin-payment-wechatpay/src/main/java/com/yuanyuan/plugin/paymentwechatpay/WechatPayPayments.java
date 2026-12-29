@@ -15,6 +15,7 @@ import com.yuanyuan.spi.payment.PaymentStatus;
 import com.yuanyuan.spi.payment.PaymentsPort;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -65,23 +66,27 @@ final class WechatPayPayments implements PaymentsPort {
         String path = "/v3/pay/transactions/" + (jsapi ? "jsapi" : h5 ? "h5" : "native");
         JsonNode res =
                 client.json(ctx, "create", "POST", path, WechatPayPaymentProvider.JSON.writeValueAsString(body), false);
-        FrontAction fa;
+        return new PaymentOutcome.AwaitingMethod(outTradeNo, frontAction(ctx, req, appid, jsapi, h5, res));
+    }
+
+    /** 从下单应答取前端动作（单笔与合单下单的应答相同）。 */
+    static FrontAction frontAction(
+            CallContext ctx, CreatePaymentRequest req, String appid, boolean jsapi, boolean h5, JsonNode res) {
         if (jsapi) {
             String prepayId = res.path("prepay_id").asString("");
             if (prepayId.isBlank()) {
                 throw SpiException.unknownOutcome("wechatpay jsapi returned no prepay_id", null);
             }
-            fa = new FrontAction(FrontAction.Type.WECHAT_JSAPI, jsapiParams(ctx, appid, prepayId));
+            return new FrontAction(FrontAction.Type.WECHAT_JSAPI, jsapiParams(ctx, appid, prepayId));
         } else if (h5) {
-            fa = new FrontAction(FrontAction.Type.REDIRECT_URL, h5Redirect(ctx, req, res));
+            return new FrontAction(FrontAction.Type.REDIRECT_URL, h5Redirect(ctx, req, res));
         } else {
             String codeUrl = res.path("code_url").asString("");
             if (codeUrl.isBlank()) {
                 throw SpiException.unknownOutcome("wechatpay native returned no code_url", null);
             }
-            fa = new FrontAction(FrontAction.Type.QR_CODE, codeUrl);
+            return new FrontAction(FrontAction.Type.QR_CODE, codeUrl);
         }
-        return new PaymentOutcome.AwaitingMethod(outTradeNo, fa);
     }
 
     /** 商户号已开通 H5 支付（参数 {@code h5-enabled}，缺省 false：微信审核通过前下单会被拒，不能把付不了的方式列给买家）。 */
@@ -91,8 +96,13 @@ final class WechatPayPayments implements PaymentsPort {
                 .orElse(false);
     }
 
+    static Map<String, String> publicConfig(CallContext ctx) {
+        String appId = ctx.setting("appid").orElse("");
+        return h5Enabled(ctx) ? Map.of("appId", appId, "h5Enabled", "true") : Map.of("appId", appId);
+    }
+
     /** H5 下单必填的场景信息：付款人 IP（微信核对它与打开付款页的 IP）与场景类型。 */
-    private static void putH5Scene(ObjectNode body, CreatePaymentRequest req) {
+    static void putH5Scene(ObjectNode body, CreatePaymentRequest req) {
         String ip = req.payerClientIp();
         if (ip == null || ip.isBlank()) {
             throw SpiException.invalidRequest(PaymentReasons.STATE, "wechatpay h5 requires the payer client ip");
@@ -129,7 +139,7 @@ final class WechatPayPayments implements PaymentsPort {
         return PluginSettings.required(ctx, "appid", "wechatpay");
     }
 
-    private String description(CallContext ctx, CreatePaymentRequest req) {
+    static String description(CallContext ctx, CreatePaymentRequest req) {
         if (req.statementDescriptor() != null && !req.statementDescriptor().isBlank()) {
             return req.statementDescriptor();
         }
@@ -141,7 +151,7 @@ final class WechatPayPayments implements PaymentsPort {
      * 调起支付的参数包（小程序 wx.requestPayment、公众号 WeixinJSBridge getBrandWCPayRequest 同一格式）：
      * paySign = SHA256withRSA(appId\ntimeStamp\nnonceStr\npackage\n)。
      */
-    private String jsapiParams(CallContext ctx, String appid, String prepayId) {
+    private static String jsapiParams(CallContext ctx, String appid, String prepayId) {
         String ts = String.valueOf(ctx.clock().instant().getEpochSecond());
         String nonce = WechatPayCrypto.nonce();
         String pkg = "prepay_id=" + prepayId;

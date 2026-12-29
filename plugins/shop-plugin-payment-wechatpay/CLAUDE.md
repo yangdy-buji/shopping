@@ -3,7 +3,7 @@
 > 规格：中国站设计 §5.6（`docs/design/01-总纲/23-中国站（vsshop.cn）.md`）；变更 `docs/design-changes/cn-site.md` cn-#30；计划 `docs/plans/cn-site.md` C3-1b；运维 `docs/runbook/cn-wechatpay.md`；如何建包见 `plugins/CLAUDE.md`。
 
 ## 职责
-实现 `shop-spi-payment` 1.3 的 `PaymentProvider`（包 code `payment-wechatpay`，提供方 code `wechatpay`，`critical=false`）：微信支付 APIv3 直连商户。HTTP 用 JDK `HttpClient`（HTTP/1.1，不跟随重定向），签名、验签、AES-GCM 解密用 JCA（`WechatPayCrypto`），JSON 用包私有的 Jackson，不依赖微信 SDK。能力 WECHAT_PAY、REFUND、PARTIAL_REFUND、SETTLEMENT_REPORT。
+实现 `shop-spi-payment` 1.5 的 `PaymentProvider`（包 code `payment-wechatpay`，提供方 code `wechatpay`，`critical=false`）：微信支付 APIv3 直连商户。HTTP 用 JDK `HttpClient`（HTTP/1.1，不跟随重定向），签名、验签、AES-GCM 解密用 JCA（`WechatPayCrypto`），JSON 用包私有的 Jackson，不依赖微信 SDK。能力 WECHAT_PAY、REFUND、PARTIAL_REFUND、SETTLEMENT_REPORT。
 
 ## 代码结构（iteration-5 #879）
 `WechatPayPaymentProvider`（能力声明与装配）、`WechatPayClient`（参数、请求签名、应答验签、错误分类）、`WechatPayMapping`（单号、金额、状态与报文转换）、`WechatPayPayments`、`WechatPayRefunds`、`WechatPayWebhooks`、`WechatPayReconciliation`、`WechatShippingInfo`、`WechatPayBill`、`WechatPayCrypto`。
@@ -36,3 +36,15 @@ provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackso
 - `WechatShippingInfo`：`/wxa/sec/order/upload_shipping_info`（商户号 + 商户订单号），stable_token **普通模式**（force_refresh=false，令牌缓存键 mp-stable-token，提前 5 分钟过期，失效只清缓存）；凭证 `miniProgramAppSecret`，参数 `mp-base-url`、`express-codes`（平台编码=微信编码，内置承运商字典里的中国九家，映射不到不发送 → EXPRESS_CODE_MISSING）
 - errcode：10060002 / 10060023 → ALREADY_UPLOADED；-1、40001 / 42001 / 40014、网络 → RETRY；其余 → REJECTED。日志只记 errcode
 - 单测 `WechatShippingInfoTest`
+
+## 平台收付通（提供方 `wechatpay-ecommerce`，契约 1.5，iteration-5 #1070）
+- 类：`WechatEcommerceProvider`（装配）、`WechatEcommercePayments`（合单下单 / 查单 / 关单）、`WechatEcommerceSplits`（冻结余额、补差、分账、完结、回退）、`WechatEcommerceRefunds`、`WechatEcommerceApplyments`（图片上传与进件）、`WechatEcommerceMapping`。客户端、签名、回调验签、账单下载与直连商户共用，连接与凭证分开；`mchid` 是平台商户号，另有可选参数 `merchant-name`（平台商户全称，填了就在进程内第一次分账前登记接收方）
+- 单号：渠道支付号 = 扣款号 = 合单号 = 平台 txnNo；子单号 = `<txnNo>_<两位序号>`，由平台给，包据此从账单与退款通知找回合单。渠道退款号 = `<二级商户号>/<attemptNo>`：微信查退款必须带二级商户号
+- 建单必须带子单，合计与总额不符、子单号不属于这笔支付都拒绝，不发请求
+- 分账两步：先分给平台（`finish=false`），查到 SUCCESS 后再用 `<settleNo>-F` 完结。合成一步时，平台那一笔若被关闭（没登记接收方等），佣金会跟着解冻给商家
+- `settle` 可反复调用：每次先查完结单和分账单再决定做哪步，没有结果返回 PROCESSING。余额不足、参数与规则拒绝放进返回值；鉴权、限流、5xx 抛出
+- 补差金额须在下单时用 `subsidy_amount` 声明，分账前补，一笔子单一次
+- 进件：姓名、证件号、银行账号、手机号用微信支付公钥加密（RSA-OAEP）；上传的图片不带商家原文件名。联系人只支持法定代表人或经营者本人。二级商户号在 FINISH 之后才返回给平台
+- 官方文档：<https://pay.wechatpay.cn/doc/v3/partner/4012086891>
+- **只对本地签名桩与 `wechatpay-mock` 核对过，没有连过微信真实接口**（要平台商户号）
+- 测试：`WechatEcommerceTckTest`、`WechatEcommerceFlowTest`

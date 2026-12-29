@@ -35,8 +35,11 @@ final class StubWechatPay implements AutoCloseable {
                     + (ex.getRequestURI().getRawQuery() == null
                             ? ""
                             : "?" + ex.getRequestURI().getRawQuery());
+            String signed = body.contains("name=\"meta\"")
+                    ? body.substring(body.indexOf("\r\n\r\n") + 4, body.indexOf("\r\n--", body.indexOf("\r\n\r\n") + 4))
+                    : body;
             boolean ok = signatureOk(
-                    ex.getRequestMethod(), pq, body, ex.getRequestHeaders().getFirst("Authorization"));
+                    ex.getRequestMethod(), pq, signed, ex.getRequestHeaders().getFirst("Authorization"));
             Req req = new Req(ex.getRequestMethod(), pq, body, ok);
             requests.add(req);
             Res res = ok ? responder.apply(req) : new Res(401, "{\"code\":\"SIGN_ERROR\"}");

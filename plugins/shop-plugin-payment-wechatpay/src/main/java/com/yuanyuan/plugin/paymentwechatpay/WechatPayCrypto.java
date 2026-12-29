@@ -110,10 +110,30 @@ final class WechatPayCrypto {
         return Base64.getEncoder().encodeToString(c.doFinal(plaintext.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /** 敏感字段加密（官方「敏感信息加密」）：RSAES-OAEP，SHA-1 与 MGF1，微信支付公钥，Base64。 */
+    static String encryptField(PublicKey key, String plaintext) {
+        try {
+            Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding");
+            c.init(Cipher.ENCRYPT_MODE, key);
+            return Base64.getEncoder().encodeToString(c.doFinal(plaintext.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("cannot encrypt sensitive field", e);
+        }
+    }
+
+    static String sha256Hex(byte[] data) {
+        return digestHex("SHA-256", data);
+    }
+
     static String sha1Hex(byte[] data) {
+        return digestHex("SHA-1", data);
+    }
+
+    private static String digestHex(String algorithm, byte[] data) {
         try {
             return HexFormat.of()
-                    .formatHex(java.security.MessageDigest.getInstance("SHA-1").digest(data));
+                    .formatHex(
+                            java.security.MessageDigest.getInstance(algorithm).digest(data));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }

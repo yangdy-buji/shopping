@@ -42,6 +42,11 @@ class WechatPayPaymentProviderTckTest extends PaymentProviderTck {
     }
 
     @Override
+    protected String providerCode() {
+        return "wechatpay";
+    }
+
+    @Override
     protected String idempotencyHeader() {
         return "X-Unused";
     }

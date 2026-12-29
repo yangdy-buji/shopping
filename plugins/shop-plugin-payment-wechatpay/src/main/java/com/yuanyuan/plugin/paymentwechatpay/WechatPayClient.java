@@ -65,21 +65,41 @@ final class WechatPayClient {
     record Reply(int status, String body, Map<String, String> headers) {}
 
     Reply call(CallContext ctx, String method, String pathAndQuery, String body, boolean raw) {
+        return send(ctx, method, pathAndQuery, body, raw, null, null);
+    }
+
+    /** 上传图片：签名只签 meta，正文是 multipart（官方「图片上传」）。 */
+    Reply upload(CallContext ctx, String path, String meta, String contentType, byte[] multipart) {
+        return send(ctx, "POST", path, meta, false, contentType, multipart);
+    }
+
+    /** signed 是参与签名的正文；payload 为空时它就是请求体。带加密字段的请求须告诉微信用的是哪把公钥，所以一律带 Wechatpay-Serial。 */
+    private Reply send(
+            CallContext ctx,
+            String method,
+            String pathAndQuery,
+            String signed,
+            boolean raw,
+            String contentType,
+            byte[] payload) {
         ctx.checkDeadline();
         String mchid = PluginSettings.required(ctx, "mchid", "wechatpay");
         String serial = PluginSettings.required(ctx, "merchant-serial-no", "wechatpay");
         long ts = ctx.clock().instant().getEpochSecond();
-        String auth = WechatPayCrypto.authorization(mchid, serial, merchantKey(ctx), method, pathAndQuery, ts, body);
+        String auth = WechatPayCrypto.authorization(mchid, serial, merchantKey(ctx), method, pathAndQuery, ts, signed);
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl(ctx) + pathAndQuery))
                 .timeout(Duration.ofMillis(PluginSettings.longValue(ctx, "read-timeout-ms", 10000)))
                 .header("Authorization", auth)
                 .header("Accept", raw ? "*/*" : "application/json")
                 .header("User-Agent", "shop-plugin-payment-wechatpay");
-        if (body == null) {
+        PluginSettings.nonBlank(ctx, "wechatpay-public-key-id").ifPresent(id -> b.header("Wechatpay-Serial", id));
+        if (signed == null) {
             b.GET();
+        } else if (payload != null) {
+            b.header("Content-Type", contentType).POST(HttpRequest.BodyPublishers.ofByteArray(payload));
         } else {
             b.header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+                    .POST(HttpRequest.BodyPublishers.ofString(signed, StandardCharsets.UTF_8));
         }
         HttpResponse<byte[]> res;
         try {
@@ -143,15 +163,18 @@ final class WechatPayClient {
         return q < 0 ? p : p.substring(0, q);
     }
 
+    /** 应答里的错误码；不是 JSON 时为空串。 */
+    static String errorCode(Reply r) {
+        try {
+            return WechatPayPaymentProvider.JSON.readTree(r.body()).path("code").asString("");
+        } catch (JacksonException | IllegalArgumentException e) {
+            return "";
+        }
+    }
+
     /** 非 2xx 按分类抛出；refund 为真时 400 INVALID_REQUEST 视为退款业务拒绝（见类注释）。 */
     static SpiException classify(String op, Reply r, boolean refund) {
-        String code = "";
-        try {
-            JsonNode n = WechatPayPaymentProvider.JSON.readTree(r.body());
-            code = n.path("code").asString("");
-        } catch (JacksonException | IllegalArgumentException ignored) {
-            // 非 JSON 应答：按状态码分类
-        }
+        String code = errorCode(r);
         int s = r.status();
         log.warn("wechatpay {} failed: status={} code={}", op, s, code);
         String msg = "wechatpay " + op + " " + s + " " + code;
