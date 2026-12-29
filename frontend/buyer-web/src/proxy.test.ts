@@ -205,9 +205,14 @@ describe("支付提供方决定 CSP 的 Stripe 来源（中国站 cn-#29）", ()
     const aliyun = buildPaymentCsp("n", [], { frame: [], img: [] }, paymentProviders("wechatpay, alipay"), challengeCspSources("aliyun"));
     expect(aliyun).not.toContain("cloudflare");
     expect(aliyun).toContain("connect-src 'self' https://*.alicdn.com https://*.captcha-open.aliyuncs.com");
+    expect(aliyun).toContain("https://cloudauth-device-dualstack.cn-shanghai.aliyuncs.com data:;");
+    expect(aliyun).toContain("style-src 'self' 'unsafe-inline' https://*.alicdn.com;");
+    expect(aliyun).toContain("font-src 'self' data:;");
     const csp = buildPaymentCsp("n", [], { frame: [], img: [] }, paymentProviders("wechatpay, alipay"));
     expect(csp).not.toContain("stripe");
     expect(csp).toContain("connect-src 'self';");
+    expect(csp).toContain("style-src 'self' 'unsafe-inline';");
+    expect(csp).not.toContain("font-src");
     expect(csp).toContain("img-src 'self' data:;");
   });
 });
