@@ -11,10 +11,10 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface WarehouseMapper extends BaseMapper<WarehouseRow> {
 
-    /** 商家 PLATFORM 默认仓（启用中、未删除）。 */
+    /** 商家的默认仓（启用中、未删除）：有平台运营的优先；第三方商家只有自己运营的仓。 */
     @Select("""
-            SELECT * FROM warehouse WHERE seller_id = #{sellerId} AND operator_type = 'PLATFORM' AND is_default = 1
-            AND status = 'ACTIVE' AND deleted = 0 LIMIT 1
+            SELECT * FROM warehouse WHERE seller_id = #{sellerId} AND is_default = 1
+            AND status = 'ACTIVE' AND deleted = 0 ORDER BY operator_type = 'PLATFORM' DESC LIMIT 1
             """)
     WarehouseRow findDefault(@Param("sellerId") long sellerId);
 

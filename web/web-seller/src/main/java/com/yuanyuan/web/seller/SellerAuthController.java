@@ -1,5 +1,6 @@
 package com.yuanyuan.web.seller;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.StaffOnly;
@@ -59,6 +60,8 @@ class SellerAuthController {
     /**
      * @param sellerStatus ONBOARDING（只能填资料）/ ACTIVE / SUSPENDED（不能动商品）
      * @param permissions 当前可用的权限点，前端据此显示菜单
+     * @param siteCountry 站点国家（US / CN）：网页按它决定单位、地区与币种
+     * @param siteBusinessZone 站点业务日时区：网页上的时间都按它显示
      */
     record SellerSessionJson(
             String staffId,
@@ -67,7 +70,9 @@ class SellerAuthController {
             String sellerId,
             String sellerName,
             String sellerStatus,
-            List<String> permissions) {}
+            List<String> permissions,
+            String siteCountry,
+            String siteBusinessZone) {}
 
     @Operation(operationId = "sellerSendCode", summary = "发登录验证码（邮箱有没有账号，返回都一样）")
     @PublicEndpoint
@@ -111,6 +116,8 @@ class SellerAuthController {
                 String.valueOf(s.sellerId()),
                 s.sellerName(),
                 s.sellerStatus(),
-                s.permissions().stream().sorted().toList());
+                s.permissions().stream().sorted().toList(),
+                SiteContext.country(),
+                SiteContext.businessZone().getId());
     }
 }

@@ -19,9 +19,14 @@ import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerPayout;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerProfile;
 import com.yuanyuan.merchant.api.SellerOnboardingApi.SellerSummary;
 import com.yuanyuan.merchant.api.SellerRole;
+import com.yuanyuan.merchant.api.SellerStatus;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand;
 import com.yuanyuan.notification.api.NotificationSendApi.SendOptions;
+import com.yuanyuan.product.api.CatalogAdminApi.OfferListItemView;
+import com.yuanyuan.product.api.CatalogAdminApi.OfferQuery;
+import com.yuanyuan.product.api.OfferSellerApi;
+import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,6 +58,7 @@ class SellerAdminController {
     private static final Duration DOCUMENT_TTL = Duration.ofMinutes(10);
 
     private final SellerOnboardingApi onboarding;
+    private final OfferSellerApi offers;
     private final NotificationSendApi mails;
     private final ObjectProvider<ObjectStorage> storage;
     private final AuditApi audit;
@@ -61,12 +67,14 @@ class SellerAdminController {
 
     SellerAdminController(
             SellerOnboardingApi onboarding,
+            OfferSellerApi offers,
             NotificationSendApi mails,
             ObjectProvider<ObjectStorage> storage,
             AuditApi audit,
             TransactionTemplate tx,
             @Value("${shop.seller.base-url:http://localhost:8003}") String sellerUrl) {
         this.onboarding = onboarding;
+        this.offers = offers;
         this.mails = mails;
         this.storage = storage;
         this.audit = audit;
@@ -193,7 +201,7 @@ class SellerAdminController {
         }));
     }
 
-    @Operation(operationId = "merchantSellerStatus", summary = "暂停、恢复商家，或取消还没通过审核的邀请")
+    @Operation(operationId = "merchantSellerStatus", summary = "暂停（同时下架全部商品）、恢复商家，或取消还没通过审核的邀请")
     @PostMapping("/{sellerId}/status")
     @RequirePermission(Permissions.MERCHANT_MANAGE)
     SellerDetailJson changeStatus(
@@ -206,6 +214,9 @@ class SellerAdminController {
         }
         return view(tx.execute(st -> {
             SellerDetail d = onboarding.changeStatus(id(sellerId), req.status());
+            if (SellerStatus.SUSPENDED.equals(d.seller().status())) {
+                offShelfAll(d.seller().sellerId());
+            }
             record(
                     http,
                     "merchant:seller:status",
@@ -214,6 +225,31 @@ class SellerAdminController {
                     reason);
             return d;
         }));
+    }
+
+    /** 暂停后买家不能再下单：在售商品全部下架；恢复后由商家自己核对库存再上架。 */
+    private void offShelfAll(long sellerId) {
+        List<Long> before = List.of();
+        while (true) {
+            List<Long> ids = offers
+                    .listOffers(
+                            sellerId,
+                            new OfferQuery(OfferStatus.ON_SHELF, null, null, null, null, sellerId),
+                            new PageQuery(1, PageQuery.MAX_SIZE))
+                    .items()
+                    .stream()
+                    .map(OfferListItemView::offerId)
+                    .toList();
+            if (ids.isEmpty()) {
+                return;
+            }
+            if (ids.equals(before)) {
+                // 有商品下不了架：整个暂停回滚，不留“已暂停但还能买”的状态
+                throw new BizException(CommonError.COMMON_CONFLICT);
+            }
+            offers.offShelf(sellerId, ids, "seller suspended");
+            before = ids;
+        }
     }
 
     @Operation(operationId = "merchantApplicationPayout", summary = "审核时查看完整收款账号（记审计）")

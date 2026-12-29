@@ -7,3 +7,11 @@
 - 每个接口必须标 `@RequirePermission(SellerPermissions.…)`、`@StaffOnly` 或 `@PublicEndpoint`，没标的默认 403。
 - 商家的写操作用 `SellerAudit` 记审计，与业务写入同一事务。
 - 发邮件时 `SendOptions` 必须指定语言：员工 id 不是买家 id，不能拿去查收件人语言。
+
+## 商家后台业务接口（变更 iteration-5 #1066）
+- 发货设置 `SellerShippingController`：发货地址即商家的唯一发货仓（没有就建），中国站省市区名称按区划代码回填，不信前端给的名称。
+- 发品 `SellerProductController`：表单转成发品协议文档提交，和开放接口走同一套校验与审核；不另写建商品的路径。
+- 报价 `SellerOfferController`、订单 `SellerOrderController`、售后 `SellerAftersaleController`、结算 `SellerSettlementController`、首页 `SellerHomeController`。
+- 售后同意退货必须选 `BUYER_SELF` 或 `RETURNLESS`：平台付费面单的钱目前没有向商家扣，不开放。
+- 守护 app `SellerIdentityGuardTest`（请求里不得有商家 id、不得写死自营商家）；整链与两商家隔离 app `SellerConsoleIntegrationTest`。新增按编号取数据的接口时在隔离用例里加一条。
+- OpenAPI schema 名全局合并，返回体用 `SellerXxxJson` 命名，避免与 web-admin 重名。

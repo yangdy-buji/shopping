@@ -237,3 +237,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 
 ## 自提逾期未取不邀请评价（变更 cn-#149）
 - `ReviewEligibilityListener` 跳过 `completeType = UNCOLLECTED`，测试 `ReviewEligibilityUncollectedTest`；商品的 `pickupOnly`（生鲜，cn-#147）随 offer 快照与商品页给出
+
+## 第三方商家删报价（变更 iteration-5 #1066）
+- `OfferDeletionService`：第三方商家删报价只删自己的报价，不连带删产品（产品库共用，可能有别家在卖）；自营规则不变

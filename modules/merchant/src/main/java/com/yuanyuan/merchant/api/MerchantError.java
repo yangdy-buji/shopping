@@ -19,7 +19,14 @@ public enum MerchantError implements ErrorCode {
     MERCHANT_APPLICATION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Application not found."),
     MERCHANT_APPLICATION_REVIEWED(ErrorCategory.CONFLICT, "This application has already been reviewed."),
     /** 当前状态不允许这个操作（如暂停还没通过审核的商家）。 */
-    MERCHANT_SELLER_STATE(ErrorCategory.CONFLICT, "This action isn't available in the seller's current status.");
+    MERCHANT_SELLER_STATE(ErrorCategory.CONFLICT, "This action isn't available in the seller's current status."),
+    /** 第三方商家不能自己发布需要额外资质的类目（食品、生鲜、限龄）。 */
+    MERCHANT_CATEGORY_RESTRICTED(
+            ErrorCategory.FORBIDDEN, "This category needs extra permits. Contact us before listing in it."),
+    /** 图片只收在本站上传的。 */
+    MERCHANT_IMAGE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Upload the image here instead of linking to it."),
+    /** 没有发货仓就建不了库存，也上不了架。 */
+    MERCHANT_SHIPPING_REQUIRED(ErrorCategory.CONFLICT, "Add your ship-from address before adding products.");
 
     private final ErrorCategory category;
     private final String message;
