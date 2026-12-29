@@ -9129,6 +9129,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/sellers/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商家调账记录 */
+        get: operations["sellerAdjustments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/adjustments/{adjustmentNo}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核调账；复核人须与发起人不同（403 SETTLE_REVIEW_REQUIRED） */
+        post: operations["sellerAdjustmentReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 各商家货款余额：未到期、暂停、可结算、待付款、已付款 */
+        get: operations["sellerSettlementBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商家结算单；status：CREATED 待付款 / PAID 已付款 / VOID 已作废 */
+        get: operations["sellerBills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD */
+        post: operations["sellerBillPay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/bills/{billNo}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 作废待付款的结算单，明细退回可结算 */
+        post: operations["sellerBillVoid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/commission-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 扣点规则（含历史版本）；优先级 商品 > 商家 > 类目 > 平台默认 */
+        get: operations["commissionRules"];
+        put?: never;
+        /** 新增扣点版本，自生效时间起接替同一对象的旧版本；已付款订单不变 */
+        post: operations["commissionRuleSave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/commission-rules/{ruleId}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用扣点规则（立即到期；未生效的作废）；平台默认规则不能停用 */
+        post: operations["commissionRuleRetire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 正在暂停放款的订单：售后处理中自动解除；拒付败诉后须手动解除 */
+        get: operations["sellerHolds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/holds/{holdType}/{refNo}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动解除暂停，理由必填 */
+        post: operations["sellerHoldRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/{sellerId}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发起调账（正数补给商家，负数向商家收取），另一人复核后生效 */
+        post: operations["sellerAdjustmentCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/{sellerId}/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即为商家出账（到现在为止可结算的）；没有可付的 409 SETTLE_BILL_EMPTY。每月 1 日另有自动出账 */
+        post: operations["sellerBillCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/{sellerId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商家清分明细；status：PENDING 未到期 / HELD 暂停 / DUE 可结算 / BILLED 待付款 / SETTLED 已付款 */
+        get: operations["sellerSettlementEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/tax-recalc": {
         parameters: {
             query?: never;
@@ -12936,6 +13158,23 @@ export interface components {
             startedAt?: string;
             status?: string;
         };
+        CommissionRuleJson: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            effectiveFrom?: string;
+            /** Format: date-time */
+            effectiveTo?: string;
+            id?: string;
+            includeFreight?: boolean;
+            minFee?: components["schemas"]["MoneyJson"];
+            rate?: number;
+            scopeId?: string;
+            scopeType?: string;
+            state?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         Compliance: {
             ageRestricted?: components["schemas"]["AgeRestriction"];
             batteries?: components["schemas"]["Batteries"];
@@ -13101,6 +13340,10 @@ export interface components {
             loginEmail: string;
             name: string;
             roleIds?: string[];
+        };
+        CreateAdjustmentRequest: {
+            amount?: string;
+            reason?: string;
         };
         CreateKeyRequest: {
             /** Format: date-time */
@@ -15672,6 +15915,33 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        PageResultSellerAdjustmentJson: {
+            items?: components["schemas"]["SellerAdjustmentJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerBillJson: {
+            items?: components["schemas"]["SellerBillJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultSellerEntryJson: {
+            items?: components["schemas"]["SellerEntryJson"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         PageResultSourcingLogItem: {
             items?: components["schemas"]["SourcingLogItem"][];
             /** Format: int32 */
@@ -15751,6 +16021,11 @@ export interface components {
             ran?: boolean;
             /** Format: int32 */
             submitted?: number;
+        };
+        PayBillRequest: {
+            /** Format: date */
+            paidOn?: string;
+            reference?: string;
         };
         PayCardChecks: {
             addressLine?: string;
@@ -17082,6 +17357,9 @@ export interface components {
             refundedBeforeRecognition?: components["schemas"]["MoneyJson"];
             sellerId?: string;
         };
+        ReviewAdjustmentRequest: {
+            approved?: boolean;
+        };
         ReviewRequest: {
             approve?: boolean;
             mergeIntoProductId?: string;
@@ -17235,6 +17513,15 @@ export interface components {
             /** Format: int32 */
             sort?: number;
             taxCode?: string;
+        };
+        SaveCommissionRuleRequest: {
+            /** Format: date-time */
+            effectiveFrom?: string;
+            includeFreight?: boolean;
+            minFee?: string;
+            rate?: number;
+            scopeId?: string;
+            scopeType?: string;
         };
         SaveCsMemberSkillsRequest: {
             skills?: string[];
@@ -17748,6 +18035,81 @@ export interface components {
             orders?: number;
             revenue?: string;
         };
+        SellerAdjustmentJson: {
+            adjustmentNo?: string;
+            amount?: components["schemas"]["MoneyJson"];
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            reason?: string;
+            reviewedBy?: string;
+            sellerId?: string;
+            sellerName?: string;
+            status?: string;
+        };
+        SellerBalanceJson: {
+            billed?: components["schemas"]["MoneyJson"];
+            due?: components["schemas"]["MoneyJson"];
+            held?: components["schemas"]["MoneyJson"];
+            pending?: components["schemas"]["MoneyJson"];
+            sellerId?: string;
+            sellerName?: string;
+            settled?: components["schemas"]["MoneyJson"];
+        };
+        SellerBillJson: {
+            adjustment?: components["schemas"]["MoneyJson"];
+            billNo?: string;
+            closeReason?: string;
+            commission?: components["schemas"]["MoneyJson"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            entryCount?: number;
+            /** Format: int32 */
+            heldOrders?: number;
+            netAmount?: components["schemas"]["MoneyJson"];
+            otherFee?: components["schemas"]["MoneyJson"];
+            /** Format: date */
+            paidOn?: string;
+            payReference?: string;
+            /** Format: date */
+            periodEnd?: string;
+            /** Format: date */
+            periodStart?: string;
+            refundAmount?: components["schemas"]["MoneyJson"];
+            saleAmount?: components["schemas"]["MoneyJson"];
+            sellerId?: string;
+            sellerName?: string;
+            source?: string;
+            status?: string;
+        };
+        SellerEntryJson: {
+            billNo?: string;
+            bizNo?: string;
+            commission?: components["schemas"]["MoneyJson"];
+            commissionRate?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            entryNo?: string;
+            entryType?: string;
+            orderNo?: string;
+            otherFee?: components["schemas"]["MoneyJson"];
+            sellerAmount?: components["schemas"]["MoneyJson"];
+            sellerIncome?: components["schemas"]["MoneyJson"];
+            /** Format: date-time */
+            settleAt?: string;
+            status?: string;
+        };
+        SellerHoldJson: {
+            amount?: components["schemas"]["MoneyJson"];
+            /** Format: date-time */
+            heldAt?: string;
+            holdType?: string;
+            orderNo?: string;
+            refNo?: string;
+            sellerId?: string;
+            sellerName?: string;
+        };
         ServiceAreaCommand: {
             /** Format: int32 */
             leadDays?: number;
@@ -17769,6 +18131,9 @@ export interface components {
         };
         SetCsPresenceRequest: {
             status: string;
+        };
+        SettlementReasonRequest: {
+            reason?: string;
         };
         ShelfBlocker: {
             code?: string;
@@ -34438,6 +34803,347 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OpeningValuationResult"];
+                };
+            };
+        };
+    };
+    sellerAdjustments: {
+        parameters: {
+            query?: {
+                sellerId?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerAdjustmentJson"];
+                };
+            };
+        };
+    };
+    sellerAdjustmentReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustmentNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAdjustmentJson"];
+                };
+            };
+        };
+    };
+    sellerSettlementBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBalanceJson"][];
+                };
+            };
+        };
+    };
+    sellerBills: {
+        parameters: {
+            query?: {
+                sellerId?: string;
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerBillJson"];
+                };
+            };
+        };
+    };
+    sellerBillPay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayBillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBillJson"];
+                };
+            };
+        };
+    };
+    sellerBillVoid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBillJson"];
+                };
+            };
+        };
+    };
+    commissionRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommissionRuleJson"][];
+                };
+            };
+        };
+    };
+    commissionRuleSave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCommissionRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommissionRuleJson"];
+                };
+            };
+        };
+    };
+    commissionRuleRetire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sellerHolds: {
+        parameters: {
+            query?: {
+                sellerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerHoldJson"][];
+                };
+            };
+        };
+    };
+    sellerHoldRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdType: string;
+                refNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sellerAdjustmentCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerAdjustmentJson"];
+                };
+            };
+        };
+    };
+    sellerBillCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerBillJson"];
+                };
+            };
+        };
+    };
+    sellerSettlementEntries: {
+        parameters: {
+            query?: {
+                orderNo?: string;
+                billNo?: string;
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                sellerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultSellerEntryJson"];
                 };
             };
         };

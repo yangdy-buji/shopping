@@ -246,6 +246,9 @@ settlement:
   - ledger_dropship_delivery
   - commission_rule
   - settle_entry
+  - settle_hold
+  - settle_bill
+  - settle_adjustment
 promotion:
   - promotion_order_lock
   - promotion

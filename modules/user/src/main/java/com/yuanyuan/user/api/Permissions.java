@@ -37,6 +37,9 @@ public final class Permissions {
     public static final String USER_BAN = "user:ban";
 
     public static final String SETTLEMENT_READ = "settlement:read";
+    /** 商家结算管理：扣点规则、出账、登记付款、调账、解除暂停（敏感，iteration-5 #1064）。 */
+    public static final String SETTLEMENT_SELLER = "settlement:seller";
+
     public static final String PRIVACY_HANDLE = "privacy:handle";
     public static final String SYSTEM_ACCOUNT = "system:account";
     public static final String SYSTEM_ROLE = "system:role";
@@ -239,6 +242,7 @@ public final class Permissions {
             new Definition(USER_READ, "用户查询", true),
             new Definition(USER_BAN, "买家封禁与解封", true),
             new Definition(SETTLEMENT_READ, "资金查看", true),
+            new Definition(SETTLEMENT_SELLER, "商家结算管理", true),
             new Definition(PRIVACY_HANDLE, "隐私请求处理", true),
             new Definition(SYSTEM_ACCOUNT, "员工账号", true),
             new Definition(SYSTEM_ROLE, "角色与权限", true),

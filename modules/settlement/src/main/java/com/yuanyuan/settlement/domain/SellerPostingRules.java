@@ -30,7 +30,30 @@ public final class SellerPostingRules {
     /** 联营销售成本：应付商家的货款（货款 − 扣点）。 */
     public static final String CONSIGNMENT_COGS = "CONSIGNMENT_COGS";
 
+    /** 商家人工调账：补给商家借本科目，向商家收取贷本科目（#1064）。 */
+    public static final String SELLER_ADJUSTMENT = "SELLER_ADJUSTMENT";
+
     private SellerPostingRules() {}
+
+    /** 线下付款给商家：借 SELLER_PENDING:{商家} 贷 PLATFORM_BANK。 */
+    public static Journal forBillPaid(String billNo, long sellerId, Instant at, Money net) {
+        return Journal.of(
+                "TRANSFER",
+                billNo,
+                "settlement:bill-paid:" + billNo,
+                at,
+                List.of(Posting.debit(pending(sellerId), net), Posting.credit(PostingRules.PLATFORM_BANK, net)));
+    }
+
+    /** 调账通过：amount 正数补给商家，负数向商家收取（自动反向）。 */
+    public static Journal forAdjustment(String adjustmentNo, long sellerId, Instant at, Money amount) {
+        return Journal.of(
+                "ADJUSTMENT",
+                adjustmentNo,
+                "settlement:adjustment:" + adjustmentNo,
+                at,
+                List.of(Posting.debit(SELLER_ADJUSTMENT, amount), Posting.credit(pending(sellerId), amount)));
+    }
 
     public static String pending(long sellerId) {
         return SELLER_PENDING + ":" + sellerId;

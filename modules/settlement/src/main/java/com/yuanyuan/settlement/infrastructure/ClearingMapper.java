@@ -26,6 +26,44 @@ public interface ClearingMapper {
             @Param("categoryId") Long categoryId,
             @Param("at") LocalDateTime at);
 
+    /** 按层级、对象、版本倒序列出全部规则（#1064）。 */
+    @Select("SELECT * FROM commission_rule"
+            + " ORDER BY FIELD(scope_type, 'PLATFORM', 'CATEGORY', 'SELLER', 'OFFER'), scope_id, version DESC")
+    List<RuleRow> rules();
+
+    @Select("SELECT * FROM commission_rule WHERE id = #{id} FOR UPDATE")
+    RuleRow lockRule(@Param("id") long id);
+
+    @Select(
+            "SELECT COALESCE(MAX(version), 0) FROM commission_rule WHERE scope_type = #{type} AND scope_id = #{scopeId} FOR UPDATE")
+    int maxRuleVersion(@Param("type") String scopeType, @Param("scopeId") long scopeId);
+
+    @Insert(
+            "INSERT INTO commission_rule (id, scope_type, scope_id, rate, min_fee, include_freight, effective_from, version,"
+                    + " status, created_by, created_at) VALUES (#{r.id}, #{r.scopeType}, #{r.scopeId}, #{r.rate}, #{r.minFee},"
+                    + " #{r.includeFreight}, #{r.effectiveFrom}, #{r.version}, 'ACTIVE', #{r.createdBy}, #{r.createdAt})")
+    int insertRule(@Param("r") RuleRow row);
+
+    /** 新版本生效时，同一对象在它之前生效的旧版本到期。 */
+    @Update("UPDATE commission_rule SET effective_to = #{from} WHERE scope_type = #{type} AND scope_id = #{scopeId}"
+            + " AND status = 'ACTIVE' AND id <> #{id} AND effective_from <= #{from}"
+            + " AND (effective_to IS NULL OR effective_to > #{from})")
+    int endRulesBefore(
+            @Param("type") String scopeType,
+            @Param("scopeId") long scopeId,
+            @Param("id") long id,
+            @Param("from") LocalDateTime from);
+
+    @Update("UPDATE commission_rule SET effective_to = NULL WHERE scope_type = #{type} AND scope_id = #{scopeId}"
+            + " AND status = 'ACTIVE' AND effective_to = #{at}")
+    int reopenRulesEndedAt(
+            @Param("type") String scopeType, @Param("scopeId") long scopeId, @Param("at") LocalDateTime at);
+
+    /** 停用：已生效的到此为止（之前付款、事件晚到的订单仍按它算），未生效的作废。 */
+    @Update("UPDATE commission_rule SET status = IF(effective_from > #{now}, 'RETIRED', status),"
+            + " effective_to = IF(effective_from > #{now}, effective_to, #{now}) WHERE id = #{id}")
+    int retireRule(@Param("id") long id, @Param("now") LocalDateTime now);
+
     @Insert("INSERT INTO settle_entry (id, entry_no, seller_id, order_no, parent_order_no, item_id, entry_type, biz_no,"
             + " source_event_id, seller_income, platform_subsidy, commission, other_fee, seller_amount, commission_rate,"
             + " commission_rule_id, commission_rule_version, currency, status, settle_at, version, created_at, updated_at)"
@@ -37,6 +75,9 @@ public interface ClearingMapper {
 
     @Select("SELECT * FROM settle_entry WHERE order_no = #{orderNo} ORDER BY id")
     List<EntryRow> entriesOfOrder(@Param("orderNo") String orderNo);
+
+    @Select("SELECT MAX(settle_at) FROM settle_entry WHERE order_no = #{orderNo}")
+    LocalDateTime settleAtOfOrder(@Param("orderNo") String orderNo);
 
     /** 签收后给该子单还没有放款时点的清分定下时点。 */
     @Update("UPDATE settle_entry SET settle_at = #{settleAt}, version = version + 1, updated_at = #{now}"
@@ -54,6 +95,11 @@ public interface ClearingMapper {
         public BigDecimal minFee;
         public Boolean includeFreight;
         public Integer version;
+        public LocalDateTime effectiveFrom;
+        public LocalDateTime effectiveTo;
+        public String status;
+        public Long createdBy;
+        public LocalDateTime createdAt;
     }
 
     class EntryRow {

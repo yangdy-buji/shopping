@@ -87,6 +87,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/cs/complaints", "cs:complaint|cs:ip_notice", "cs:complaint|cs:ip_notice"],
   ["/cs/settings", "cs:settings", "cs:settings"],
   ["/settlement/ledger", "settlement:read", "settlement:read"],
+  ["/settlement/sellers", "settlement:read", "settlement:read"],
   ["/settlement/reports", "settlement:read", "settlement:read"],
   ["/settlement/reconciliation", "settlement:read", "settlement:read"],
   ["/payment/ops", "payment:read", "payment:read"],
@@ -151,7 +152,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
     expect(labels("b2b-site")).toEqual(["展示商品", "展示类目", "知识库", "站点发布", "站点跳转"]);
     expect(labels("supply")).toEqual(["采购单看板", "异常工单", "人工采购单", "货源选品", "商品绑定", "供应商与连接", "承运商映射", "连接健康", "供应商索赔", "资金对账"]);
     expect(labels("selection")).toEqual(["今日推荐", "热度来源", "上架复盘", "AI 采纳率与命中率"]);
-    expect(labels("finance")).toEqual(["账本查询", "财务报表", "每日对账", "税务配置"]);
+    expect(labels("finance")).toEqual(["账本查询", "商家结算", "财务报表", "每日对账", "税务配置"]);
     expect(labels("payment")).toEqual(["支付与退款", "退款异常", "拒付", "渠道对账", "小程序发货信息上传"]);
     expect(labels("risk")).toEqual(["用户与风控", "买家账号"]);
     expect(labels("platform")).toEqual(["扩展与接入", "自动化级别", "AI 花费"]);
@@ -258,7 +259,7 @@ describe("filterMenu", () => {
 
   it("shows 账本查询 under 资金与风控 / 资金与结算 with settlement:read", () => {
     const menu = filterMenu(MENU, new Set(["settlement:read", "risk:manage"]));
-    expect(paths(menu, "finance")).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation"]);
+    expect(paths(menu, "finance")).toEqual(["/settlement/ledger", "/settlement/sellers", "/settlement/reports", "/settlement/reconciliation"]);
     expect(paths(menu, "risk")).toEqual(["/risk"]);
   });
 
@@ -274,7 +275,7 @@ describe("filterMenu", () => {
 
   it("shows 拒付 under 资金与风控 / 支付 with payment:dispute", () => {
     const menu = filterMenu(MENU, new Set(["settlement:read", "payment:dispute"]));
-    expect(paths(menu, "finance")).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation"]);
+    expect(paths(menu, "finance")).toEqual(["/settlement/ledger", "/settlement/sellers", "/settlement/reports", "/settlement/reconciliation"]);
     expect(paths(menu, "payment")).toEqual(["/payment/disputes"]);
   });
 

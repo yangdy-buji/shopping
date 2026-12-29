@@ -58,6 +58,7 @@ class JobCatalog {
             "trade.unpaid-quota-reconcile",
             "trade.limit-count-reconcile",
             "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
+            "settlement.seller-bill", // 多商家 #1064：已出过的月份不重复
             "analytics.daily-channel-stats", // 平台 SPI K3：整日重算汇总，幂等
             "analytics.event-forward", // 平台 SPI K2：转发到期的发件箱事件，事件按 uuid 去重，幂等
             "aftersale.timeout",

@@ -117,3 +117,10 @@
 - 按台账 `cooperation_mode`（下单快照）分支，不看商家当前模式。新增影响商家应得的分录时，必须同时写清分，保持 SELLER_PENDING 余额 = 清分合计（联营在确认收入后相等）
 - 没有生效的扣点规则抛 `SETTLE_COMMISSION_RULE_MISSING` 等重试；开通第三方商家前先配规则
 - 测试 `application/SellerSettlementFlowTest`、app `SellerClearingIntegrationTest`
+
+## 商家出账（变更 iteration-5 #1064）
+- 对外：`SellerSettlementApi`（只读，全部按 sellerId 过滤）、`OpsSettlementApi`（扣点规则、出账、付款登记、暂停、调账；审计由 web-admin 同事务记）
+- `SettleHoldListener`：售后按子单、拒付按父单暂停，建立与解除可乱序；拒付败诉须手动解除。`SellerBillService`：出账、付款、调账、扣点版本；`SellerBillJob` 每天跑、每家每月一张
+- 清分在库状态只有 PENDING / SETTLEABLE（已入单）/ SETTLED，“暂停”“可结算”由 `SellerBillMapper.VIEW_STATUS` 推导，不要写进库
+- 出账不记账；付款登记（借 SELLER_PENDING 贷 PLATFORM_BANK）与调账通过（SELLER_ADJUSTMENT）才记账
+- 测试：`app` 的 `SellerBillIntegrationTest`（真实数据库）

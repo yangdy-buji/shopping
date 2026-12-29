@@ -20,7 +20,26 @@ public enum SettlementError implements ErrorCode {
     SETTLE_DROPSHIP_COST_DISABLED(ErrorCategory.CONFLICT, "Dropship cost posting is turned off."),
     // ---- 多商家（iteration-5 #1063） ----
     /** 第三方商家的订单找不到生效的扣点规则：消费失败并重试，配好规则后自动补上，不按 0 扣点处理。 */
-    SETTLE_COMMISSION_RULE_MISSING(ErrorCategory.CONFLICT, "No commission rule applies to this seller.");
+    SETTLE_COMMISSION_RULE_MISSING(ErrorCategory.CONFLICT, "No commission rule applies to this seller."),
+    // ---- 商家出账（iteration-5 #1064） ----
+    /** 扣点规则参数不合法：费率不在 0–100%、缺作用对象、生效时间早于现在。 */
+    SETTLE_COMMISSION_RULE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The commission rule is invalid."),
+    SETTLE_COMMISSION_RULE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Commission rule not found."),
+    /** 平台默认规则只能用新版本替换，停用会让没有单独规则的商家无法入账。 */
+    SETTLE_COMMISSION_RULE_DEFAULT(ErrorCategory.CONFLICT, "The platform default rule can only be replaced."),
+    SETTLE_BILL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Settlement bill not found."),
+    /** 只有待付款的结算单可以登记付款或作废。 */
+    SETTLE_BILL_STATE(ErrorCategory.CONFLICT, "This settlement bill can no longer be changed."),
+    /** 没有可出账的清分，或净额不为正（留到下期抵扣）。 */
+    SETTLE_BILL_EMPTY(ErrorCategory.CONFLICT, "There is nothing to pay out for this seller."),
+    /** 出账后又有订单发起售后或拒付：先作废重新出账，免得把钱付出去。 */
+    SETTLE_BILL_ON_HOLD(ErrorCategory.CONFLICT, "Some orders in this bill are now on hold."),
+    SETTLE_ADJUSTMENT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Adjustment not found."),
+    SETTLE_ADJUSTMENT_STATE(ErrorCategory.CONFLICT, "This adjustment has already been reviewed."),
+    SETTLE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A different reviewer must approve this action."),
+    SETTLE_HOLD_NOT_FOUND(ErrorCategory.NOT_FOUND, "This hold does not exist or has been released."),
+    /** 自营商家不参与商家结算。 */
+    SETTLE_SELLER_INVALID(ErrorCategory.INVALID_ARGUMENT, "This seller has no settlement.");
 
     private final ErrorCategory category;
     private final String message;
