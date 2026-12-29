@@ -104,7 +104,8 @@ describe("交易后台", () => {
       expect(calls.some((c) => c.path === "/api/admin/v1/orders/search" && (c.body as { parentOrderNo?: string })?.parentOrderNo === "P1")).toBe(true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "S1" }));
+    // 重新查询时列表先清空，等结果回来再点
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
     expect(await screen.findByText("Visa •••• 4242")).toBeTruthy();
     expect(screen.getByText(/A\*\*\*/)).toBeTruthy();
     expect(screen.getByText("PAY_TIMEOUT")).toBeTruthy();
