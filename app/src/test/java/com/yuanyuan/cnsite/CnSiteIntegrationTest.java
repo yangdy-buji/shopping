@@ -416,6 +416,19 @@ class CnSiteIntegrationTest {
     }
 
     @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry r) {
+        var minio = com.yuanyuan.SharedContainers.minio();
+        minio.start();
+        String endpoint = "http://" + minio.getHost() + ":" + minio.getMappedPort(9000);
+        r.add("shop.storage.s3.endpoint", () -> endpoint);
+        r.add("shop.storage.s3.public-endpoint", () -> endpoint);
+        r.add("shop.storage.s3.access-key", () -> "minio-test");
+        r.add("shop.storage.s3.secret-key", () -> "minio-test-secret");
+        r.add("shop.storage.s3.bucket", () -> "cn-test");
+        r.add("shop.storage.s3.auto-create-bucket", () -> "true");
+    }
+
+    @DynamicPropertySource
     static void wechat(DynamicPropertyRegistry r) {
         r.add(
                 "shop.wechat.api-base",
@@ -2018,6 +2031,201 @@ class CnSiteIntegrationTest {
                         .query(java.math.BigDecimal.class)
                         .single())
                 .isEqualByComparingTo("60.00");
+    }
+
+    @Autowired
+    com.yuanyuan.merchant.api.SellerOnboardingApi onboarding;
+
+    @Autowired
+    com.yuanyuan.invoice.api.SellerInvoiceApi sellerInvoices;
+
+    @Autowired
+    com.yuanyuan.common.storage.ObjectStorage storage;
+
+    private void upload(HttpClient http, String key, String type) throws Exception {
+        byte[] body = "%PDF-1.4".getBytes(StandardCharsets.UTF_8);
+        var put = storage.presignPut(key, type, body.length, java.time.Duration.ofMinutes(5));
+        var res = http.send(
+                HttpRequest.newBuilder(URI.create(put.url()))
+                        .header("Content-Type", type)
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(res.statusCode()).as(res.body()).isEqualTo(200);
+    }
+
+    /**
+     * 入驻商家的公示、开票与报送（iteration-5 #1073）：买家能打开商家的营业执照；商家的订单由商家自己开票，开票前退了款就换成最新金额，
+     * 开票后退款要商家先红冲；别家商家碰不到；报送的身份信息只有平台入驻商家。
+     */
+    @Test
+    void marketplaceSellersShowTheirLicenseAndIssueTheirOwnInvoices() throws Exception {
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(30))
+                .until(((com.yuanyuan.common.storage.S3ObjectStorage) storage)::ensureBucket);
+        HttpClient http = HttpClient.newHttpClient();
+        var mode = com.yuanyuan.common.model.CooperationMode.MARKETPLACE;
+        long seller = onboarding
+                .invite("茶壶铺", mode, "teapot@example.test", "店长")
+                .seller()
+                .sellerId();
+        long consignment = onboarding
+                .invite("供货商", com.yuanyuan.common.model.CooperationMode.CONSIGNMENT, "supplier@example.test", "店长")
+                .seller()
+                .sellerId();
+        for (long s : List.of(seller, consignment)) {
+            String license = com.yuanyuan.merchant.api.SellerOnboardingApi.documentPrefix(s)
+                    + "0123456789abcdef0123456789abcdef.pdf";
+            upload(http, license, "application/pdf");
+            var address = new com.yuanyuan.merchant.api.SellerOnboardingApi.SellerAddress(
+                    "李四", "13800002222", "文一西路 1 号", null, "杭州市", "浙江省", null, "CN");
+            var a = onboarding.submit(
+                    s,
+                    1L,
+                    new com.yuanyuan.merchant.api.SellerOnboardingApi.SellerProfile(
+                            "COMPANY",
+                            "杭州茶壶有限公司",
+                            "茶壶铺" + s,
+                            "91330106MA2KXXXX0B",
+                            "茶具",
+                            "李四",
+                            "13800002222",
+                            address,
+                            address,
+                            new com.yuanyuan.merchant.api.SellerOnboardingApi.SellerPayout(
+                                    "杭州茶壶有限公司", "招商银行", "杭州支行", "6225880123456789"),
+                            List.of(new com.yuanyuan.merchant.api.SellerOnboardingApi.SellerDocument(
+                                    "BUSINESS_LICENSE", license, "license.pdf"))));
+            assertThat(onboarding.licenseFile(s)).as("not approved yet").isEmpty();
+            onboarding.review(a.applicationId(), true, null, 1L);
+            assertThat(onboarding.licenseFile(s))
+                    .as("only marketplace sellers show their license")
+                    .isEqualTo(s == seller ? java.util.Optional.of(license) : java.util.Optional.empty());
+        }
+
+        var page = http.send(
+                HttpRequest.newBuilder(
+                                URI.create("http://localhost:" + port + "/api/buyer/v1/sellers/" + seller + "/license"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(page.statusCode()).as(page.body()).isEqualTo(302);
+        var file = http.send(
+                HttpRequest.newBuilder(
+                                URI.create(page.headers().firstValue("Location").orElseThrow()))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(file.body()).startsWith("%PDF");
+        assertThat(http.send(
+                                HttpRequest.newBuilder(URI.create(
+                                                "http://localhost:" + port + "/api/buyer/v1/sellers/1/license"))
+                                        .build(),
+                                HttpResponse.BodyHandlers.discarding())
+                        .statusCode())
+                .isEqualTo(404);
+
+        assertThat(onboarding.marketplaceIdentities())
+                .extracting(com.yuanyuan.merchant.api.SellerOnboardingApi.SellerIdentity::sellerId)
+                .contains(seller)
+                .doesNotContain(consignment);
+
+        // 一笔已完成的入驻商家订单：两件共 40 元，没有税收分类编码也能由商家开票
+        long user = 990_311L;
+        String order = "OCNSINV1";
+        String at = "2026-12-01 02:00:00.000";
+        jdbc.sql("INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, biz_code,"
+                        + " cooperation_mode, fulfillment_type, split_key, warehouse_id, delivery_by, status, flow_code,"
+                        + " order_flow_type, flow_version, stage, stage_entered_at, item_amount, freight_amount, pay_amount,"
+                        + " pay_no, paid_at, completed_at, receiver_snapshot, created_at, updated_at) VALUES (990311, ?,"
+                        + " 'PCNSINV1', ?, ?, ?, 'self.vsshop.2c', 'MARKETPLACE', 'PHYSICAL', 'g', 1, 'SELLER', 'COMPLETED',"
+                        + " 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'COMPLETED', ?, 40.00, 0.00, 40.00, 'PAYSINV1', ?, ?, '{}',"
+                        + " ?, ?)")
+                .params(order, user, seller, seller, at, at, at, at, at)
+                .update();
+        jdbc.sql("INSERT INTO order_item (item_id, order_no, seller_id, product_id, offer_id, item_type, title,"
+                        + " product_snapshot, offer_snapshot, unit_price, regular_price, price_source, price_version, quantity,"
+                        + " item_amount, discount_amount, tax_amount, included_tax_amount, pay_amount, after_sale_policy,"
+                        + " created_at, updated_at) VALUES (990311, ?, ?, 1, 1, 'GOODS', '茶壶', '{}', '{}',"
+                        + " 20.00, 20.00, 'LIST', 1, 2, 40.00, 0.00, 0.00, 0.00, 40.00, '{}', ?, ?)")
+                .params(order, seller, at, at)
+                .update();
+        var titleA = new com.yuanyuan.invoice.api.InvoiceTitleInput(
+                false, false, "王五", null, null, null, null, null, "13800001111", null);
+        var titleB = new com.yuanyuan.invoice.api.InvoiceTitleInput(
+                false, false, "赵六", null, null, null, null, null, "13800001111", null);
+        var all = new com.yuanyuan.common.PageQuery(1, 20);
+        java.util.function.Supplier<com.yuanyuan.invoice.api.SellerInvoiceApi.SellerInvoiceView> mine =
+                () -> sellerInvoices.list(seller, false, order, all).items().getFirst();
+        java.util.function.Consumer<String> refunded = refundNo ->
+                tx.executeWithoutResult(s -> publisher.publishEvent(new com.yuanyuan.events.trade.OrderRefundRecorded(
+                        com.yuanyuan.common.DomainEvent.newEventId(),
+                        order,
+                        Instant.now(),
+                        "PCNSINV1",
+                        seller,
+                        "AS" + refundNo,
+                        refundNo,
+                        "self.vsshop.2c")));
+
+        assertThat(invoiceBuyer.apply(user, order, titleA).status())
+                .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUING);
+        var first = mine.get().task();
+        assertThat(first.amount().amount()).isEqualByComparingTo("40.00");
+        assertThat(first.lines())
+                .extracting(com.yuanyuan.invoice.api.SellerInvoiceApi.SellerInvoiceLine::name)
+                .containsExactly("茶壶");
+        assertThat(sellerInvoices.list(consignment, false, null, all).items()).isEmpty();
+        // 平台的开票任务不碰商家的申请
+        invoiceProcessor.processDue();
+        assertThat(mine.get().task().recordNo()).isEqualTo(first.recordNo());
+
+        // 商家开票前买家改了抬头、又退了一件：旧的待开作废，按最新内容重来
+        invoiceBuyer.apply(user, order, titleB);
+        assertThat(mine.get().title().name()).isEqualTo("赵六");
+        jdbc.sql("UPDATE order_item SET refunded_amount = 20.00, refunded_quantity = 1 WHERE item_id = 990311")
+                .update();
+        refunded.accept("RFSINV1");
+        eventually(() -> assertThat(mine.get().task().amount().amount()).isEqualByComparingTo("20.00"));
+        String record = mine.get().task().recordNo();
+        String pdf =
+                com.yuanyuan.invoice.api.SellerInvoiceApi.filePrefix(seller) + "0123456789abcdef0123456789abcdef.pdf";
+        java.util.function.Function<org.assertj.core.api.ThrowableAssert.ThrowingCallable, String> code = call ->
+                org.assertj.core.api.Assertions.catchThrowableOfType(com.yuanyuan.common.BizException.class, call)
+                        .code();
+        assertThat(code.apply(() -> sellerInvoices.issue(seller, record, "26440000000055550001", pdf, 1L)))
+                .as("nothing uploaded")
+                .isEqualTo("INVOICE_FILE_INVALID");
+        upload(http, pdf, "application/pdf");
+        assertThat(code.apply(() -> sellerInvoices.issue(seller, first.recordNo(), "26440000000055550001", pdf, 1L)))
+                .isEqualTo("INVOICE_SELLER_TASK_CHANGED");
+        assertThat(code.apply(() -> sellerInvoices.confirmRed(consignment, record, "26440000000055550001", 1L)))
+                .isEqualTo("INVOICE_NOT_FOUND");
+
+        var done = sellerInvoices.issue(seller, record, "26440000000055550001", pdf, 1L);
+        assertThat(done.status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.ISSUED);
+        assertThat(done.task()).isNull();
+        assertThat(sellerInvoices.list(seller, true, null, all).total()).isZero();
+        var bought = invoiceBuyer.get(user, order);
+        assertThat(bought.records()).singleElement().satisfies(r -> {
+            assertThat(r.invoiceNo()).isEqualTo("26440000000055550001");
+            assertThat(http.send(
+                                    HttpRequest.newBuilder(URI.create(r.pdfUrl()))
+                                            .build(),
+                                    HttpResponse.BodyHandlers.ofString())
+                            .body())
+                    .startsWith("%PDF");
+        });
+
+        // 开票后剩下的也退了：商家登记红字发票，之后不用再开
+        jdbc.sql("UPDATE order_item SET refunded_amount = 40.00, refunded_quantity = 2 WHERE item_id = 990311")
+                .update();
+        refunded.accept("RFSINV2");
+        eventually(() -> assertThat(mine.get().status()).isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.RED_MANUAL));
+        var red = mine.get().task();
+        assertThat(red.red()).isTrue();
+        assertThat(sellerInvoices
+                        .confirmRed(seller, red.recordNo(), "26440000000055550002", 1L)
+                        .status())
+                .isEqualTo(com.yuanyuan.invoice.api.InvoiceStatus.CANCELED);
     }
 
     /** 商家开通微信收款（iteration-5 #1072）：图片与资料直接转给微信，被驳回后同一申请号再交，签约后才能收款；平台只留账号后四位。 */

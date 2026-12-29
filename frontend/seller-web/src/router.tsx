@@ -5,6 +5,7 @@ import { AftersaleDetailPage } from "./pages/AftersaleDetailPage";
 import { AftersalesPage } from "./pages/AftersalesPage";
 import { DeliveriesPage } from "./pages/DeliveriesPage";
 import { HomePage } from "./pages/HomePage";
+import { InvoicesPage } from "./pages/InvoicesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NewProductPage } from "./pages/NewProductPage";
 import { OfferPage } from "./pages/OfferPage";
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
       { path: "/deliveries", element: <Guard need={PERM.ORDER_SHIP}><DeliveriesPage /></Guard> },
       { path: "/aftersales", element: <Guard need={PERM.AFTERSALE}><AftersalesPage /></Guard> },
       { path: "/aftersales/:no", element: <Guard need={PERM.AFTERSALE}><AftersaleDetailPage /></Guard> },
+      { path: "/invoices", element: <Guard need={PERM.SETTLEMENT}><InvoicesPage /></Guard> },
       { path: "/settlement", element: <Guard need={PERM.SETTLEMENT}><SettlementPage /></Guard> },
       { path: "/shipping", element: <Guard need={PERM.ORDER_SHIP}><ShippingPage /></Guard> },
       { path: "/staff", element: <Guard need={PERM.STAFF}><StaffPage /></Guard> },

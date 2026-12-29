@@ -85,6 +85,9 @@ class SellerBillIntegrationTest {
     @Autowired
     SellerSettlementApi sellers;
 
+    @Autowired
+    com.yuanyuan.settlement.api.SellerIncomeApi incomes;
+
     void entry(long seller, String orderNo, String type, String income, String commission, Instant settleAt) {
         long id = SEQ.incrementAndGet();
         BigDecimal i = new BigDecimal(income);
@@ -385,5 +388,41 @@ class SellerBillIntegrationTest {
                 .hasFieldOrPropertyWithValue("code", "SETTLE_COMMISSION_RULE_INVALID");
         assertThatThrownBy(() -> ops.saveCommissionRule(rule("SELLER", 1, "0.1", null)))
                 .hasFieldOrPropertyWithValue("code", "SETTLE_SELLER_INVALID");
+    }
+
+    /** 报送用的季度收入（#1073）：销售与退款按入账日归属；全额退款的订单从净订单数里减，部分退款不减；联营不在内。 */
+    @Test
+    void incomeCountsMarketplaceSalesRefundsAndFeesInThePeriod() {
+        long seller = 990_950L;
+        String[] orders = {"SINC1", "SINC2", "SINC3", "SINC4", "SINC5"};
+        for (String o : orders) {
+            recognition(seller, o);
+            entry(seller, o, "SALE", "100.00", "10.00", null);
+        }
+        // SINC1 部分退款；SINC2 全额退款；SINC3 上一季度付款、本季度全额退款；SINC4 联营；SINC5 下一季度付款
+        entry(seller, "SINC1", "REFUND", "-30.00", "-3.00", null);
+        entry(seller, "SINC2", "REFUND", "-100.00", "-10.00", null);
+        entry(seller, "SINC3", "REFUND", "-100.00", "-10.00", null);
+        jdbc.sql("UPDATE settle_entry SET created_at = '2025-05-01 00:00:00' WHERE seller_id = ?")
+                .param(seller)
+                .update();
+        jdbc.sql("UPDATE settle_entry SET created_at = '2025-03-31 23:59:59' WHERE order_no = 'SINC3'"
+                        + " AND entry_type = 'SALE'")
+                .update();
+        jdbc.sql("UPDATE ledger_revenue_recognition SET cooperation_mode = 'CONSIGNMENT' WHERE order_no = 'SINC4'")
+                .update();
+        jdbc.sql("UPDATE settle_entry SET created_at = '2025-07-01 00:00:00' WHERE order_no = 'SINC5'")
+                .update();
+
+        var income = incomes.income(Instant.parse("2025-04-01T00:00:00Z"), Instant.parse("2025-07-01T00:00:00Z"));
+
+        assertThat(income).singleElement().satisfies(i -> {
+            assertThat(i.sellerId()).isEqualTo(seller);
+            assertThat(i.sales()).isEqualByComparingTo("200.00");
+            assertThat(i.refunds()).isEqualByComparingTo("230.00");
+            assertThat(i.net()).isEqualByComparingTo("-30.00");
+            assertThat(i.platformFees()).isEqualByComparingTo("-3.00");
+            assertThat(i.orders()).isZero();
+        });
     }
 }

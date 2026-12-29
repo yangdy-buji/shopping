@@ -145,6 +145,7 @@ export function InvoicesPage() {
           columns={[
             { title: t("子单号"), dataIndex: "orderNo" },
             { title: t("父单号"), dataIndex: "parentOrderNo" },
+            { title: t("开票方"), dataIndex: "sellerId", render: (v?: string) => (v ? t("商家 {{id}}", { id: v }) : t("平台")) },
             {
               title: t("状态"),
               dataIndex: "status",
@@ -186,7 +187,7 @@ export function InvoicesPage() {
                         <Button size="small">{t("重试")}</Button>
                       </Popconfirm>
                     )}
-                    {pendingRedRecords(v).map((r) => (
+                    {!v.sellerId && pendingRedRecords(v).map((r) => (
                       <Button
                         key={r.recordNo}
                         size="small"

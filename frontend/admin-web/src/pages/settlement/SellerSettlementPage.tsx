@@ -20,6 +20,7 @@ import {
   type SellerHold,
 } from "./sellerSettlementApi";
 import { payoutError, SellerPayoutDrawer } from "./SellerPayoutDrawer";
+import { TaxReportTab } from "./TaxReportTab";
 
 const KEY = "seller-settlement";
 const PAGE = 20;
@@ -623,6 +624,7 @@ function RulesTab({ canWrite }: { canWrite: boolean }) {
 export function SellerSettlementPage() {
   const session = useStaffSession().data;
   const canWrite = hasPermission("settlement:seller", new Set(session?.permissions ?? []));
+  const canReport = useChinaSite() && canWrite && hasPermission("merchant:review", new Set(session?.permissions ?? []));
   const [url, setUrl] = useUrlState({ tab: "balances" });
   return (
     <Card title={t("商家结算")}>
@@ -636,6 +638,7 @@ export function SellerSettlementPage() {
           { key: "holds", label: t("暂停放款"), children: <HoldsTab canWrite={canWrite} /> },
           { key: "adjustments", label: t("调账"), children: <AdjustmentsTab canWrite={canWrite} staffId={session?.staffId} /> },
           { key: "rules", label: t("扣点规则"), children: <RulesTab canWrite={canWrite} /> },
+          ...(canReport ? [{ key: "tax-report", label: t("报送数据"), children: <TaxReportTab /> }] : []),
         ]}
       />
     </Card>

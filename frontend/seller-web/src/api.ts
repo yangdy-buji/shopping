@@ -79,6 +79,10 @@ export const sellerApi = {
   bills: (page: number) => get<Page<S["SellerBillJson"]>>(`/settlement/bills${qs({ page })}`),
   bill: (no: string) => get<S["SellerBillJson"]>(`/settlement/bills/${enc(no)}`),
   holds: () => get<S["SellerHoldJson"][]>("/settlement/holds"),
+  invoices: (q: { todo: boolean; orderNo?: string; page: number }) => get<Page<S["SellerInvoiceJson"]>>(`/invoices${qs({ ...q, todo: String(q.todo) })}`),
+  issueInvoice: (recordNo: string, body: S["IssueSellerInvoiceRequest"]) => send<S["SellerInvoiceJson"]>("POST", `/invoices/${encodeURIComponent(recordNo)}/issue`, body),
+  redInvoice: (recordNo: string, body: S["RedSellerInvoiceRequest"]) => send<S["SellerInvoiceJson"]>("POST", `/invoices/${encodeURIComponent(recordNo)}/red`, body),
+
   payoutAccount: () => get<S["SellerPayoutAccountJson"]>("/settlement/payout-account"),
   applyment: () => get<S["SellerApplymentJson"]>("/settlement/applyment"),
   submitApplyment: (body: S["SellerApplymentRequest"]) => send<S["SellerApplymentJson"]>("POST", "/settlement/applyment", body),
@@ -114,6 +118,13 @@ export async function uploadApplymentImage(original: File): Promise<string> {
 /** 资质材料：私有文件，返回对象键。 */
 export async function uploadDocument(file: File): Promise<string> {
   const ticket = await send<S["DocumentUploadTicket"]>("POST", "/onboarding/documents", { contentType: file.type, contentLength: file.size });
+  await put(ticket.url, file.type, file);
+  return ticket.key!;
+}
+
+/** 开好的发票：只收 PDF，返回对象键。 */
+export async function uploadInvoice(file: File): Promise<string> {
+  const ticket = await send<S["DocumentUploadTicket"]>("POST", "/invoices/files", { contentType: file.type, contentLength: file.size });
   await put(ticket.url, file.type, file);
   return ticket.key!;
 }

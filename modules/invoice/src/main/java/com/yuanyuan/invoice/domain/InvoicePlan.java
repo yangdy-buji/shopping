@@ -84,10 +84,7 @@ public final class InvoicePlan {
                 problem = problem == null ? TAX_CODE_MISSING : problem;
                 continue;
             }
-            BigDecimal qty =
-                    s.remainingQuantity() != null && s.remainingQuantity().signum() > 0
-                            ? s.remainingQuantity()
-                            : s.quantity();
+            BigDecimal qty = quantity(s);
             Line l = new Line(
                     name(s.title()), s.taxCode().strip(), qty, s.net(), s.taxRate(), includedTax(s.net(), s.taxRate()));
             lines.add(l);
@@ -113,6 +110,31 @@ public final class InvoicePlan {
             }
         }
         return new Target(lines, total, totalTax, problem);
+    }
+
+    /** 由入驻商家开票的应开金额：税率税码由商家自己定，这里只给名称、数量与含税金额。 */
+    public static Target sellerTarget(List<SourceLine> source, BigDecimal freightNet) {
+        List<Line> lines = new ArrayList<>();
+        for (SourceLine s : source) {
+            if (s.net() != null && s.net().signum() > 0) {
+                lines.add(sellerLine(name(s.title()), quantity(s), s.net()));
+            }
+        }
+        if (freightNet != null && freightNet.signum() > 0) {
+            lines.add(sellerLine(FREIGHT_NAME, BigDecimal.ONE, freightNet));
+        }
+        BigDecimal total = lines.stream().map(Line::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new Target(lines, total, BigDecimal.ZERO, null);
+    }
+
+    private static Line sellerLine(String name, BigDecimal quantity, BigDecimal amount) {
+        return new Line(name, "", quantity, amount, BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
+    private static BigDecimal quantity(SourceLine s) {
+        return s.remainingQuantity() != null && s.remainingQuantity().signum() > 0
+                ? s.remainingQuantity()
+                : s.quantity();
     }
 
     /** 价内税额，四舍五入到分（与 common-core InclusiveTaxRates.includedTax 同一口径）。 */

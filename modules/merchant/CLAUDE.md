@@ -43,3 +43,4 @@
 - `ProfileReviewService` + `ProfileReviewJob`（`merchant.profile-review`）：到期前 30 天与到期各发一次 `SellerProfileReviewDue`，到期满 10 天没确认发 `SellerSuspended` 并暂停；期限 `shop.seller.profile-review-days`
 - 只有逾期造成的暂停（`seller.suspend_reason`）会在确认后自动恢复，运营手动暂停的不会
 - 测试：`ProfileRulesTest`；app `SellerConsoleIntegrationTest`
+- 执照公示与报送身份信息（#1073）：`SellerOnboardingApi.licenseFile`、`marketplaceIdentities` 都只取审核通过的资料，且只含平台入驻商家

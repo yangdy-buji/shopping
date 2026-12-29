@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.trade.api.InvoiceSourceApi;
@@ -55,7 +56,9 @@ class InvoiceSourceService implements InvoiceSourceApi {
                 lines,
                 freight,
                 o.freightTaxRate,
-                o.bizCode);
+                o.bizCode,
+                o.sellerId,
+                o.cooperationMode == CooperationMode.MARKETPLACE);
     }
 
     private static BigDecimal nz(BigDecimal v) {

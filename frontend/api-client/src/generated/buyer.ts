@@ -3231,6 +3231,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/sellers/{sellerId}/license": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看第三方商家的营业执照：跳转到图片或 PDF */
+        get: operations["sellerLicense"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/service-orders/{workOrderNo}": {
         parameters: {
             query?: never;
@@ -4558,6 +4575,7 @@ export interface components {
             orderNo?: string;
             parentOrderNo?: string;
             records?: components["schemas"]["RecordView"][];
+            sellerId?: string;
             special?: boolean;
             /** @enum {string} */
             status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED";
@@ -4742,6 +4760,7 @@ export interface components {
             priceHidden?: boolean;
             purchasable?: boolean;
             returnPolicy?: components["schemas"]["Returns"];
+            selfOperated?: boolean;
             seller?: components["schemas"]["SellerInfo"];
             sellerId?: string;
             shopId?: string;
@@ -4822,6 +4841,7 @@ export interface components {
             receiver?: components["schemas"]["ReceiverResponse"];
             refundedAmount?: components["schemas"]["TradeMoney"];
             returningToSender?: boolean;
+            selfOperated?: boolean;
             status?: string;
             statusText?: string;
             subText?: string;
@@ -5558,6 +5578,7 @@ export interface components {
             email?: string;
             homeAddress?: boolean;
             legalName?: string;
+            licenseUrl?: string | null;
             phone?: string;
             registrationNo?: string | null;
             shopName?: string;
@@ -10689,6 +10710,26 @@ export interface operations {
                 "application/json": components["schemas"]["ReportRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    sellerLicense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sellerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

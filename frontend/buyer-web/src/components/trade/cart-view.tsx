@@ -1,5 +1,6 @@
 "use client";
 
+import { SelfOperatedTag } from "@/components/product/self-operated-tag";
 import { lineAttrText } from "@/lib/trade";
 import { ApiError } from "@yuanyuan/api-client";
 import Link from "next/link";
@@ -270,7 +271,7 @@ export function CartView({ freeShipping = null }: { freeShipping?: StoreFreeShip
 
 function ShopGroup({ page, shop, apply, removeLine }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void; removeLine: RemoveLine }) {
   const t = useTranslations("trade.cartView");
-  const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: PromoHintData[] }>(shop);
+  const d = data<{ shopName?: string; selfOperated?: boolean; deliveryNote?: string; promotionHints?: PromoHintData[] }>(shop);
   // 凑单提示（营销满减差额，文案已按页面语言解析，iteration-4 #331）
   const hints = (d.promotionHints ?? []).filter((h) => h.text);
   const select = findAction(shop, "SELECT_SHOP");
@@ -287,6 +288,7 @@ function ShopGroup({ page, shop, apply, removeLine }: { page: NonNullable<Return
           />
         )}
         <h2 className="text-lg font-bold">{d.shopName ?? t("storeName")}</h2>
+        <SelfOperatedTag show={d.selfOperated} />
       </div>
       {hints.length > 0 && (
         <ul className="space-y-1 text-sm text-success-700" aria-label={t("promotions")}>

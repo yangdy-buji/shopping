@@ -1309,6 +1309,8 @@
       "phone": "Phone",
       "email": "Email",
       "registrationNo": "Registration number",
+      "license": "Business license",
+      "viewLicense": "View",
       "report": "Suspicious activity? Report it to us",
       "reportOnline": "Report online",
       "reportPhone": "or call {phone}"
@@ -2008,6 +2010,7 @@
       "title": "Invoice",
       "loadFailed": "Couldn''t load the invoice. Refresh to try again.",
       "notRequested": "No invoice requested for this order.",
+      "issuedBySeller": "The seller issues the invoice for this order.",
       "request": "Request an invoice",
       "changeTitle": "Change invoice title",
       "status": {
@@ -2514,6 +2517,7 @@
   },
   "common": {
     "genericError": "Something went wrong. Please try again.",
-    "uploadFailed": "Upload failed. Please try again."
+    "uploadFailed": "Upload failed. Please try again.",
+    "selfOperated": "Sold by us"
   }
 }

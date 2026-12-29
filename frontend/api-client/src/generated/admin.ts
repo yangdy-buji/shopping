@@ -9505,6 +9505,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/sellers/tax-report/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出平台入驻商家身份信息 CSV（含联系人明文，记审计） */
+        post: operations["sellerIdentityReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/sellers/tax-report/incomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出平台入驻商家一个季度的收入信息 CSV（记审计） */
+        post: operations["sellerIncomeReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/sellers/{sellerId}/adjustments": {
         parameters: {
             query?: never;
@@ -14984,6 +15018,7 @@ export interface components {
             orderNo?: string;
             parentOrderNo?: string;
             records?: components["schemas"]["RecordView"][];
+            sellerId?: string;
             special?: boolean;
             /** @enum {string} */
             status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED";
@@ -18416,6 +18451,12 @@ export interface components {
             refNo?: string;
             sellerId?: string;
             sellerName?: string;
+        };
+        SellerIncomeReportRequest: {
+            /** Format: int32 */
+            quarter?: number;
+            /** Format: int32 */
+            year?: number;
         };
         SellerJson: {
             /** @enum {string} */
@@ -35757,6 +35798,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    sellerIdentityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    sellerIncomeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SellerIncomeReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };

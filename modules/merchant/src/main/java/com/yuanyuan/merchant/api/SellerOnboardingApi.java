@@ -31,6 +31,9 @@ public interface SellerOnboardingApi {
     /** 向买家公示的商家信息，取最近一次审核通过的资料；自营与没通过审核的为空（#1069）。 */
     Optional<SellerDisclosure> disclosure(long sellerId);
 
+    /** 营业执照文件的存储键，取最近一次审核通过的资料；只有中国站公示，其他为空（#1073）。 */
+    Optional<String> licenseFile(long sellerId);
+
     /**
      * @param dueSoon 已进入提醒期或逾期，要商家确认
      * @param suspended 因逾期没确认被暂停
@@ -52,6 +55,28 @@ public interface SellerOnboardingApi {
             String registrationNo) {}
 
     // ---- 平台侧 ----
+
+    /** 全部平台入驻商家的身份信息，向税务与市场监管部门报送用；含联系人明文，调用方要记审计（#1073）。 */
+    List<SellerIdentity> marketplaceIdentities();
+
+    /** @param registrationNo 统一社会信用代码；@param status 商家状态；@param joinedAt 建立商家的时间 */
+    record SellerIdentity(
+            long sellerId,
+            String shopName,
+            String legalName,
+            String registrationNo,
+            String businessType,
+            String address,
+            String contactName,
+            String contactPhone,
+            String status,
+            Instant joinedAt) {
+
+        @Override
+        public String toString() {
+            return "SellerIdentity[sellerId=" + sellerId + "]";
+        }
+    }
 
     /** 建商家（ONBOARDING）与店长账号；邀请邮件由调用方发。 */
     SellerDetail invite(String sellerName, CooperationMode mode, String ownerEmail, String ownerName);

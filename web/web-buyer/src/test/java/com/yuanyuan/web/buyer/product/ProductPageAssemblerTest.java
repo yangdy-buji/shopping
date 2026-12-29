@@ -105,10 +105,12 @@ class ProductPageAssemblerTest {
                 .toList();
     };
 
+    com.yuanyuan.common.model.CooperationMode sellerMode = com.yuanyuan.common.model.CooperationMode.SELF;
+
     final MerchantApi merchants = new MerchantApi() {
         @Override
         public SellerView getSeller(long sellerId) {
-            return new SellerView(sellerId, "Self", "SELF", "ACTIVE", com.yuanyuan.common.model.CooperationMode.SELF);
+            return new SellerView(sellerId, "Self", "SELF", "ACTIVE", sellerMode);
         }
 
         @Override
@@ -288,9 +290,14 @@ class ProductPageAssemblerTest {
     }
 
     static OfferBrief brief(long offerId, FulfillmentType fulfillment, boolean priceHidden, boolean cartDenied) {
+        return brief(offerId, 1L, fulfillment, priceHidden, cartDenied);
+    }
+
+    static OfferBrief brief(
+            long offerId, long sellerId, FulfillmentType fulfillment, boolean priceHidden, boolean cartDenied) {
         return new OfferBrief(
                 offerId,
-                1L,
+                sellerId,
                 1L,
                 null,
                 ItemCondition.NEW,
@@ -384,8 +391,22 @@ class ProductPageAssemblerTest {
     @Test
     void ownProductsCarryNoSellerDisclosure() {
         briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
-        assertThat(assembler.page(77L, null, null).offers().getFirst().seller()).isNull();
+        ProductPageView.Offer o = assembler.page(77L, null, null).offers().getFirst();
+        assertThat(o.seller()).isNull();
+        assertThat(o.selfOperated()).isTrue();
         org.mockito.Mockito.verifyNoInteractions(onboarding);
+    }
+
+    @Test
+    void onlyMarketplaceSellersAreNotSelfOperated() {
+        briefs.add(brief(101L, 9L, FulfillmentType.PHYSICAL, false, false));
+        org.mockito.Mockito.when(onboarding.disclosure(9L)).thenReturn(java.util.Optional.empty());
+        sellerMode = com.yuanyuan.common.model.CooperationMode.CONSIGNMENT;
+        assertThat(assembler.page(77L, null, null).offers().getFirst().selfOperated())
+                .isTrue();
+        sellerMode = com.yuanyuan.common.model.CooperationMode.MARKETPLACE;
+        assertThat(assembler.page(77L, null, null).offers().getFirst().selfOperated())
+                .isFalse();
     }
 
     @Test

@@ -16,7 +16,13 @@ public interface MerchantApi {
     ShopView getShop(long shopId);
 
     /** @param cooperationMode 合作模式（多商家，变更 iteration-5 #1063） */
-    record SellerView(long sellerId, String name, String type, String status, CooperationMode cooperationMode) {}
+    record SellerView(long sellerId, String name, String type, String status, CooperationMode cooperationMode) {
+
+        /** 由平台自己卖给买家（自营或联营）；中国站标“自营”，只有平台入驻商家不是（iteration-5 #1073）。 */
+        public boolean selfOperated() {
+            return cooperationMode != CooperationMode.MARKETPLACE;
+        }
+    }
 
     record ShopView(long shopId, long sellerId, String name, String logoUrl, String status) {}
 

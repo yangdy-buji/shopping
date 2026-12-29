@@ -135,3 +135,7 @@
 ## 拒付由商家承担（变更 iteration-5 #1069）
 - `DisputeChargeService`（`OpsSettlementApi.chargeDispute`）：只对已败诉的拒付（`settle_hold.lost_amount` 有值）；货款部分取自 trade `DisputeLossQueryApi.lostParts`，经 `ClearingRules.disputeCharge` 冲回清分并解除暂停，已付款的单不改
 - 测试：`SellerSettlementFlowTest`；app `SellerBillIntegrationTest`
+
+## 涉税报送的收入信息（变更 iteration-5 #1073）
+- `SellerIncomeApi`（web-admin 导出用）：按清分明细的入账日汇总一段时间内平台入驻商家的销售、退款、费用与订单数；联营商家和调账不含
+- 测试：app `SellerBillIntegrationTest`

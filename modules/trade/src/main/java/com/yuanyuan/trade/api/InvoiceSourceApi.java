@@ -26,6 +26,8 @@ public interface InvoiceSourceApi {
      * @param freightNet 运费余额（实付运费 − 已退运费，含运费优惠的抵减）
      * @param freightTaxRate 运费税率（C3-4a 下单时记录）；没有运费或美国站为空
      * @param bizCode 子单的业务身份编码
+     * @param sellerId 卖家
+     * @param sellerIssues 平台入驻商家的子单：销售方是商家，由商家开票（iteration-5 #1073）
      */
     record InvoiceSource(
             String orderNo,
@@ -36,7 +38,9 @@ public interface InvoiceSourceApi {
             List<SourceLine> lines,
             Money freightNet,
             BigDecimal freightTaxRate,
-            String bizCode) {
+            String bizCode,
+            long sellerId,
+            boolean sellerIssues) {
 
         public InvoiceSource {
             lines = List.copyOf(lines);

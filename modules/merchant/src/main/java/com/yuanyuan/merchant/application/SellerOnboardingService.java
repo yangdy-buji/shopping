@@ -293,10 +293,7 @@ class SellerOnboardingService implements SellerOnboardingApi {
     @Override
     public Optional<SellerPayout> approvedPayout(long sellerId) {
         thirdParty(sellerId);
-        return rows(sellerId).stream()
-                .filter(r -> APPROVED.equals(r.status))
-                .findFirst()
-                .map(r -> sensitive(r).payout());
+        return approved(sellerId).map(r -> sensitive(r).payout());
     }
 
     @Override
@@ -372,21 +369,64 @@ class SellerOnboardingService implements SellerOnboardingApi {
         if (seller == null || !THIRD_PARTY.equals(seller.type)) {
             return Optional.empty();
         }
-        return rows(sellerId).stream()
-                .filter(r -> APPROVED.equals(r.status))
-                .findFirst()
-                .map(r -> {
+        return approved(sellerId).map(r -> {
+            Sensitive p = sensitive(r);
+            boolean home = Boolean.TRUE.equals(p.homeAddress());
+            return new SellerDisclosure(
+                    r.shopName,
+                    r.legalName,
+                    ProfileRules.publicAddress(p.businessAddress(), home),
+                    home,
+                    p.contactPhone(),
+                    p.publicEmail() == null ? seller.contactEmail : p.publicEmail(),
+                    SiteContext.chinaSite() ? r.registrationNo : null);
+        });
+    }
+
+    @Override
+    public Optional<String> licenseFile(long sellerId) {
+        SellerRow seller = sellers.selectById(sellerId);
+        if (!SiteContext.chinaSite()
+                || seller == null
+                || !THIRD_PARTY.equals(seller.type)
+                || seller.cooperationMode != CooperationMode.MARKETPLACE) {
+            return Optional.empty();
+        }
+        return approved(sellerId)
+                .flatMap(r -> view(r).profile().documents().stream()
+                        .filter(d -> "BUSINESS_LICENSE".equals(d.type()))
+                        .map(SellerDocument::key)
+                        .findFirst());
+    }
+
+    @Override
+    public List<SellerIdentity> marketplaceIdentities() {
+        return sellers
+                .selectList(new QueryWrapper<SellerRow>()
+                        .eq("type", THIRD_PARTY)
+                        .eq("cooperation_mode", CooperationMode.MARKETPLACE.name())
+                        .orderByAsc("id"))
+                .stream()
+                .flatMap(s -> approved(s.id).stream().map(r -> {
                     Sensitive p = sensitive(r);
-                    boolean home = Boolean.TRUE.equals(p.homeAddress());
-                    return new SellerDisclosure(
+                    return new SellerIdentity(
+                            s.id,
                             r.shopName,
                             r.legalName,
-                            ProfileRules.publicAddress(p.businessAddress(), home),
-                            home,
+                            r.registrationNo,
+                            r.businessType,
+                            ProfileRules.publicAddress(p.businessAddress(), false),
+                            p.contactName(),
                             p.contactPhone(),
-                            p.publicEmail() == null ? seller.contactEmail : p.publicEmail(),
-                            SiteContext.chinaSite() ? r.registrationNo : null);
-                });
+                            s.status,
+                            SellerAccountService.instant(s.createdAt));
+                }))
+                .toList();
+    }
+
+    /** 最近一次审核通过的资料。 */
+    private Optional<SellerApplicationRow> approved(long sellerId) {
+        return rows(sellerId).stream().filter(r -> APPROVED.equals(r.status)).findFirst();
     }
 
     private SellerRow thirdParty(long sellerId) {

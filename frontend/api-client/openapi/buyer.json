@@ -6834,6 +6834,31 @@
         ]
       }
     },
+    "/api/buyer/v1/sellers/{sellerId}/license": {
+      "get": {
+        "operationId": "sellerLicense",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sellerId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "查看第三方商家的营业执照：跳转到图片或 PDF",
+        "tags": [
+          "buyer-product"
+        ]
+      }
+    },
     "/api/buyer/v1/service-orders/{workOrderNo}": {
       "get": {
         "operationId": "buyerServiceOrderDetail",
@@ -10501,6 +10526,9 @@
               "$ref": "#/components/schemas/RecordView"
             }
           },
+          "sellerId": {
+            "type": "string"
+          },
           "special": {
             "type": "boolean"
           },
@@ -11032,6 +11060,9 @@
           "returnPolicy": {
             "$ref": "#/components/schemas/Returns"
           },
+          "selfOperated": {
+            "type": "boolean"
+          },
           "seller": {
             "type": "null",
             "$ref": "#/components/schemas/SellerInfo"
@@ -11254,6 +11285,9 @@
             "$ref": "#/components/schemas/TradeMoney"
           },
           "returningToSender": {
+            "type": "boolean"
+          },
+          "selfOperated": {
             "type": "boolean"
           },
           "status": {
@@ -13453,6 +13487,12 @@
           },
           "legalName": {
             "type": "string"
+          },
+          "licenseUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "phone": {
             "type": "string"
