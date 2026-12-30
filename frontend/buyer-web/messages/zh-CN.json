@@ -891,6 +891,7 @@
       "labelFailedShipYourself": "预付退货面单生成失败。你可以自行寄回商品，并在下方填写运单号。客服已收到通知。",
       "labelRetrying": "退货面单暂未生成，我们稍后会重试；你也可以自行寄回。",
       "shipByDate": "请于 <time>{date}</time> 前寄出。信誉良好的用户和低价商品在快递首次揽收后即退款；其他情况在包裹到达后 1–3 个工作日内退款。",
+      "returnTo": "寄到：{address}",
       "remarkSuffix": "——{remark}",
       "requestCanceled": "申请已撤销。",
       "supportWillContact": "客服会联系你。",

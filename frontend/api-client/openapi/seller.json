@@ -3432,6 +3432,9 @@
             "type": "integer",
             "format": "int64"
           },
+          "paymentReady": {
+            "type": "boolean"
+          },
           "returnsToInspect": {
             "type": "integer",
             "format": "int64"

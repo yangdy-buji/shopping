@@ -279,6 +279,7 @@ final class ProductLibraryDtos {
     record SubmissionItem(
             String submissionId,
             String sellerId,
+            String sellerName,
             String type,
             String targetProductId,
             String payload,
@@ -289,10 +290,11 @@ final class ProductLibraryDtos {
             List<String> offerIds,
             Instant createdAt,
             Instant updatedAt) {
-        static SubmissionItem of(CatalogAdminApi.SubmissionView s) {
+        static SubmissionItem of(CatalogAdminApi.SubmissionView s, String sellerName) {
             return new SubmissionItem(
                     String.valueOf(s.submissionId()),
                     String.valueOf(s.sellerId()),
+                    sellerName,
                     s.type().name(),
                     str(s.targetProductId()),
                     s.payload(),

@@ -37,6 +37,7 @@ import com.yuanyuan.product.api.PriceSellerApi.PriceItemResult;
 import com.yuanyuan.product.api.PriceType;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ReturnPolicy;
+import com.yuanyuan.product.api.ShelfBlocker;
 import com.yuanyuan.web.seller.SellerOffers.SellerOfferTermsJson;
 import com.yuanyuan.web.seller.SellerTexts.SellerBatchJson;
 import com.yuanyuan.web.seller.SellerTexts.SellerOfferIssueJson;
@@ -50,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -79,6 +81,7 @@ class SellerOfferController {
     private final StockManageApi stockManage;
     private final WarehouseAdminApi warehouses;
     private final SellerOffers terms;
+    private final SellerPaymentGate payment;
     private final SellerTexts texts;
     private final SellerAudit audit;
     private final TransactionTemplate tx;
@@ -94,6 +97,7 @@ class SellerOfferController {
             StockManageApi stockManage,
             WarehouseAdminApi warehouses,
             SellerOffers terms,
+            SellerPaymentGate payment,
             SellerTexts texts,
             SellerAudit audit,
             TransactionTemplate tx,
@@ -107,6 +111,7 @@ class SellerOfferController {
         this.stockManage = stockManage;
         this.warehouses = warehouses;
         this.terms = terms;
+        this.payment = payment;
         this.texts = texts;
         this.audit = audit;
         this.tx = tx;
@@ -228,8 +233,29 @@ class SellerOfferController {
                         rp == null ? null : rp.buyerPaysReturnShipping()),
                 prices(List.of(id)).get(id),
                 SellerStockJson.of(stock(List.of(id)).get(id)),
-                texts.blockers(o.blockers()),
+                texts.blockers(blockers(sellerId, o)),
                 o.version());
+    }
+
+    private List<ShelfBlocker> blockers(long sellerId, OfferEditView o) {
+        // 产品审核通过前，售价、库存、重量都还不能设置，只告诉商家在等审核
+        if (o.productId() == null) {
+            List<ShelfBlocker> pending = o.blockers().stream()
+                    .filter(b -> "PRODUCT_PENDING_REVIEW".equals(b.code()))
+                    .toList();
+            return pending.isEmpty() ? o.blockers() : pending;
+        }
+        if (o.status() == OfferStatus.ON_SHELF || payment.ready(sellerId)) {
+            return o.blockers();
+        }
+        return Stream.concat(
+                        o.blockers().stream(),
+                        Stream.of(new ShelfBlocker(
+                                SellerPaymentGate.CODE,
+                                null,
+                                "Set up WeChat Pay before putting products on sale.",
+                                ShelfBlocker.KEY_PREFIX + SellerPaymentGate.CODE)))
+                .toList();
     }
 
     /** @param productId 产品库里的产品（来自匹配结果） */
@@ -390,7 +416,17 @@ class SellerOfferController {
     @Operation(operationId = "sellerOfferOnShelf", summary = "批量上架；没满足条件的在 failed 里说明原因")
     @PostMapping("/on-shelf")
     SellerBatchJson onShelf(@RequestBody SellerOfferIdsRequest req, HttpServletRequest http) {
-        return batch(http, req, "merchant:offer:on-shelf", (me, ids) -> offers.onShelf(me.sellerId(), ids));
+        return batch(
+                http,
+                req,
+                "merchant:offer:on-shelf",
+                (me, ids) -> payment.ready(me.sellerId())
+                        ? offers.onShelf(me.sellerId(), ids)
+                        : new BatchResult(
+                                List.of(),
+                                ids.stream()
+                                        .distinct()
+                                        .collect(Collectors.toMap(Function.identity(), id -> SellerPaymentGate.CODE))));
     }
 
     @Operation(operationId = "sellerOfferOffShelf", summary = "批量下架；已有订单照常履约")

@@ -232,6 +232,8 @@ abstract class SellerHttpTestBase {
         return m;
     }
 
+    static final String RETURN_LINE1 = "2 Return Rd";
+
     Map<String, Object> profile(Browser b, String shopName) throws Exception {
         byte[] file = "%PDF-1.4 test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         JsonNode ticket = ok(b.send(
@@ -262,7 +264,9 @@ abstract class SellerHttpTestBase {
         p.put("contactName", "Ann");
         p.put("contactPhone", "+1 415 555 0100");
         p.put("businessAddress", address);
-        p.put("returnAddress", address);
+        Map<String, Object> returnAddress = new LinkedHashMap<>(address);
+        returnAddress.put("line1", RETURN_LINE1);
+        p.put("returnAddress", returnAddress);
         p.put(
                 "payout",
                 Map.of(

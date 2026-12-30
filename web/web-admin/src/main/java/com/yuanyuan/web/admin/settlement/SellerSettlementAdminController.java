@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -14,6 +15,7 @@ import com.yuanyuan.payment.api.SellerPayoutApi;
 import com.yuanyuan.settlement.api.OpsSettlementApi;
 import com.yuanyuan.settlement.api.SellerBillPayoutApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi;
+import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.settlement.LedgerAdminController.MoneyJson;
@@ -27,6 +29,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -47,6 +50,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/settlement/sellers")
 @RequirePermission(Permissions.SETTLEMENT_READ)
 class SellerSettlementAdminController {
+
+    private static final String TRANSFER = "TRANSFER";
+    private static final String RECORD = "RECORD";
 
     private final OpsSettlementApi ops;
     private final SellerSettlementApi sellers;
@@ -82,6 +88,7 @@ class SellerSettlementAdminController {
             MoneyJson billed,
             MoneyJson settled) {}
 
+    /** @param payMethods 这家商家可用的付款方式：TRANSFER 在线转账、RECORD 登记线下付款（#1074） */
     record SellerBillJson(
             String billNo,
             String sellerId,
@@ -102,7 +109,8 @@ class SellerSettlementAdminController {
             String closeReason,
             int heldOrders,
             Instant createdAt,
-            String payoutError) {}
+            String payoutError,
+            List<String> payMethods) {}
 
     /**
      * @param available 本站点能否经渠道转账
@@ -337,14 +345,24 @@ class SellerSettlementAdminController {
                 write(() -> ops.createBill(id(sellerId), operator), b -> audit("create", b, null), http), new Names());
     }
 
-    @Operation(operationId = "sellerBillPay", summary = "登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD")
+    @Operation(
+            operationId = "sellerBillPay",
+            summary = "登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD；中国站入驻商家只能转账，409 SETTLE_BILL_TRANSFER_ONLY")
     @PostMapping("/bills/{billNo}/pay")
     @RequirePermission(Permissions.SETTLEMENT_SELLER)
     SellerBillJson payBill(@PathVariable String billNo, @RequestBody PayBillRequest req, HttpServletRequest http) {
         long operator = operator(http);
         return json(
                 write(
-                        () -> ops.payBill(billNo, req.paidOn(), req.reference(), operator),
+                        () -> {
+                            SellerSettlementApi.BillView b =
+                                    ops.payBill(billNo, req.paidOn(), req.reference(), operator);
+                            // 在事务里，抛出就回滚
+                            if (!payMethods(new Names().modeOf(b.sellerId())).contains(RECORD)) {
+                                throw new BizException(SettlementError.SETTLE_BILL_TRANSFER_ONLY);
+                            }
+                            return b;
+                        },
                         b -> audit("pay", b, null),
                         http),
                 new Names());
@@ -609,14 +627,23 @@ class SellerSettlementAdminController {
 
     /** 一次请求内缓存商家名；商家已不存在时显示空名。 */
     private final class Names {
-        private final Map<Long, String> cache = new HashMap<>();
+        private final Map<Long, Optional<MerchantApi.SellerView>> cache = new HashMap<>();
 
         String of(long sellerId) {
+            return seller(sellerId).map(MerchantApi.SellerView::name).orElse("");
+        }
+
+        /** 商家已删除时为空。 */
+        CooperationMode modeOf(long sellerId) {
+            return seller(sellerId).map(MerchantApi.SellerView::cooperationMode).orElse(null);
+        }
+
+        private Optional<MerchantApi.SellerView> seller(long sellerId) {
             return cache.computeIfAbsent(sellerId, id -> {
                 try {
-                    return merchants.getSeller(id).name();
+                    return Optional.of(merchants.getSeller(id));
                 } catch (BizException e) {
-                    return "";
+                    return Optional.empty();
                 }
             });
         }
@@ -658,7 +685,18 @@ class SellerSettlementAdminController {
                 b.closeReason(),
                 b.heldOrders(),
                 b.createdAt(),
-                b.payoutError());
+                b.payoutError(),
+                payMethods(names.modeOf(b.sellerId())));
+    }
+
+    /**
+     * 中国站入驻商家的货款冻结在他自己的微信支付账户里，只能转账解冻，再登记线下付款就付了两次；联营商家没有渠道账户，只能线下付。
+     */
+    private static List<String> payMethods(CooperationMode mode) {
+        if (!SiteContext.chinaSite()) {
+            return List.of(TRANSFER, RECORD);
+        }
+        return List.of(mode == CooperationMode.MARKETPLACE ? TRANSFER : RECORD);
     }
 
     private static SellerAdjustmentJson json(OpsSettlementApi.AdjustmentView a, Names names) {

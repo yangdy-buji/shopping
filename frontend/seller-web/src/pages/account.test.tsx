@@ -81,6 +81,12 @@ describe("首页", () => {
     expect((await screen.findByRole("link", { name: "去设置" })).getAttribute("href")).toBe("/shipping");
   });
 
+  it("没开通收款时提醒去开通", async () => {
+    serve(session(), { path: `${api}/home`, body: { shippingReady: true, paymentReady: false } });
+    renderPage(<HomePage />);
+    expect(await screen.findByText("还没有开通微信支付收款，现在不能上架商品")).toBeTruthy();
+  });
+
   it("入驻还没通过时只引导填资料", async () => {
     serve(session({ sellerStatus: "ONBOARDING", permissions: [PERM.PROFILE] }), { path: `${api}/home`, body: {} });
     renderPage(<HomePage />);

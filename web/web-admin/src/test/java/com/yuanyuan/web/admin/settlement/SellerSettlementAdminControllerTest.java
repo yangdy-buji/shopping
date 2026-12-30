@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,8 @@ import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.model.CooperationMode;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.payment.api.SellerPayoutApi;
@@ -22,6 +26,7 @@ import com.yuanyuan.settlement.api.OpsSettlementApi;
 import com.yuanyuan.settlement.api.SellerBillPayoutApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi;
 import com.yuanyuan.settlement.api.SellerSettlementApi.BillView;
+import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.settlement.SellerSettlementAdminController.CreateAdjustmentRequest;
@@ -34,6 +39,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -101,6 +107,31 @@ class SellerSettlementAdminControllerTest {
         assertThat(a.getValue().action()).isEqualTo("settlement:bill:pay");
         assertThat(a.getValue().sellerId()).isEqualTo(9L);
         assertThat(a.getValue().detail()).containsEntry("netAmount", "72.00").containsEntry("payReference", "BANK-1");
+    }
+
+    /** 中国站入驻商家的货款在他自己的微信账户里，只能转账；联营商家只能线下付（iteration-5 #1074）。 */
+    @Test
+    void onTheChinaSiteEachSellerHasOneWayToBePaid() {
+        when(txm.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(ops.payBill(any(), any(), any(), anyLong())).thenReturn(bill("PAID"));
+        PayBillRequest req = new PayBillRequest(LocalDate.of(2026, 12, 1), "BANK-1");
+        var http = DropshipCostAdminControllerTest.admin();
+        seller(9, CooperationMode.MARKETPLACE);
+        assertThat(controller.payBill("SB1", req, http).payMethods()).containsExactly("TRANSFER", "RECORD");
+        try (MockedStatic<SiteContext> site = mockStatic(SiteContext.class, CALLS_REAL_METHODS)) {
+            site.when(SiteContext::chinaSite).thenReturn(true);
+            assertThatThrownBy(() -> controller.payBill("SB1", req, http))
+                    .isInstanceOfSatisfying(
+                            BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(SettlementError.SETTLE_BILL_TRANSFER_ONLY));
+            verify(txm).rollback(any());
+            seller(9, CooperationMode.CONSIGNMENT);
+            assertThat(controller.payBill("SB1", req, http).payMethods()).containsExactly("RECORD");
+        }
+    }
+
+    private void seller(long id, CooperationMode mode) {
+        when(merchants.getSeller(id)).thenReturn(new MerchantApi.SellerView(id, "Acme", "BRAND", "ACTIVE", mode));
     }
 
     @Test

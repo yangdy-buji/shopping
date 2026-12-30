@@ -72,6 +72,8 @@ afterEach(() => {
 describe("微信支付工具", () => {
   it("选项、提交体与扫码链接", () => {
     expect(wechatOffered(CN_OPTIONS)).toBe(true);
+    // 入驻商家的订单走另一条收款渠道，付款步骤一样（iteration-5 #1074）
+    expect(wechatOffered([{ method: "WECHAT_PAY", provider: "wechatpay-ecommerce" }])).toBe(true);
     expect(wechatOffered([{ method: "WECHAT_PAY", provider: "other" }])).toBe(false);
     expect(wechatOffered(null)).toBe(false);
     expect(cardOffered(CN_OPTIONS)).toBe(false);
@@ -172,6 +174,16 @@ describe("微信扫码：刷新可恢复与轮询上限", () => {
     expect(window.history.length).toBe(before);
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("付完款离开二维码时不报错：新版 Chrome 的 scrollTo 返回 Promise", () => {
+    vi.stubGlobal("scrollTo", vi.fn(() => Promise.resolve()));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { unmount } = render(<WechatQrPanel codeUrl={QR.value} parent="P6" onDone={vi.fn()} />);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(unmount).not.toThrow();
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   it("轮询到上限后停止查询，收起二维码，提示可能已过期并给出查看结果与重新支付入口", async () => {

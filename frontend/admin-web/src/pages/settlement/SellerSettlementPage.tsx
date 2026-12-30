@@ -255,7 +255,7 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
   const transfer = async (r: SellerBill) => {
     try {
       const b = await api.transferBill(r.billNo ?? "");
-      if (b.payoutError) message.error(t("上次转账被拒：{{reason}}", { reason: payoutError(b.payoutError) }));
+      if (b.payoutError && b.status !== "PAYING") message.error(t("上次转账被拒：{{reason}}", { reason: payoutError(b.payoutError) }));
       else message.success(t("已提交转账"));
     } catch (e) {
       message.error(errorMessage(e, t("操作失败")));
@@ -318,7 +318,7 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
             render: (_, r) =>
               canWrite && r.status === "CREATED" ? (
                 <Space>
-                  <Popconfirm
+                  {r.payMethods?.includes("TRANSFER") && <Popconfirm
                     title={china ? t("把 {{amount}} 结算给商家？", { amount: fmt(r.netAmount) }) : t("把 {{amount}} 转到商家的 Stripe 账户？", { amount: fmt(r.netAmount) })}
                     description={china ? t("平台分走服务费，其余货款解冻到商家的微信支付账户，立即执行，不能撤回。") : t("从平台的 Stripe 余额转出，立即执行。")}
                     onConfirm={() => transfer(r)}
@@ -327,10 +327,10 @@ function BillsTab({ canWrite }: { canWrite: boolean }) {
                     <Button size="small" type="primary" disabled={(r.heldOrders ?? 0) > 0}>
                       {t("转账")}
                     </Button>
-                  </Popconfirm>
-                  <Button size="small" disabled={(r.heldOrders ?? 0) > 0} onClick={() => setPaying(r)}>
+                  </Popconfirm>}
+                  {r.payMethods?.includes("RECORD") && <Button size="small" disabled={(r.heldOrders ?? 0) > 0} onClick={() => setPaying(r)}>
                     {t("登记付款")}
-                  </Button>
+                  </Button>}
                   <Button size="small" danger onClick={() => setVoiding(r)}>
                     {t("作废")}
                   </Button>

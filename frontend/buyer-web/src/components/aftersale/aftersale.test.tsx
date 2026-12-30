@@ -615,6 +615,13 @@ describe("售后列表与详情", () => {
     expect((await screen.findByTestId("pickup-hint")).textContent).toContain("booking a courier pickup");
   });
 
+  it("自己寄回时显示寄到哪里", async () => {
+    const returnAddress = { name: "Li Lei", phone: "13800000000", country: "CN", region: "浙江省", city: "杭州市", line1: "文一路 1 号" };
+    serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail({ returnShipment: { method: "BUYER_SELF" }, returnAddress }) });
+    render(<ReturnDetailView aftersaleNo="AS1" />);
+    expect((await screen.findByTestId("return-address")).textContent).toBe("Send it to: Li Lei，浙江省 杭州市 文一路 1 号 13800000000");
+  });
+
   it("已取消且未寄出：不列退款与作废面单；有扣减时展示验收说明（买家自测 2026-12-18）", async () => {
     serve({ path: "/api/buyer/v1/aftersales/AS1", body: detail({ summary: { ...detail().summary, status: "CLOSED" }, actions: [] }) });
     render(<ReturnDetailView aftersaleNo="AS1" />);

@@ -52,6 +52,15 @@ export function HomePage() {
           description={canShip ? <Link to="/shipping">{t("去设置")}</Link> : t("请店长或仓库同事设置。")}
         />
       )}
+      {!onboarding && d?.paymentReady === false && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={t("还没有开通微信支付收款，现在不能上架商品")}
+          description={canProfile ? <Link to="/settlement">{t("去开通")}</Link> : t("请店长开通。")}
+        />
+      )}
       {!onboarding && (
         <Row gutter={[16, 16]}>
           {cards

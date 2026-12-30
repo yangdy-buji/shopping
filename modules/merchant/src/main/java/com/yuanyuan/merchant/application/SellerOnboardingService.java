@@ -384,6 +384,14 @@ class SellerOnboardingService implements SellerOnboardingApi {
     }
 
     @Override
+    public Optional<SellerAddress> returnAddress(long sellerId) {
+        SellerRow seller = sellers.selectById(sellerId);
+        return seller == null || !THIRD_PARTY.equals(seller.type)
+                ? Optional.empty()
+                : approved(sellerId).map(r -> sensitive(r).returnAddress());
+    }
+
+    @Override
     public Optional<String> licenseFile(long sellerId) {
         SellerRow seller = sellers.selectById(sellerId);
         if (!SiteContext.chinaSite()

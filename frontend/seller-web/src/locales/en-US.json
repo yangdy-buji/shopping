@@ -216,7 +216,7 @@
   "已拒绝": "Rejected",
   "已拒绝，理由已发给买家": "Rejected. The reason was sent to the buyer.",
   "已拦截": "Stopped",
-  "已提交审核，可以先设置售价和库存": "Submitted for review. You can set the price and stock now.",
+  "已提交审核，通过后再设置售价和库存": "Submitted for review. You can set the price and stock after it is approved.",
   "已提交，不会退款": "Submitted. No refund will be made.",
   "已提交，平台审核后生效": "Submitted. It takes effect after review.",
   "已提交，等微信支付审核": "Submitted. WeChat Pay will review it",
@@ -542,7 +542,7 @@
   "退货退款": "Return and refund",
   "退运费": "Shipping refund",
   "送达太晚": "Arrived too late",
-  "选“不用寄回”会直接退款。寄回时，买家寄到你的发货地址。": "\"No return needed\" refunds right away. Otherwise the buyer ships it to your ship-from address.",
+  "选“不用寄回”会直接退款。寄回时，买家寄到店铺资料里的退货地址。": "\"No return needed\" refunds right away. Otherwise the buyer ships it to the return address in your store profile.",
   "选择发票 PDF": "Choose invoice PDF",
   "邀请员工": "Invite staff",
   "邀请邮件已发出": "Invitation sent",
@@ -575,5 +575,8 @@
   "验收退货": "Inspect return",
   "验证码": "Code",
   "验证码没有发出，请重试": "The code was not sent. Please try again.",
-  "高于平台允许的最高价": "Above the highest price the platform allows"
+  "高于平台允许的最高价": "Above the highest price the platform allows",
+  "通过后就可以设置售价和库存": "You can set the price and stock after approval",
+  "还没有开通微信支付收款，现在不能上架商品": "WeChat Pay is not set up yet, so products can't go on sale",
+  "请店长开通。": "Ask the store owner to set it up."
 }

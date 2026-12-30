@@ -169,7 +169,7 @@ function NewProductForm() {
     };
     const text = JSON.stringify(body);
     if (lastSubmit.current?.body !== text) lastSubmit.current = { body: text, key: newIdempotencyKey() };
-    const r = await submit(() => sellerApi.submitProduct(body, lastSubmit.current!.key), t("已提交审核，可以先设置售价和库存"));
+    const r = await submit(() => sellerApi.submitProduct(body, lastSubmit.current!.key), t("已提交审核，通过后再设置售价和库存"));
     if (r) navigate(r.value.offerIds?.length === 1 ? `/products/${r.value.offerIds[0]}` : "/products");
   };
 

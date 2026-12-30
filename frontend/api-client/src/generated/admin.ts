@@ -9360,7 +9360,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD */
+        /** 登记线下付款并记账；单里有订单被暂停时 409 SETTLE_BILL_ON_HOLD；中国站入驻商家只能转账，409 SETTLE_BILL_TRANSFER_ONLY */
         post: operations["sellerBillPay"];
         delete?: never;
         options?: never;
@@ -18397,6 +18397,7 @@ export interface components {
             otherFee?: components["schemas"]["MoneyJson"];
             /** Format: date */
             paidOn?: string;
+            payMethods?: string[];
             payReference?: string;
             payoutError?: string;
             /** Format: date */
@@ -19250,6 +19251,7 @@ export interface components {
             resultProductId?: string;
             reviewNote?: string;
             sellerId?: string;
+            sellerName?: string;
             /** @enum {string} */
             status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
             submissionId?: string;

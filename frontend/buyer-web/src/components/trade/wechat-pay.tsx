@@ -41,9 +41,12 @@ export function keepRepayUrl(parent: string): void {
   window.history.replaceState(window.history.state, "", repayHref(parent));
 }
 
-/** 收银台选项里有微信支付（provider = wechatpay）。 */
+/** 中国站的微信支付渠道：wechatpay 收平台自营的钱，wechatpay-ecommerce 收入驻商家的钱（iteration-5 #1074），付款步骤一样。 */
+const WECHAT_PROVIDERS = ["wechatpay", "wechatpay-ecommerce"];
+
+/** 收银台选项里有微信支付。 */
 export function wechatOffered(options: { method?: string; provider?: string }[] | null | undefined): boolean {
-  return (options ?? []).some((o) => o?.method === "WECHAT_PAY" && o?.provider === "wechatpay");
+  return (options ?? []).some((o) => o?.method === "WECHAT_PAY" && WECHAT_PROVIDERS.includes(o?.provider ?? ""));
 }
 
 /** 收银台选项里有卡（选项未加载时按有卡处理，与原行为一致）。 */
@@ -161,7 +164,10 @@ export function WechatQrPanel({
   const [expired, setExpired] = useState(false);
 
   // 在结算页原地换出来，滚动位置还停在付款方式处，二维码会在屏幕外：回到顶部
-  useEffect(() => window.scrollTo(0, 0), []);
+  // 要加花括号：新版 Chrome 的 scrollTo 返回 Promise，直接返回会被 React 当成清理函数调用，付完款离开时整页报错
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

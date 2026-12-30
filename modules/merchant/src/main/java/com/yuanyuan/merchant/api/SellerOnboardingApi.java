@@ -31,6 +31,9 @@ public interface SellerOnboardingApi {
     /** 向买家公示的商家信息，取最近一次审核通过的资料；自营与没通过审核的为空（#1069）。 */
     Optional<SellerDisclosure> disclosure(long sellerId);
 
+    /** 买家自己寄回退货时寄到哪里，取最近一次审核通过的资料；自营与没通过审核的为空（#1074）。 */
+    Optional<SellerAddress> returnAddress(long sellerId);
+
     /** 营业执照文件的存储键，取最近一次审核通过的资料；只有中国站公示，其他为空（#1073）。 */
     Optional<String> licenseFile(long sellerId);
 

@@ -32,6 +32,9 @@ public enum SettlementError implements ErrorCode {
     SETTLE_BILL_STATE(ErrorCategory.CONFLICT, "This settlement bill can no longer be changed."),
     /** 没有可出账的清分，或净额不为正（留到下期抵扣）。 */
     SETTLE_BILL_EMPTY(ErrorCategory.CONFLICT, "There is nothing to pay out for this seller."),
+    /** 货款冻结在商家的渠道账户里，只能转账，不能登记线下付款（#1074）。 */
+    SETTLE_BILL_TRANSFER_ONLY(
+            ErrorCategory.CONFLICT, "This seller is paid by transfer. Don't record an offline payment."),
     /** 出账后又有订单发起售后或拒付：先作废重新出账，免得把钱付出去。 */
     SETTLE_BILL_ON_HOLD(ErrorCategory.CONFLICT, "Some orders in this bill are now on hold."),
     SETTLE_ADJUSTMENT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Adjustment not found."),
