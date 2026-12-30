@@ -15,6 +15,9 @@ public final class PhoneNumbers {
 
     private static final Pattern SEPARATORS = Pattern.compile("[\\s\\-().]");
     private static final Pattern CN_NATIONAL = Pattern.compile("^1[3-9]\\d{9}$");
+    /** 142 号段工信部没有分配给任何运营商：只给测试账号用（cn-#157）。 */
+    private static final Pattern CN_TEST = Pattern.compile("^\\+86142\\d{8}$");
+
     private static final Pattern E164 = Pattern.compile("^\\+[1-9]\\d{6,14}$");
 
     private PhoneNumbers() {}
@@ -36,6 +39,11 @@ public final class PhoneNumbers {
             return CN_NATIONAL.matcher(national).matches() ? "+86" + national : null;
         }
         return E164.matcher(p).matches() ? p : null;
+    }
+
+    /** 是否测试账号专用号段（E.164，cn-#157）：没有真实机主，不发短信、不能用短信登录或找回密码。 */
+    public static boolean isTestNumber(String e164) {
+        return e164 != null && CN_TEST.matcher(e164).matches();
     }
 
     /** 掩码：中国大陆号码 {@code 138****8000}，其他号码只留最后 4 位。 */

@@ -6,6 +6,16 @@ import org.junit.jupiter.api.Test;
 
 class PhoneNumbersTest {
 
+    /** 142 号段没有分配给运营商，只给测试账号用（cn-#157）。 */
+    @Test
+    void onlyThe142RangeIsForTestAccounts() {
+        assertThat(PhoneNumbers.isTestNumber(PhoneNumbers.normalize("14200000000", true)))
+                .isTrue();
+        assertThat(PhoneNumbers.isTestNumber("+8613800138000")).isFalse();
+        assertThat(PhoneNumbers.isTestNumber("+14200000000")).isFalse();
+        assertThat(PhoneNumbers.isTestNumber(null)).isFalse();
+    }
+
     @Test
     void chinaSiteAcceptsMainlandMobilesOnly() {
         assertThat(PhoneNumbers.normalize("13800138000", true)).isEqualTo("+8613800138000");

@@ -64,6 +64,9 @@ class UserAccounts {
     /** 微信登录首次绑定手机号注册的来源（中国站 cn-#28）。 */
     static final String SOURCE_WECHAT = "WECHAT";
 
+    /** 一次性命令新建的测试账号（中国站 cn-#157）。 */
+    static final String SOURCE_TEST = "TEST";
+
     /** 支付宝登录首次绑定手机号注册的来源（中国站 cn-#122）。 */
     static final String SOURCE_ALIPAY = "ALIPAY";
 

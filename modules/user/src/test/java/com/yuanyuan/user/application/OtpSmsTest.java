@@ -62,6 +62,15 @@ class OtpSmsTest {
                 challenges, jdbc, limiter, notifications, keys, risk, quota, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    /** 测试账号号段没有机主（cn-#157）：不发短信，也不占风控与短信限量。 */
+    @Test
+    void neverTextsTheTestAccountRange() {
+        assertThatThrownBy(() -> otp.sendSms("+8614200000000", "RESET_PASSWORD", "1.1.1.1", "dev", 7L, null))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo(UserError.AUTH_OTP_SEND_FAILED.code()));
+        verifyNoInteractions(notifications, quota, risk, challenges);
+    }
+
     @Test
     void sendsAnSmsChallengeKeyedByThePhoneHash() {
         when(notifications.sendNow(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));

@@ -247,3 +247,7 @@
 ## 电脑网页微信扫码（cn-#129）
 - `WechatAuthApi` 加 app `web`、`bindByPassword`（已有账号的密码确认，不开事务：密码错的计次要落库）、`link(userId, cmd)`（账户页绑定，必须有 unionid）；与小程序共用绑定令牌和 `user_identity`（WECHAT）
 - 测试 `WechatAuthServiceTest`；整链 app `CnSiteIntegrationTest#wechatScanSignsInAfterLinkingAPhoneOnceAndCanBeLinkedFromTheAccount`
+
+## 测试账号（cn-#157）
+- `TestAccountApi.save`（`TestAccountService`）：只由 app 的命令角色 `test-account` 调用，只接受 142 号段（`PhoneNumbers.isTestNumber`）；`OtpService.sendSms` 对该号段一律不发
+- 测试 `TestAccountServiceTest`、`OtpSmsTest`；整链 app `CnSiteIntegrationTest#testAccountSignsInByPasswordAndNeverGetsATextMessage`

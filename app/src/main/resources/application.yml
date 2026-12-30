@@ -978,3 +978,16 @@ spring:
     enabled: false
 shop:
   role: site-init
+
+---
+# test-account 角色：新建或重设中国站测试账号的一次性命令（变更 cn-#157，scripts/cn/test-account.sh），从标准输入读手机号与密码，完成后退出
+spring:
+  config:
+    activate:
+      on-profile: test-account
+  main:
+    web-application-type: none
+  flyway:
+    enabled: false
+shop:
+  role: test-account
