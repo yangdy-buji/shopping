@@ -207,6 +207,7 @@ public interface ChannelLogisticsApi {
      * @param hazmatClass 如 LITHIUM_ION_CONTAINED，无为空
      * @param labelRemark 面单备注（配送备注，按承运商限长截断）
      * @param courierPickup 下单时通知快递员上门取件（契约 1.3，cn-#119）；不支持的提供方忽略
+     * @param goodsName 面单上的托寄物名称（契约 1.5，cn-#162）；为空时用提供方的缺省名称
      */
     record ShipmentOptions(
             boolean signature,
@@ -214,11 +215,12 @@ public interface ChannelLogisticsApi {
             String hazmatClass,
             boolean poBox,
             String labelRemark,
-            boolean courierPickup) {
+            boolean courierPickup,
+            String goodsName) {
 
         public ShipmentOptions(
                 boolean signature, Money insuranceAmount, String hazmatClass, boolean poBox, String labelRemark) {
-            this(signature, insuranceAmount, hazmatClass, poBox, labelRemark, false);
+            this(signature, insuranceAmount, hazmatClass, poBox, labelRemark, false, null);
         }
     }
 

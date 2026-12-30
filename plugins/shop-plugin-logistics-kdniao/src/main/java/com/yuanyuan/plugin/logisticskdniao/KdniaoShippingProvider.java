@@ -140,7 +140,7 @@ public class KdniaoShippingProvider implements ShippingProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "快递鸟", "1.3", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "快递鸟", "1.5", CAPABILITIES);
     }
 
     /** 用户 ID 与 ApiKey 齐全才 UP（不访问快递鸟）。 */
@@ -224,7 +224,14 @@ public class KdniaoShippingProvider implements ShippingProvider {
                 body.put("EndDate", KdniaoCodec.ACK_TIME.format(slot[1]));
             }
             ArrayNode goods = body.putArray("Commodity");
-            goods.addObject().put("GoodsName", ctx.setting("goods-name").orElse("商品"));
+            // 平台给的商品名（cn-#162），去掉接口不允许的字符后为空时用参数
+            String goodsName = d.options() == null || d.options().goodsName() == null
+                    ? ""
+                    : KdniaoCodec.clean(d.options().goodsName()).strip();
+            goods.addObject()
+                    .put(
+                            "GoodsName",
+                            goodsName.isEmpty() ? ctx.setting("goods-name").orElse("商品") : goodsName);
             body.put("Quantity", 1);
             BigDecimal kg =
                     d.parcel() == null ? null : KdniaoCodec.kg(d.parcel().weightOz());

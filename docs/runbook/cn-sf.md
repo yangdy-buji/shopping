@@ -70,7 +70,7 @@
 | 打单的快件产品（缺省同查时效的产品） | `SF_EXPRESS_TYPE` |
 | 退货上门取件的快件产品（缺省同发货） | `SF_RETURN_EXPRESS_TYPE` |
 | 面单模板（去掉末尾“_顾客编码”，缺省 `fm_76130_standard`，76×130 毫米） | `SF_LABEL_TEMPLATE` |
-| 面单上的托寄物名称（缺省“商品”） | `SF_GOODS_NAME` |
+| 面单上的托寄物名称：平时印商品标题（最多 20 字，多种商品加“等 N 种”，cn-#162），没有标题时才用它（缺省“商品”） | `SF_GOODS_NAME` |
 | 网关（缺省按环境选；填了就只发到这里） | `SF_BASE_URL` |
 
 - 生产地址缺省 `https://sfapi.sf-express.com/std/service`（控制台显示的地址）。公开文档写的是 bspgw，需要时用 `SF_BASE_URL` 改。

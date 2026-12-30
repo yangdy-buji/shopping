@@ -58,7 +58,7 @@
         <configuration>
           <pluginType>connector</pluginType>
           <spiRequires>
-            <spiRequire>shop-spi-logistics:[1.3,2.0)</spiRequire>
+            <spiRequire>shop-spi-logistics:[1.5,2.0)</spiRequire>
           </spiRequires>
           <!-- 物流不是关键能力：包加载失败时打单报渠道不可用（履约进重试与待办），地址校验跳过，应用照常启动 -->
           <critical>false</critical>

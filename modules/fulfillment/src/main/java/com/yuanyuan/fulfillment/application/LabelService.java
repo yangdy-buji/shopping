@@ -25,6 +25,7 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageInput;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageLine;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ClaimStatus;
+import com.yuanyuan.fulfillment.domain.GoodsNames;
 import com.yuanyuan.fulfillment.domain.LabelFailures;
 import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
@@ -281,7 +282,8 @@ class LabelService {
                 plan.packaging(),
                 plan.weightOz(),
                 d.shipRemark,
-                check.poBox());
+                check.poBox(),
+                GoodsNames.of(plan.lines().keySet().stream().map(i -> i.title).toList()));
     }
 
     record AddressCheck(LabelFailReason failure, boolean poBox, Boolean residential) {}
