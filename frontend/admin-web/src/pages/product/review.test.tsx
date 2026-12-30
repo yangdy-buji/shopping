@@ -45,7 +45,7 @@ describe("商品审核", () => {
   it("展开后看得到商家、类目名、图片、卖点和重量", async () => {
     serve(
       { path: "/api/admin/v1/product-reviews/submissions", body: submissions },
-      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "2138074670094630913", name: "Air conditioners" }] },
+      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "1", name: "Home", children: [{ categoryId: "2138074670094630913", name: "Air conditioners" }] }] },
       { path: "/api/admin/v1/catalog/brands", body: [] },
     );
     renderPage(<ReviewPage />);

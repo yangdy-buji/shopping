@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Image, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { catalogApi, reviewApi, type BrandAuthItem, type OfferItem, type SubmissionItem } from "../../api";
+import { categoryNames } from "./categoryNames";
 import { OFFER_STATUS } from "./OffersPage";
 import { t } from "../../i18n";
 import { useChinaSite } from "../../site";
@@ -123,7 +124,7 @@ function VariantDetail({ v }: { v: Variant }) {
 function PayloadDetail({ s }: { s: SubmissionItem }) {
   const p = parsePayload(s);
   // 名称取不到（没有权限或已删除）时显示 ID
-  const categories = useQuery({ queryKey: ["categories"], queryFn: catalogApi.categories, meta: { silentError: true }, enabled: s.type === "NEW_PRODUCT" });
+  const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, meta: { silentError: true }, staleTime: 5 * 60_000, enabled: s.type === "NEW_PRODUCT" });
   const brands = useQuery({ queryKey: ["brands"], queryFn: catalogApi.brands, meta: { silentError: true }, enabled: s.type === "NEW_PRODUCT" });
   if (!p) return <Typography.Text type="secondary">{s.payload}</Typography.Text>;
   if (s.type === "EDIT_SUGGESTION") {
@@ -144,7 +145,7 @@ function PayloadDetail({ s }: { s: SubmissionItem }) {
     <Space direction="vertical" size={12} style={{ width: "100%" }}>
       <Descriptions size="small" column={3}>
         <Descriptions.Item label={t("款名")}>{(p.familyName as string) ?? "—"}</Descriptions.Item>
-        <Descriptions.Item label={t("类目")}>{(categories.data?.find((c) => c.categoryId === categoryId)?.name ?? categoryId) || "—"}</Descriptions.Item>
+        <Descriptions.Item label={t("类目")}>{(categoryNames(categories.data).get(categoryId) ?? categoryId) || "—"}</Descriptions.Item>
         <Descriptions.Item label={t("品牌")}>{(brands.data?.find((b) => b.brandId === brandId)?.name ?? brandId) || "—"}</Descriptions.Item>
       </Descriptions>
       <Table

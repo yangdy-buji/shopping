@@ -2,19 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Form, Input, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { adminApi, catalogApi, type CategoryItem, type ListingSubmission, type SubmissionFilter } from "../../api";
+import { adminApi, catalogApi, type ListingSubmission, type SubmissionFilter } from "../../api";
+import { categoryNames } from "../product/categoryNames";
 import { CLIENT, STATUS, StatusTag } from "./listing";
 import { t } from "../../i18n";
 import { formatSiteTime } from "../../siteTime";
-
-/** 类目树展平为 id → 名称。 */
-function categoryNames(tree: CategoryItem[] = [], out = new Map<string, string>()) {
-  for (const c of tree) {
-    if (c.categoryId && c.name) out.set(c.categoryId, c.name);
-    categoryNames(c.children, out);
-  }
-  return out;
-}
 
 /** 发品 / 提交记录：全部发品协议提交（开放接口、MCP、站内助手、导入），按单号、款编号、状态、来源筛选。 */
 export function SubmissionsPage() {
