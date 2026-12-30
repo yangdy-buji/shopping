@@ -241,6 +241,7 @@ describe("门店自提（cn-#144）", () => {
     const pages = Array.from(frame.contentDocument!.querySelectorAll("section")).map((x) => x.textContent);
     expect(pages).toEqual(["余杭店A-0011 / 2", "余杭店A-0012 / 2"]);
     expect(frame.contentDocument!.querySelectorAll("svg")).toHaveLength(2);
+    expect(frame.contentDocument!.querySelector("style")?.textContent).toContain("size:76mm 130mm");
     frame.remove();
   });
 

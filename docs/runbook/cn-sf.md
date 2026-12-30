@@ -22,7 +22,7 @@
 ## 第一次切到顺丰
 1. 按“配置”填好 secrets，`SF_ENVIRONMENT=LIVE`（测试站已写在 `deploy/env/cn-staging.site.env`，环境名是 `STAGING`），重新部署。后台顺丰变成可选，就说明凭证读到了（只检查有没有填，不检查对不对）。
 2. 在顺丰控制台核对这些接口都是“已上线”（2026-12-26 前五个已上线；`RoutePushService` 等部署后再关联）。以后新建应用时：沙箱成功调用三次以上才出现“上线”，下单接口要先上线面单接口：下单 `EXP_RECE_CREATE_ORDER`、取消 `EXP_RECE_UPDATE_ORDER`、查单 `EXP_RECE_SEARCH_ORDER_RESP`、面单 `COM_RECE_CLOUD_PRINT_WAYBILLS`、路由查询 `EXP_RECE_SEARCH_ROUTES`、路由推送 `RoutePushService`。
-3. 面单模板缺省 `fm_150_standard`，100×150 毫米，与快递鸟现在的尺寸一致，控制台里已勾选。要用 76×130 毫米的纸，把 `SF_LABEL_TEMPLATE` 改成 `fm_76130_standard`（填控制台里的编码，去掉末尾的“_顾客编码”）。
+3. 面单模板缺省 `fm_76130_standard`，76×130 毫米（cn-#158），部署前要在控制台里勾选这个模板。要用 100×150 毫米的纸，把 `SF_LABEL_TEMPLATE` 改成 `fm_150_standard`（填控制台里的编码，去掉末尾的“_顾客编码”）；拣货单和自提包裹标签固定是 76×130 毫米。打印时纸张选 76×130 毫米、纵向、缩放 100%。
 4. 填推送地址（见下）。
 5. 切换后先打一单：看面单尺寸和内容、扫一次条码，再作废；作废状态变成“已退款”就是顺丰已确认取消，也可以到顺丰控制台核对。后台合并打印的第一页是拣货单，第二页才是面单。没问题再放开。
 
@@ -69,7 +69,7 @@
 | 查时效的产品（缺省 2 顺丰标快，1 顺丰特快） | `SF_BUSINESS_TYPE` |
 | 打单的快件产品（缺省同查时效的产品） | `SF_EXPRESS_TYPE` |
 | 退货上门取件的快件产品（缺省同发货） | `SF_RETURN_EXPRESS_TYPE` |
-| 面单模板（去掉末尾“_顾客编码”，缺省 `fm_150_standard`，100×150 毫米） | `SF_LABEL_TEMPLATE` |
+| 面单模板（去掉末尾“_顾客编码”，缺省 `fm_76130_standard`，76×130 毫米） | `SF_LABEL_TEMPLATE` |
 | 面单上的托寄物名称（缺省“商品”） | `SF_GOODS_NAME` |
 | 网关（缺省按环境选；填了就只发到这里） | `SF_BASE_URL` |
 

@@ -62,7 +62,7 @@ export const PICKUP_METHOD_LABELS: Record<string, string> = {
   UNCOLLECTED: t("逾期未取结案"),
 };
 
-/** 打印包裹标签：100×150 毫米，与顺丰面单同一种纸、同一台打印机；每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
+/** 打印包裹标签：76×130 毫米，与顺丰面单同一种纸、同一台打印机，顶部留出纸上预印的顺丰标志（cn-#158）；每件一张，只有门店、取货号、件序和二维码，不含买家信息。 */
 export function printLabels(label: PickupLabel, storeName: string, qrSvg: string) {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;width:0;height:0;border:0";
@@ -72,9 +72,9 @@ export function printLabels(label: PickupLabel, storeName: string, qrSvg: string
   if (!doc || !win) return;
   const style = doc.createElement("style");
   style.textContent =
-    "@page{size:100mm 150mm;margin:0}body{margin:0;font-family:sans-serif;text-align:center}" +
-    "section{box-sizing:border-box;width:100mm;height:149mm;padding:10mm 5mm;overflow:hidden;break-after:page}" +
-    "section:last-child{break-after:auto}h1{font-size:22mm;line-height:1.1;margin:3mm 0}p{margin:2mm 0;font-size:6mm}svg{width:60mm;height:60mm}";
+    "@page{size:76mm 130mm;margin:0}body{margin:0;font-family:sans-serif;text-align:center}" +
+    "section{box-sizing:border-box;width:76mm;height:129mm;padding:16mm 4mm 4mm;overflow:hidden;break-after:page}" +
+    "section:last-child{break-after:auto}h1{font-size:16mm;line-height:1.1;margin:2mm 0}p{margin:1.5mm 0;font-size:4.5mm}svg{width:45mm;height:45mm}";
   doc.head.appendChild(style);
   const total = label.packageCount ?? 1;
   for (let i = 1; i <= total; i++) {
