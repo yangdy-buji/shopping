@@ -187,11 +187,23 @@
 - `GET /invoices/{orderNo}`（含 `pdfUrl / ofdUrl`；没申请时 `INVOICE_NOT_FOUND`）、`GET /invoices`。
 - 抬头不合法返回 400 `INVOICE_TITLE_INVALID`，`details.fields` 是出错字段名数组（`name`、`taxNo`、`special`、`mobile`、`email`、`address`、`phone`、`bankName`、`bankAccount`），一次列全。注意：地址接口的 `details.fields` 是“字段 → 文案”的对象，两者形状不同。
 
-### 3.9 上传图片（评价、售后凭证、投诉证据）
+### 3.9 上传图片（评价、售后凭证、投诉证据、头像）
 
-用**预签名 PUT**：先调签发接口（`POST /reviews/media-uploads`、`POST /aftersales/evidence-uploads`、`POST /cs/complaints/evidence-uploads`）拿到上传地址、要带的请求头和 `fileKey`，再把文件内容 PUT 到那个地址，最后在业务请求里提交 `fileKey`。
+用**预签名 PUT**：先调签发接口（`POST /reviews/media-uploads`、`POST /aftersales/evidence-uploads`、`POST /cs/complaints/evidence-uploads`、`POST /account/avatar-uploads`）拿到上传地址、要带的请求头和 `fileKey`，再把文件内容 PUT 到那个地址，最后在业务请求里提交 `fileKey`。
 
 小程序里 `wx.uploadFile` 只能发 multipart POST，用不了；要读出文件内容后用 `wx.request` 发 PUT（`data` 传 ArrayBuffer，请求头照签发接口返回的带）。
+
+**头像**（cn-#160）：
+
+1. `POST /account/avatar-uploads`，传 `{ contentType, contentLength }`（压缩后的真实值）。支持 `image/jpeg`、`image/png`、`image/webp`，不超过 2 MB。返回 `{ key, uploadUrl, expiresAt, headers }`，15 分钟内有效。
+2. 把图片 PUT 到 `uploadUrl`，类型和大小必须和申请时一致。
+3. `PUT /account/profile`，`avatarUrl` 传第 1 步的 `key`。返回的 `avatarUrl` 是完整的公开地址，页面用它显示。用同一个 `key` 重试结果相同。
+
+- 服务端保存时重新编码为 JPEG，去掉拍摄信息，最长边 640 像素。地址支持四档小图。
+- `avatarUrl` 不传：头像不变。传 `""` 或 `null`：清空。传当前头像地址：不变。其他地址（外链、别人的图片、商品图）一律 400 `USER_PROFILE_INVALID`。
+- 只改头像时可以不传 `nickname`。没有头像时返回 `""`。`GET /auth/session` 不含头像。
+- 错误码：未登录 401 `COMMON_UNAUTHENTICATED`；类型不支持 415 `USER_AVATAR_TYPE_UNSUPPORTED`；超过 2 MB 413 `USER_AVATAR_TOO_LARGE`；没上传成功或不是图片 400 `USER_PROFILE_INVALID`。
+- 头像目前只返回给本人，后端不做内容审核。以后要在评价等处给别人看，先接内容审核。
 
 ### 3.10 评价、消息、个人中心
 
@@ -200,13 +212,13 @@
 | 待评价 | `GET /reviews/pending`（评价邀请目前只发邮件，不进站内信；角标用 `GET /orders/counts` 的 `toReview`） |
 | 提交、追评、我的评价 | `POST /reviews`、`POST /reviews/follow-ups`、`GET /reviews/mine` |
 | 站内信 | `GET /inbox?category=&unreadOnly=&page=&size=`（`category`：`TRANSACTIONAL` 交易物流、`MARKETING` 优惠活动）、`GET /inbox/{id}`、`GET /inbox/unread-count?category=`、`POST /inbox/read`（`{ ids }`，空为全部已读）、`POST /inbox/read-all?category=`（只标该分类，空为全部） |
-| 资料 | `GET /account/profile` → `{ userId, email, nickname, phoneMasked }`；`PUT /account/profile` 只能改昵称。手机号只下发掩码（`138****1234`） |
+| 资料 | `GET /account/profile` → `{ userId, email, nickname, phoneMasked, avatarUrl }`；`PUT /account/profile` 改昵称、头像（见 3.9）。手机号只下发掩码（`138****1234`） |
 | 收藏、足迹、到货通知 | `/account/favorites`、`/account/recent-views`、`/account/stock-alerts` |
 | 客服 | `POST /cs/cases` 提交咨询、`GET /cs/cases`、`…/replies`；客服电话与时段在 `GET /site/settings` |
 
 ## 4. 平台没有的能力
 
-拼团、积分、删除站内信（保留 180 天自动清理）、性别、服务端头像（一期不支持，客户端只存本机）、修改已提交的退货运单号。前端不要留这些入口。
+拼团、积分、删除站内信（保留 180 天自动清理）、性别、修改已提交的退货运单号。前端不要留这些入口。
 
 ## 5. 联调环境
 

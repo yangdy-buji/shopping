@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/buyer/v1/account/avatar-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 头像上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 2MB，15 分钟有效）；上传后把 key 作为 avatarUrl 提交 PUT /account/profile；类型不支持 415 USER_AVATAR_TYPE_UNSUPPORTED，超限 413 USER_AVATAR_TOO_LARGE */
+        post: operations["createAvatarUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/account/close": {
         parameters: {
             query?: never;
@@ -133,7 +150,7 @@ export interface paths {
         };
         /** 我的资料 */
         get: operations["get_1"];
-        /** 修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID */
+        /** 修改资料（昵称 1–50 字符，去首尾空白；avatarUrl 传头像上传得到的 key，不传不变，空串或 null 清空，只改头像可不传昵称；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID */
         put: operations["update_1"];
         post?: never;
         delete?: never;
@@ -3776,6 +3793,20 @@ export interface components {
             label?: string;
             value?: string;
         };
+        AvatarUploadRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+            contentType?: string;
+        };
+        AvatarUploadResponse: {
+            /** Format: date-time */
+            expiresAt?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            key?: string;
+            uploadUrl?: string;
+        };
         Banner: {
             alt?: string;
             image?: string;
@@ -5257,12 +5288,14 @@ export interface components {
             variantDimensions?: components["schemas"]["Dimension"][];
         };
         ProfileResponse: {
+            avatarUrl?: string;
             email?: string;
             nickname?: string;
             phoneMasked?: string;
             userId?: string;
         };
         ProfileUpdateRequest: {
+            avatarUrl?: string;
             nickname?: string;
         };
         PromotionDetailResponse: {
@@ -6030,6 +6063,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createAvatarUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AvatarUploadResponse"];
+                };
+            };
+        };
+    };
     close: {
         parameters: {
             query?: never;

@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +53,7 @@ class BuyerService implements BuyerApi {
     private final AddressVerifier verifier;
     private final ShippingZoneQueryApi zones;
     private final GeoRegionApi geo;
+    private final BuyerAvatars avatars;
     private final Clock clock;
     /** 站点国家（启动时由环境后处理器写入 SiteContext，早于本 Bean 创建）；单测可直接指定。 */
     private final String siteCountry;
@@ -63,10 +65,12 @@ class BuyerService implements BuyerApi {
             AddressVerifier verifier,
             ShippingZoneQueryApi zones,
             GeoRegionApi geo,
+            BuyerAvatars avatars,
             Clock clock) {
-        this(users, addresses, verifier, zones, geo, clock, SiteContext.country());
+        this(users, addresses, verifier, zones, geo, avatars, clock, SiteContext.country());
     }
 
+    /** 地址簿单测用：没有头像存储。 */
     BuyerService(
             UserMapper users,
             UserAddressMapper addresses,
@@ -75,11 +79,24 @@ class BuyerService implements BuyerApi {
             GeoRegionApi geo,
             Clock clock,
             String siteCountry) {
+        this(users, addresses, verifier, zones, geo, null, clock, siteCountry);
+    }
+
+    BuyerService(
+            UserMapper users,
+            UserAddressMapper addresses,
+            AddressVerifier verifier,
+            ShippingZoneQueryApi zones,
+            GeoRegionApi geo,
+            BuyerAvatars avatars,
+            Clock clock,
+            String siteCountry) {
         this.users = users;
         this.addresses = addresses;
         this.verifier = verifier;
         this.zones = zones;
         this.geo = geo;
+        this.avatars = avatars;
         this.clock = clock;
         this.siteCountry = siteCountry;
     }
@@ -91,7 +108,7 @@ class BuyerService implements BuyerApi {
             AddressVerifier verifier,
             ShippingZoneQueryApi zones,
             Clock clock) {
-        this(users, addresses, verifier, zones, null, clock, SiteContext.country());
+        this(users, addresses, verifier, zones, null, null, clock, SiteContext.country());
     }
 
     @Override
@@ -100,27 +117,40 @@ class BuyerService implements BuyerApi {
         if (u == null) {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
-        return new BuyerView(u.id, u.email, u.nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
+        return view(u, u.nickname, u.avatarUrl);
+    }
+
+    private static BuyerView view(UserRow u, String nickname, String avatarUrl) {
+        return new BuyerView(u.id, u.email, nickname, u.status, BuyerProfileRules.maskPhone(u.phone), avatarUrl);
+    }
+
+    @Override
+    public AvatarUpload createAvatarUpload(long userId, String contentType, long contentLength) {
+        return avatars.createUpload(userId, contentType, contentLength);
     }
 
     @Override
     public BuyerView updateProfile(long userId, UpdateProfileCommand cmd) {
-        if (cmd != null && cmd.avatarUrl() != null && !cmd.avatarUrl().isBlank()) {
-            throw new BizException(
-                    UserError.USER_PROFILE_INVALID,
-                    MessageText.variant(UserError.USER_PROFILE_INVALID, "avatarUnsupported"));
-        }
-        String nickname = BuyerProfileRules.normalizeNickname(cmd == null ? null : cmd.nickname());
-        BuyerProfileRules.check(nickname).ifPresent(p -> {
-            throw new BizException(
-                    UserError.USER_PROFILE_INVALID, MessageText.variant(UserError.USER_PROFILE_INVALID, p.variant()));
-        });
+        String avatar =
+                cmd == null || cmd.avatarUrl() == null ? null : cmd.avatarUrl().strip();
+        // 只改头像时可以不传昵称（手机号注册的账号可能还没有昵称）
+        boolean keepNickname = avatar != null && cmd.nickname() == null;
+        String nickname = keepNickname ? null : checkedNickname(cmd == null ? null : cmd.nickname());
         UserRow u = users.selectById(userId);
         if (u == null || BuyerStatus.CLOSED.is(u.status)) {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
-        if (nickname.equals(u.nickname)) {
-            return new BuyerView(u.id, u.email, u.nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
+        String newNickname = keepNickname ? u.nickname : nickname;
+        boolean sameAvatar = avatar == null || avatar.equals(u.avatarUrl == null ? "" : u.avatarUrl);
+        String uploadKey = sameAvatar || avatar.isEmpty() ? null : avatar;
+        String newAvatar = sameAvatar ? u.avatarUrl : uploadKey == null ? null : avatars.urlFor(userId, uploadKey);
+        // 同一个 key 重复保存（请求重试）：地址相同，不再读取已删除的上传对象
+        boolean avatarChanged = !Objects.equals(newAvatar, u.avatarUrl);
+        if (!avatarChanged && Objects.equals(newNickname, u.nickname)) {
+            return view(u, u.nickname, u.avatarUrl);
+        }
+        if (avatarChanged && uploadKey != null) {
+            avatars.publish(userId, uploadKey);
         }
         // 条件更新：WHERE version = 读到的版本且未注销，影响 0 行即冲突（总纲 §11）
         int updated = users.update(
@@ -129,13 +159,30 @@ class BuyerService implements BuyerApi {
                         .eq("id", userId)
                         .eq("version", u.version)
                         .ne("status", BuyerStatus.CLOSED.name())
-                        .set("nickname", nickname)
+                        .set("nickname", newNickname)
+                        .set(avatarChanged, "avatar_url", newAvatar)
                         .set("version", u.version + 1)
                         .set("updated_at", now()));
         if (updated == 0) {
+            // 不删刚公开的对象：并发的另一次保存可能用了同一个 key，删掉会让已保存的头像失效
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
-        return new BuyerView(u.id, u.email, nickname, u.status, BuyerProfileRules.maskPhone(u.phone));
+        if (avatarChanged) {
+            avatars.deletePublished(u.avatarUrl);
+            if (uploadKey != null) {
+                avatars.deleteUpload(uploadKey);
+            }
+        }
+        return view(u, newNickname, newAvatar);
+    }
+
+    private static String checkedNickname(String raw) {
+        String nickname = BuyerProfileRules.normalizeNickname(raw);
+        BuyerProfileRules.check(nickname).ifPresent(p -> {
+            throw new BizException(
+                    UserError.USER_PROFILE_INVALID, MessageText.variant(UserError.USER_PROFILE_INVALID, p.variant()));
+        });
+        return nickname;
     }
 
     @Override

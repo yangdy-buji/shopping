@@ -152,7 +152,7 @@
 - `BuyerAdminApi`（`application/BuyerAdminService`，web-admin 调用）：`search`（完整邮箱经 email_hash 精确匹配 / 买家 id / 状态，邮箱 `PiiMasker` 掩码）、`get`（含审计 targetType USER 的最近 20 条操作记录）、`ban`（NORMAL / FROZEN → BANNED）、`unban`（BANNED → NORMAL）：条件更新 status + version，0 行 409 `USER_BUYER_STATUS_CONFLICT`；已在目标状态幂等返回、不重复审计；原因必填 ≤ 255（`USER_BAN_REASON_REQUIRED`）；审计 `user:buyer:ban` / `user:buyer:unban` 与状态更新同一事务；**封禁在事务提交后**才 `LoginSessions.revokeAll`（提交前吊销会被并发登录绕过）
 - `AuthApi.refreshBuyerSession(userId)`：设计 refresh 的等价物（一期没有刷新令牌）。可登录返回显示名；BANNED / CLOSED / 不存在时 `revokeAll` 并返回空。调用方 web-buyer `auth/BuyerSessionRecheck`
 - 登录与会话复核共用 `domain/BuyerStatus.canSignIn`（只有 NORMAL / FROZEN 可登录）；`canBeBanned` / `canBeUnbanned`
-- `BuyerApi.updateProfile(userId, UpdateProfileCommand(nickname, avatarUrl))`：`domain/BuyerProfileRules`（去首尾空白、合并空白，1–50 码点，拒绝控制 / 格式 / 分隔 / 私用 / 未分配字符；`USER_PROFILE_INVALID` + variant）；相同不写库；条件更新 version 且未注销；avatarUrl 一期须为空（无买家通用上传）
+- `BuyerApi.updateProfile(userId, UpdateProfileCommand(nickname, avatarUrl))`：`domain/BuyerProfileRules`（去首尾空白、合并空白，1–50 码点，拒绝控制 / 格式 / 分隔 / 私用 / 未分配字符；`USER_PROFILE_INVALID` + variant）；相同不写库；条件更新 version 且未注销；头像（cn-#160）见 `application/BuyerAvatars`：私有前缀直传 → 重新编码 → 公开前缀 `assets/avatar/`，avatarUrl 传上传 key、null 不变、空串清空，换头像与注销时删旧文件；测试 `application/BuyerAvatarsTest`、app `ReviewFlowIntegrationTest#buyerAvatarOverHttp`
 - 权限点 `user:ban`（敏感），迁移 V202612226901 授客服主管（7），查看沿用 `user:read`
 - 测试：`domain/BuyerProfileAndStatusRulesTest`、`application/BuyerAdminServiceTest`；app `RiskIntegrationTest#bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn`
 - 买家封禁 / 解封（UAT E31，变更 iteration-5 #750）：状态不允许 → USER_BUYER_STATUS_CONFLICT；运营提交的版本已旧或条件更新 0 行 → COMMON_CONFLICT（数据已更新，请刷新后重试），后台据此刷新详情

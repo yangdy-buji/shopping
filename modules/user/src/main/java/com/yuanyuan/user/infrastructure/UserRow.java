@@ -16,6 +16,9 @@ public class UserRow {
     public String phone;
 
     public String nickname;
+    /** 头像公开地址（cn-#160），没有为 null。 */
+    public String avatarUrl;
+
     public String accountStatus;
     public String status;
     public String registerSource;

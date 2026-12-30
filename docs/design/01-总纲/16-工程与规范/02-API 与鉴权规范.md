@@ -50,6 +50,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 | 状态冲突、版本冲突、重复提交中 | 409 | CHECKOUT\_VERSION\_CONFLICT、AFTERSALE\_ILLEGAL\_STATE |
 | 业务规则不满足 | 422 | TRADE\_PRICE\_CHANGED、INV\_STOCK\_NOT\_ENOUGH、PROMO\_COUPON\_EXPIRED |
 | 限流 | 429 | COMMON\_RATE\_LIMITED（带 Retry-After） |
+| 上传文件超过大小 / 类型不支持（买家头像，cn-#160） | 413 / 415 | USER\_AVATAR\_TOO\_LARGE、USER\_AVATAR\_TYPE\_UNSUPPORTED |
 | 客户端版本过低（小程序 / App，中国站 cn-#28） | 426 | COMMON\_CLIENT\_UPGRADE\_REQUIRED |
 | 外部依赖不可用且无法降级 | 503 | PAY\_CHANNEL\_UNAVAILABLE |
 | 未预期异常 | 500 | COMMON\_INTERNAL（只返回 traceId） |

@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 198 个路径、215 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 199 个路径、216 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -11,7 +11,7 @@
 - [站点设置](#站点设置)（3）
 - [登录与会话](#登录与会话)（36）
 - [登录与会话（手机号、微信）](#登录与会话手机号微信)（13）
-- [账户资料](#账户资料)（4）
+- [账户资料](#账户资料)（5）
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
 - [首页、类目与搜索](#首页类目与搜索)（9）
@@ -1019,10 +1019,35 @@ string[]
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| POST | `/account/avatar-uploads` | 头像上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 2MB，15 分钟有效）；上传后把 key 作为 avatarUrl 提交 PUT /account/profile；类型不支持 415 USER_AVATAR_TYPE_UNSUPPORTED，超限 413 USER_AVATAR_TOO_LARGE |
 | POST | `/account/close` | 注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId |
 | GET | `/account/closure-check` | 注销前检查：未完结订单 / 售后、是否需要重新登录 |
 | GET | `/account/profile` | 我的资料 |
-| PUT | `/account/profile` | 修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID |
+| PUT | `/account/profile` | 修改资料（昵称 1–50 字符，去首尾空白；avatarUrl 传头像上传得到的 key，不传不变，空串或 null 清空，只改头像可不传昵称；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID |
+
+### POST /account/avatar-uploads
+
+头像上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 2MB，15 分钟有效）；上传后把 key 作为 avatarUrl 提交 PUT /account/profile；类型不支持 415 USER_AVATAR_TYPE_UNSUPPORTED，超限 413 USER_AVATAR_TOO_LARGE
+
+请求体：
+
+```ts
+{
+  contentLength?: number
+  contentType?: string
+}
+```
+
+响应：
+
+```ts
+{
+  expiresAt?: string（ISO-8601 时间）
+  headers?: { [key: string]: string }
+  key?: string
+  uploadUrl?: string
+}
+```
 
 ### POST /account/close
 
@@ -1074,6 +1099,7 @@ string[]
 
 ```ts
 {
+  avatarUrl?: string
   email?: string
   nickname?: string
   phoneMasked?: string
@@ -1083,12 +1109,13 @@ string[]
 
 ### PUT /account/profile
 
-修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID
+修改资料（昵称 1–50 字符，去首尾空白；avatarUrl 传头像上传得到的 key，不传不变，空串或 null 清空，只改头像可不传昵称；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID
 
 请求体：
 
 ```ts
 {
+  avatarUrl?: string
   nickname?: string
 }
 ```
@@ -1097,6 +1124,7 @@ string[]
 
 ```ts
 {
+  avatarUrl?: string
   email?: string
   nickname?: string
   phoneMasked?: string

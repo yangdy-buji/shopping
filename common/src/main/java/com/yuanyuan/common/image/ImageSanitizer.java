@@ -1,4 +1,4 @@
-package com.yuanyuan.product.infrastructure.review;
+package com.yuanyuan.common.image;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -19,10 +19,11 @@ import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
- * 评价图片转存前的处理（迭代 5 切片 5B，变更 iteration-5 #36）：按文件头确认 JPEG / PNG / WebP，解码后重新编码为 JPEG（最长边 ≤ 2048）。
+ * 买家上传图片公开前的处理（评价图片，变更 iteration-5 #36；头像，cn-#160）：按文件头确认 JPEG / PNG / WebP，解码后重新编码为 JPEG
+ * （最长边不超过给定值，缺省 2048）。
  * 重新编码会丢弃全部元数据（EXIF 中的 GPS 位置、设备序列号等），公开后不泄露个人信息。解码失败返回空（按不通过处理）。
  */
-public final class ReviewImageProcessor {
+public final class ImageSanitizer {
 
     static final int MAX_EDGE = 2048;
     static final long MAX_PIXELS = 40_000_000L;
@@ -31,9 +32,14 @@ public final class ReviewImageProcessor {
         ImageIO.scanForPlugins();
     }
 
-    private ReviewImageProcessor() {}
+    private ImageSanitizer() {}
 
     public static Optional<byte[]> sanitize(byte[] input) {
+        return sanitize(input, MAX_EDGE);
+    }
+
+    /** @param maxEdge 输出最长边（像素），不超过 {@link #MAX_EDGE}；原图更小时不放大 */
+    public static Optional<byte[]> sanitize(byte[] input, int maxEdge) {
         if (input == null || input.length < 12 || !knownHeader(input)) {
             return Optional.empty();
         }
@@ -42,7 +48,8 @@ public final class ReviewImageProcessor {
             if (src == null) {
                 return Optional.empty();
             }
-            double scale = Math.min(1.0, (double) MAX_EDGE / Math.max(src.getWidth(), src.getHeight()));
+            double scale =
+                    Math.min(1.0, (double) Math.min(maxEdge, MAX_EDGE) / Math.max(src.getWidth(), src.getHeight()));
             int w = Math.max(1, (int) Math.round(src.getWidth() * scale));
             int h = Math.max(1, (int) Math.round(src.getHeight() * scale));
             BufferedImage rgb = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);

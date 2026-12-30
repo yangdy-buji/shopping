@@ -637,6 +637,70 @@ class ReviewFlowIntegrationTest {
 
     // ---------------------------------------------------------------- 买家接口（真实 HTTP + 登录会话 + CSRF）
 
+    /** 买家头像（cn-#160）：签发 → 直传 → 保存 → 匿名可读且去 EXIF → 读回一致 → 清空后文件删除。 */
+    @Test
+    void buyerAvatarOverHttp() throws Exception {
+        String profile = "/api/buyer/v1/account/profile";
+        String uploads = "/api/buyer/v1/account/avatar-uploads";
+        assertThat(new Browser()
+                        .send("POST", uploads, "{\"contentType\":\"image/jpeg\",\"contentLength\":10}")
+                        .statusCode())
+                .isEqualTo(401);
+        Browser b = new Browser();
+        login(b, "avatar." + IDS.incrementAndGet() + "@example.test");
+        assertThat(json.readTree(b.send("GET", profile, null).body())
+                        .get("avatarUrl")
+                        .asString())
+                .isEmpty();
+        assertThat(b.send("POST", uploads, "{\"contentType\":\"image/gif\",\"contentLength\":10}")
+                        .statusCode())
+                .isEqualTo(415);
+        assertThat(b.send("POST", uploads, "{\"contentType\":\"image/png\",\"contentLength\":2097153}")
+                        .statusCode())
+                .isEqualTo(413);
+
+        byte[] photo = jpegWithExif();
+        HttpResponse<String> issued =
+                b.send("POST", uploads, "{\"contentType\":\"image/jpeg\",\"contentLength\":" + photo.length + "}");
+        assertThat(issued.statusCode()).as(issued.body()).isEqualTo(200);
+        JsonNode up = json.readTree(issued.body());
+        HttpResponse<String> put = anon.send(
+                HttpRequest.newBuilder(URI.create(up.get("uploadUrl").asString()))
+                        .header("Content-Type", "image/jpeg")
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(photo))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(put.statusCode()).isEqualTo(200);
+
+        HttpResponse<String> saved =
+                b.send("PUT", profile, "{\"avatarUrl\":\"" + up.get("key").asString() + "\"}");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        String url = json.readTree(saved.body()).get("avatarUrl").asString();
+        HttpRequest open = HttpRequest.newBuilder(URI.create(url)).build();
+        HttpResponse<byte[]> image = anon.send(open, HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(image.statusCode()).isEqualTo(200);
+        assertThat(new String(image.body(), java.nio.charset.StandardCharsets.ISO_8859_1))
+                .doesNotContain("Exif");
+
+        // 只改昵称的旧客户端不影响头像
+        assertThat(b.send("PUT", profile, "{\"nickname\":\"Ann\"}").statusCode())
+                .isEqualTo(200);
+        assertThat(json.readTree(b.send("GET", profile, null).body())
+                        .get("avatarUrl")
+                        .asString())
+                .isEqualTo(url);
+        assertThat(b.send("PUT", profile, "{\"avatarUrl\":\"https://example.com/a.png\"}")
+                        .statusCode())
+                .isEqualTo(400);
+
+        HttpResponse<String> cleared = b.send("PUT", profile, "{\"avatarUrl\":null}");
+        assertThat(cleared.statusCode()).as(cleared.body()).isEqualTo(200);
+        assertThat(json.readTree(cleared.body()).get("avatarUrl").asString()).isEmpty();
+        assertThat(json.readTree(cleared.body()).get("nickname").asString()).isEqualTo("Ann");
+        assertThat(anon.send(open, HttpResponse.BodyHandlers.discarding()).statusCode())
+                .isIn(403, 404);
+    }
+
     @Test
     void buyerEndpointsOverHttp() throws Exception {
         Family f = family();

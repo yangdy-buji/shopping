@@ -75,6 +75,11 @@
       <groupId>software.amazon.awssdk</groupId>
       <artifactId>url-connection-client</artifactId>
     </dependency>
+    <!-- 买家上传图片的重新编码：WebP 解码（ImageIO 插件） -->
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-webp</artifactId>
+    </dependency>
     <!-- 测试 -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
