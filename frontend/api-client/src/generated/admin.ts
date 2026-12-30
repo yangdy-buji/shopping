@@ -15802,6 +15802,7 @@ export interface components {
         };
         OrderRow: {
             bizCode?: string;
+            buyerAvatarUrl?: string;
             buyerId?: string;
             buyerMasked?: string;
             buyerNickname?: string;

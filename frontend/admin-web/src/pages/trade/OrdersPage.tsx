@@ -1,7 +1,7 @@
 import { businessDayStart, moneyText, useBusinessZone, useChinaSite } from "../../site";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
-import { Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
+import { Avatar, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
@@ -253,26 +253,26 @@ export function OrdersPage() {
   );
 }
 
-/** 买家：优先昵称，其次掩码邮箱；都没有时用 ID 后 4 位。完整 ID 在悬停提示里，可复制（变更 iteration-5 #1076）。 */
+/** 买家：头像（没有时用名字首字）与名字；名字优先昵称，其次掩码邮箱；都没有时用 ID 后 4 位。完整 ID 在悬停提示里，可复制（变更 iteration-5 #1076）。 */
 function BuyerCell({ row }: { row: OrderRow }) {
   // 收货人没有邮箱时（中国站）服务端给的是 user#<id>，太长且没有意义，不显示
   const email = row.buyerMasked?.startsWith("user#") ? undefined : row.buyerMasked;
   const name = row.buyerNickname ?? email ?? (row.buyerId ? tr("买家 {{tail}}", { tail: row.buyerId.slice(-4) }) : "—");
-  if (!row.buyerId) return <span>{name}</span>;
   return (
     <Tooltip
-      title={
+      title={row.buyerId && (
         <Typography.Text copyable={{ text: row.buyerId }} style={{ color: "inherit" }}>
           {tr("买家 ID：{{id}}", { id: row.buyerId })}
         </Typography.Text>
-      }
+      )}
     >
-      <span>{name}</span>
-      {row.buyerNickname && email ? (
+      <Space size={8}>
+        <Avatar size={28} src={row.buyerAvatarUrl || undefined} alt="">{Array.from(name)[0]?.toUpperCase()}</Avatar>
         <div>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>{email}</Typography.Text>
+          <div>{name}</div>
+          {row.buyerNickname && email ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{email}</Typography.Text> : null}
         </div>
-      ) : null}
+      </Space>
     </Tooltip>
   );
 }

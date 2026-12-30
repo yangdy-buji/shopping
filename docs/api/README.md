@@ -203,7 +203,7 @@
 - `avatarUrl` 不传：头像不变。传 `""` 或 `null`：清空。传当前头像地址：不变。其他地址（外链、别人的图片、商品图）一律 400 `USER_PROFILE_INVALID`。
 - 只改头像时可以不传 `nickname`。没有头像时返回 `""`。`GET /auth/session` 不含头像。
 - 错误码：未登录 401 `COMMON_UNAUTHENTICATED`；类型不支持 415 `USER_AVATAR_TYPE_UNSUPPORTED`；超过 2 MB 413 `USER_AVATAR_TOO_LARGE`；没上传成功或不是图片 400 `USER_PROFILE_INVALID`。
-- 头像目前只返回给本人，后端不做内容审核。以后要在评价等处给别人看，先接内容审核。
+- 头像在买家接口里只返回给本人，另外后台订单列表给工作人员看（变更 iteration-5 #1076），后端不做内容审核。以后要在评价等处给别人看，先接内容审核。
 
 ### 3.10 评价、消息、个人中心
 

@@ -90,15 +90,22 @@ class BuyerAdminService implements BuyerAdminApi {
     }
 
     @Override
-    public Map<Long, String> nicknames(Collection<Long> userIds) {
+    public Map<Long, BuyerBrief> briefs(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Map.of();
         }
         return users
-                .selectList(new QueryWrapper<UserRow>().select("id", "nickname").in("id", userIds))
+                .selectList(new QueryWrapper<UserRow>()
+                        .select("id", "nickname", "avatar_url")
+                        .in("id", userIds))
                 .stream()
-                .filter(u -> u.nickname != null && !u.nickname.isBlank())
-                .collect(Collectors.toMap(u -> u.id, u -> PiiMasker.scrub(u.nickname)));
+                .collect(Collectors.toMap(
+                        u -> u.id,
+                        u -> new BuyerBrief(PiiMasker.scrub(blankToNull(u.nickname)), blankToNull(u.avatarUrl))));
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     @Override

@@ -42297,6 +42297,9 @@
           "bizCode": {
             "type": "string"
           },
+          "buyerAvatarUrl": {
+            "type": "string"
+          },
           "buyerId": {
             "type": "string"
           },

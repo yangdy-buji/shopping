@@ -65,8 +65,9 @@ class BuyerAdminServiceTest {
     }
 
     @Test
-    void nicknamesSkipBlankOnesAndMaskContacts() {
+    void briefsMaskContactsInNicknames() {
         UserRow named = user("NORMAL", 1);
+        named.avatarUrl = "https://img.example.test/assets/avatar/a.jpg";
         UserRow phone = user("NORMAL", 1);
         phone.id = 8L;
         phone.nickname = "13812345678";
@@ -74,10 +75,13 @@ class BuyerAdminServiceTest {
         none.id = 9L;
         none.nickname = null;
         when(users.selectList(any(Wrapper.class))).thenReturn(List.of(named, phone, none));
-        var names = service.nicknames(List.of(7L, 8L, 9L));
-        assertThat(names).containsOnlyKeys(7L, 8L).containsEntry(7L, "Jane");
-        assertThat(names.get(8L)).doesNotContain("13812345678");
-        assertThat(service.nicknames(List.of())).isEmpty();
+        var briefs = service.briefs(List.of(7L, 8L, 9L));
+        assertThat(briefs.get(7L).nickname()).isEqualTo("Jane");
+        assertThat(briefs.get(7L).avatarUrl()).isEqualTo("https://img.example.test/assets/avatar/a.jpg");
+        assertThat(briefs.get(8L).nickname()).isNotBlank().doesNotContain("13812345678");
+        assertThat(briefs.get(9L).nickname()).isNull();
+        assertThat(briefs.get(9L).avatarUrl()).isNull();
+        assertThat(service.briefs(List.of())).isEmpty();
     }
 
     @Test

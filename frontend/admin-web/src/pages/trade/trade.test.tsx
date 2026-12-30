@@ -220,7 +220,7 @@ describe("交易后台", () => {
     await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=7314&detail=S1"));
   });
 
-  it("买家列优先显示昵称；没有昵称和邮箱时用 ID 后 4 位，不显示整串 ID（变更 5-#1076）", async () => {
+  it("买家列显示头像，优先显示昵称；没有昵称和邮箱时用 ID 后 4 位，不显示整串 ID（变更 5-#1076）", async () => {
     const row = page.items[0];
     serve({
       method: "POST",
@@ -228,13 +228,14 @@ describe("交易后台", () => {
       body: {
         ...page,
         items: [
-          { ...row, buyerId: "1998877665544332211", buyerNickname: "小满" },
+          { ...row, buyerId: "1998877665544332211", buyerNickname: "小满", buyerAvatarUrl: "https://img.example.test/assets/avatar/a.jpg" },
           { ...row, orderNo: "S2", buyerId: "1998877665544335678", buyerMasked: "user#1998877665544335678" },
         ],
       },
     });
-    renderPage(<OrdersPage />);
+    const { container } = renderPage(<OrdersPage />);
     expect(await screen.findByText("小满")).toBeTruthy();
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://img.example.test/assets/avatar/a.jpg");
     expect(screen.getByText("t***@example.test")).toBeTruthy();
     expect(screen.getByText("买家 5678")).toBeTruthy();
     expect(screen.queryByText(/1998877665544335678/)).toBeNull();

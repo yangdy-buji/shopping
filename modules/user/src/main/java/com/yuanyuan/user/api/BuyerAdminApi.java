@@ -20,8 +20,8 @@ public interface BuyerAdminApi {
     /** 详情（含账号相关审计记录，最近 20 条）；不存在抛 COMMON_NOT_FOUND。 */
     BuyerAdminDetail get(long userId);
 
-    /** 批量取昵称（后台订单列表，变更 iteration-5 #1076）：昵称里的邮箱、电话掩码；没有昵称（含已注销）的不在结果里。 */
-    Map<Long, String> nicknames(Collection<Long> userIds);
+    /** 批量取昵称与头像（后台订单列表，变更 iteration-5 #1076）：查不到的买家不在结果里。 */
+    Map<Long, BuyerBrief> briefs(Collection<Long> userIds);
 
     /**
      * 封禁：NORMAL / FROZEN → BANNED（条件更新 WHERE status 与 version），与审计 user:buyer:ban 同一事务；提交后吊销该买家全部会话。
@@ -51,6 +51,12 @@ public interface BuyerAdminApi {
             Instant createdAt,
             Instant lastLoginAt,
             int version) {}
+
+    /**
+     * @param nickname 昵称，其中的邮箱、电话已掩码；没有填或已注销为空
+     * @param avatarUrl 头像公开地址；没有为空。隐私政策只允许本人与处理订单、客服的工作人员看到，不要给其他买家看（没有内容审核）
+     */
+    record BuyerBrief(String nickname, String avatarUrl) {}
 
     record BuyerAdminDetail(BuyerAdminView buyer, List<BuyerAuditEntry> history) {}
 
