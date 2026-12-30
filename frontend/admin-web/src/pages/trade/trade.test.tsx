@@ -98,10 +98,10 @@ describe("交易后台", () => {
     renderPage(<OrdersPage />);
     expect(await screen.findByText("t***@example.test")).toBeTruthy();
     expect(screen.getByText("$166.21")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("父单号"), { target: { value: "P1" } });
+    fireEvent.change(screen.getByLabelText("订单号"), { target: { value: "P261230137314" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     await waitFor(() =>
-      expect(calls.some((c) => c.path === "/api/admin/v1/orders/search" && (c.body as { parentOrderNo?: string })?.parentOrderNo === "P1")).toBe(true),
+      expect(calls.some((c) => c.path === "/api/admin/v1/orders/search" && (c.body as { orderNo?: string })?.orderNo === "P261230137314")).toBe(true),
     );
 
     // 重新查询时列表先清空，等结果回来再点
@@ -156,10 +156,10 @@ describe("交易后台", () => {
     );
     renderPage(<OrdersPage />);
     expect(await screen.findByText("t***@example.test")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("父单号"), { target: { value: "P1" } });
+    fireEvent.change(screen.getByLabelText("订单号"), { target: { value: "P261230137314" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: /导出 CSV/ }).getAttribute("href")).toBe("/api/admin/v1/orders.csv?parentOrderNo=P1"),
+      expect(screen.getByRole("link", { name: /导出 CSV/ }).getAttribute("href")).toBe("/api/admin/v1/orders.csv?orderNo=P261230137314"),
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "S1" }));
@@ -207,17 +207,64 @@ describe("交易后台", () => {
       "/orders?page=3",
     );
     await screen.findByRole("button", { name: "S1" });
-    fireEvent.change(screen.getByLabelText("子单号"), { target: { value: " S1 " } });
+    fireEvent.change(screen.getByLabelText("订单号"), { target: { value: " 7314 " } });
     fireEvent.change(screen.getByLabelText("买家邮箱"), { target: { value: "buyer@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     // 页码回到第 1 页（不写进地址）；邮箱只在请求体
-    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=S1"));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=7314"));
     await waitFor(() => {
       const body = calls.filter((c) => c.path === "/api/admin/v1/orders/search").at(-1)?.body as Record<string, unknown>;
-      expect(body).toMatchObject({ orderNo: "S1", buyerEmail: "buyer@example.test", page: 1 });
+      expect(body).toMatchObject({ orderNo: "7314", buyerEmail: "buyer@example.test", page: 1 });
     });
     fireEvent.click(screen.getByRole("button", { name: "S1" }));
-    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=S1&detail=S1"));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=7314&detail=S1"));
+  });
+
+  it("买家列优先显示昵称；没有昵称和邮箱时用 ID 后 4 位，不显示整串 ID（变更 5-#1076）", async () => {
+    const row = page.items[0];
+    serve({
+      method: "POST",
+      path: "/api/admin/v1/orders/search",
+      body: {
+        ...page,
+        items: [
+          { ...row, buyerId: "1998877665544332211", buyerNickname: "小满" },
+          { ...row, orderNo: "S2", buyerId: "1998877665544335678", buyerMasked: "user#1998877665544335678" },
+        ],
+      },
+    });
+    renderPage(<OrdersPage />);
+    expect(await screen.findByText("小满")).toBeTruthy();
+    expect(screen.getByText("t***@example.test")).toBeTruthy();
+    expect(screen.getByText("买家 5678")).toBeTruthy();
+    expect(screen.queryByText(/1998877665544335678/)).toBeNull();
+  });
+
+  it("订单号少于 4 位时提示、不查询；旧链接的父单号回填到同一个输入框，再查询时并入订单号（变更 5-#1075）", async () => {
+    serve({ method: "POST", path: "/api/admin/v1/orders/search", body: page });
+    renderPage(
+      <>
+        <OrdersPage />
+        <LocationProbe />
+      </>,
+      "/orders?parentOrderNo=P261230137314",
+    );
+    await screen.findByRole("button", { name: "S1" });
+    const searches = () => calls.filter((c) => c.path === "/api/admin/v1/orders/search");
+    expect(searches().at(-1)?.body).toMatchObject({ parentOrderNo: "P261230137314" });
+    const input = screen.getByLabelText("订单号") as HTMLInputElement;
+    expect(input.value).toBe("P261230137314");
+    for (const short of ["731", "S73"]) {
+      fireEvent.change(input, { target: { value: short } });
+      fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+      expect(await screen.findByText("至少输入 4 位数字")).toBeTruthy();
+    }
+    expect(searches()).toHaveLength(1);
+    fireEvent.change(input, { target: { value: "s261230" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?orderNo=s261230"));
+    expect(searches().at(-1)?.body).toMatchObject({ orderNo: "s261230" });
+    expect((searches().at(-1)?.body as Record<string, unknown>).parentOrderNo).toBeUndefined();
   });
 
   it("订单查询按买家邮箱（放请求体）、商品与下单日期筛选；导出用解析出的买家 id，商品列显示摘要（后台验收 D3）", async () => {

@@ -18,8 +18,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -85,6 +87,18 @@ class BuyerAdminService implements BuyerAdminApi {
                 .map(a -> new BuyerAuditEntry(a.action(), a.reason(), a.accountId(), a.createdAt()))
                 .toList();
         return new BuyerAdminDetail(view(u), history);
+    }
+
+    @Override
+    public Map<Long, String> nicknames(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        return users
+                .selectList(new QueryWrapper<UserRow>().select("id", "nickname").in("id", userIds))
+                .stream()
+                .filter(u -> u.nickname != null && !u.nickname.isBlank())
+                .collect(Collectors.toMap(u -> u.id, u -> PiiMasker.scrub(u.nickname)));
     }
 
     @Override

@@ -487,7 +487,8 @@ public class OrderViews {
                 o.bizCode,
                 itemSummary,
                 List.copyOf(TradeJson.readStringMap(o.tags).keySet()),
-                o.sellerId == null ? 0 : o.sellerId);
+                o.sellerId == null ? 0 : o.sellerId,
+                o.userId == null ? 0 : o.userId);
     }
 
     static Instant instant(LocalDateTime t) {

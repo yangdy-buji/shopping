@@ -65,6 +65,22 @@ class BuyerAdminServiceTest {
     }
 
     @Test
+    void nicknamesSkipBlankOnesAndMaskContacts() {
+        UserRow named = user("NORMAL", 1);
+        UserRow phone = user("NORMAL", 1);
+        phone.id = 8L;
+        phone.nickname = "13812345678";
+        UserRow none = user("CLOSED", 1);
+        none.id = 9L;
+        none.nickname = null;
+        when(users.selectList(any(Wrapper.class))).thenReturn(List.of(named, phone, none));
+        var names = service.nicknames(List.of(7L, 8L, 9L));
+        assertThat(names).containsOnlyKeys(7L, 8L).containsEntry(7L, "Jane");
+        assertThat(names.get(8L)).doesNotContain("13812345678");
+        assertThat(service.nicknames(List.of())).isEmpty();
+    }
+
+    @Test
     void banMovesNormalToBannedAuditsAndRevokesSessionsAfterCommit() {
         when(users.selectById(7L)).thenReturn(user("NORMAL", 3));
         when(users.update(isNull(), any(Wrapper.class))).thenReturn(1);

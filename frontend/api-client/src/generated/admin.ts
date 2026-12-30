@@ -15802,7 +15802,9 @@ export interface components {
         };
         OrderRow: {
             bizCode?: string;
+            buyerId?: string;
             buyerMasked?: string;
+            buyerNickname?: string;
             /** Format: date-time */
             createdAt?: string;
             /** Format: int32 */

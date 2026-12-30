@@ -1009,6 +1009,11 @@ class TradeFlowIntegrationTest {
         assertThat(search.get("total").asLong()).isEqualTo(1);
         String orderNo = search.get("items").get(0).get("orderNo").asString();
         assertThat(search.get("items").get(0).get("buyerMasked").asString()).doesNotContain("trade.buyer@example.test");
+        assertThat(search.get("items").get(0).get("buyerId").asString())
+                .isEqualTo(String.valueOf(jdbc.sql("SELECT user_id FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(Long.class)
+                        .single()));
         JsonNode adminDetail = body(admin.get("/api/admin/v1/orders/" + orderNo));
         assertThat(adminDetail.get("status").asString()).isEqualTo("WAIT_SHIP");
         assertThat(adminDetail.get("receiver").get("zip").asString()).isEqualTo("73301");
@@ -1029,6 +1034,24 @@ class TradeFlowIntegrationTest {
         assertThat(byEmail.get("total").asLong()).isEqualTo(1);
         assertThat(byEmail.get("buyerUserId").asString()).isNotBlank();
         assertThat(byEmail.get("items").get(0).get("itemSummary").asString()).isNotBlank();
+        // 订单号一个入口（变更 iteration-5 #1075）：完整子单号、父单号、小写、后四位、S / P 加开头几位都能查到
+        for (String no : List.of(
+                orderNo,
+                paidParent,
+                " " + orderNo.toLowerCase(java.util.Locale.ROOT) + " ",
+                orderNo.substring(orderNo.length() - 4),
+                paidParent.substring(paidParent.length() - 4),
+                orderNo.substring(0, 11),
+                paidParent.substring(0, 11))) {
+            JsonNode byNo =
+                    body(admin.post("/api/admin/v1/orders/search", "{\"orderNo\":\"" + no + "\",\"size\":100}"));
+            assertThat(byNo.get("items").toString()).as(no).contains("\"" + orderNo + "\"");
+        }
+        assertThat(body(admin.post("/api/admin/v1/orders/search", "{\"orderNo\":\"S" + paidParent.substring(1) + "\"}"))
+                        .get("items")
+                        .toString())
+                .as("S 开头不查父单号")
+                .doesNotContain(paidParent);
         assertThat(body(admin.post("/api/admin/v1/orders/search", "{\"buyerEmail\":\"nobody@example.test\"}"))
                         .get("total")
                         .asLong())
