@@ -959,6 +959,7 @@
   "开启": "Turn on",
   "之后付款的订单，过了 {{n}} 分钟冷静期后，到仓库揽收截单时间由系统自动向快递公司下单，产生真实的快递运单。关掉页面也会执行。现在已有的待打单订单可能要手工打单。": "For orders paid from now on, the system buys a real carrier label at the warehouse pickup cutoff after the {{n}}-minute cooling period. This runs even when this page is closed. Orders already waiting for labels may need manual labeling.",
   "之后付款的订单，过了 {{n}} 分钟冷静期后由系统自动向快递公司下单，产生真实的快递运单。关掉页面也会执行。现在已有的待打单订单可能要手工打单。": "For orders paid from now on, the system buys a real carrier label once the {{n}}-minute cooling period ends. This runs even when this page is closed. Orders already waiting for labels may need manual labeling.",
+  "label:print（面单打印助手，能读收件地址，只单独勾选）": "label:print (label print agent; exposes shipping addresses, use on its own key)",
   "生成并打印": "Create and print",
   "面单已生成，但浏览器拦截了新窗口，请再点一次“打印面单”": "Labels were created, but the browser blocked the new window. Click \"Print labels\" again.",
   "所选发货单还没有面单，请先“批量打单”生成面单再打印": "The selected shipments have no labels yet. Use \"Batch create labels\" first, then print.",

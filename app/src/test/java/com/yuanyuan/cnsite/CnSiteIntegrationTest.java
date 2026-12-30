@@ -682,6 +682,9 @@ class CnSiteIntegrationTest {
     com.yuanyuan.fulfillment.api.SellerFulfillmentApi sellerFulfillment;
 
     @Autowired
+    com.yuanyuan.fulfillment.api.LabelPrintApi labelPrint;
+
+    @Autowired
     com.yuanyuan.inventory.api.StockApi stock;
 
     @Autowired
@@ -3628,7 +3631,22 @@ class CnSiteIntegrationTest {
                 .single();
         assertThat(new String(sealed, StandardCharsets.ISO_8859_1)).doesNotContain("%PDF");
         int beforePrint = KDNIAO_CALLS.size();
+        // 自动打印队列：领取、读面单、回报后不再出现；人工打印过的也不再排（cn-#165）
+        assertThat(labelPrint.claimNext(seller))
+                .contains(new com.yuanyuan.fulfillment.api.LabelPrintApi.PrintJob(packageNo, deliveryNo));
+        assertThat(labelPrint.claimNext(seller)).isEmpty();
+        assertThat(new String(labelPrint.label(seller, packageNo), StandardCharsets.ISO_8859_1))
+                .startsWith("%PDF");
+        labelPrint.failed(seller, packageNo);
+        assertThat(labelPrint.claimNext(seller)).isPresent();
+        labelPrint.printed(seller, packageNo);
+        assertThat(labelPrint.claimNext(seller)).isEmpty();
+        jdbc.sql(
+                        "UPDATE package SET printed_at = NULL, print_claimed_at = NULL, print_attempts = 0 WHERE package_no = :p")
+                .param("p", packageNo)
+                .update();
         String batchNo = sellerFulfillment.mergeLabelsPdf(seller, List.of(packageNo));
+        assertThat(labelPrint.claimNext(seller)).isEmpty();
         assertThat(KDNIAO_CALLS).hasSize(beforePrint);
         try (var merged = org.apache.pdfbox.Loader.loadPDF(sellerFulfillment.downloadLabelBatch(seller, batchNo))) {
             assertThat(merged.getNumberOfPages()).isEqualTo(2);

@@ -11,6 +11,7 @@ const SCOPES = [
   { value: "listing:read", label: t("listing:read（读提交记录）") },
   { value: "listing:write", label: t("listing:write（校验与提交）") },
   { value: "listing:publish", label: t("listing:publish（审核通过后自动上架）") },
+  { value: "label:print", label: t("label:print（面单打印助手，能读收件地址，只单独勾选）") },
 ];
 
 const STATUS: Record<string, { label: string; color: string }> = {

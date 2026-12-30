@@ -30,6 +30,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>product</artifactId>
     </dependency>
+    <!-- 面单打印助手（cn-#165） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
     <!-- 按 API Key 与商家限流（Redis 固定窗口） -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
