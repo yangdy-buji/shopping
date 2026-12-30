@@ -12,6 +12,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.CreateHandoverCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.HandoverView;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PrintContent;
 import com.yuanyuan.fulfillment.domain.DelayPolicy;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.HandoverBatchMapper;
@@ -186,8 +187,8 @@ class WarehouseOps {
 
     // ---------------- 合并打印 ----------------
 
-    /** 合并面单与拣货单，返回批次号（管理后台据此下载）；面单下载在事务外，只有最后的插入是一条自动提交语句。 */
-    String mergeLabels(long sellerId, List<String> packageNos, long operatorId) {
+    /** 按打印内容（面单、拣货单或两者，cn-#161）合并成一个 PDF，返回批次号（管理后台据此下载）；面单下载在事务外，只有最后的插入是一条自动提交语句。 */
+    String mergeLabels(long sellerId, List<String> packageNos, PrintContent content, long operatorId) {
         if (packageNos == null || packageNos.isEmpty() || packageNos.size() > 200) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
@@ -208,10 +209,13 @@ class WarehouseOps {
                             FulfillmentError.FUL_PACKAGE_NOT_FOUND,
                             MessageText.variant(FulfillmentError.FUL_PACKAGE_NOT_FOUND, "noPrintableLabel", no));
                 }
-                sheets.add(pickLines(p, items.getOrDefault(no, List.of())));
-                byte[] label = files.load(p);
-                try (PDDocument labelDoc = Loader.loadPDF(label)) {
-                    merger.appendDocument(out, labelDoc);
+                if (content != PrintContent.LABEL) {
+                    sheets.add(pickLines(p, items.getOrDefault(no, List.of())));
+                }
+                if (content != PrintContent.PICK_LIST) {
+                    try (PDDocument labelDoc = Loader.loadPDF(files.load(p))) {
+                        merger.appendDocument(out, labelDoc);
+                    }
                 }
             }
             ByteArrayOutputStream buf = new ByteArrayOutputStream();

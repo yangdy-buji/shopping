@@ -188,8 +188,8 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     }
 
     @Override
-    public String mergeLabelsPdf(long sellerId, List<String> packageNos) {
-        return warehouseOps.mergeLabels(sellerId, packageNos, 0L);
+    public String mergeLabelsPdf(long sellerId, List<String> packageNos, PrintContent content) {
+        return warehouseOps.mergeLabels(sellerId, packageNos, content, 0L);
     }
 
     @Override

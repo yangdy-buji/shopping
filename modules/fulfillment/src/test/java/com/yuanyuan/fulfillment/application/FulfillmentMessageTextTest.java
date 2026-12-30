@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.BatchLabelCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.FulfillmentSettingDto;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackagingPresetDto;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PrintContent;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -24,7 +25,10 @@ class FulfillmentMessageTextTest {
     @Test
     void selectionLimitsAndSettings() throws Exception {
         WarehouseOps ops = bare(WarehouseOps.class);
-        expect(() -> ops.mergeLabels(1, List.of(), 1), "Select 1 to 200 packages.", "select1To200Packages");
+        expect(
+                () -> ops.mergeLabels(1, List.of(), PrintContent.ALL, 1),
+                "Select 1 to 200 packages.",
+                "select1To200Packages");
 
         SellerFulfillmentService seller = bare(SellerFulfillmentService.class);
         expect(

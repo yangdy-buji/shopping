@@ -91,7 +91,7 @@ public class SfShippingProvider implements ShippingProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "顺丰开放平台", "1.4", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "顺丰开放平台", "1.5", CAPABILITIES);
     }
 
     /** 顾客编码、校验码、月结卡号齐全才 UP（不访问顺丰）；打单按月结，没有卡号不能用。 */

@@ -79,7 +79,7 @@ class SfShipmentTest {
                         new Parcel(new BigDecimal("35.27"), null, null, null, null),
                         direction,
                         List.of(),
-                        new ShipmentOptions(false, null, null, false, "易碎", pickup)),
+                        new ShipmentOptions(false, null, null, false, "易碎", pickup, "陶瓷马克杯")),
                 null,
                 "PDF",
                 "DL202612240001");
@@ -116,6 +116,7 @@ class SfShipmentTest {
         assertThat(m.path("isDocall").asInt()).isZero();
         assertThat(m.has("sendStartTm")).isFalse();
         assertThat(m.path("remark").asString()).isEqualTo("易碎");
+        assertThat(m.path("cargoDetails").path(0).path("name").asString()).isEqualTo("陶瓷马克杯");
         JsonNode from = m.path("contactInfoList").path(0);
         JsonNode to = m.path("contactInfoList").path(1);
         assertThat(from.path("contactType").asInt()).isEqualTo(1);

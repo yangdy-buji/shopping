@@ -52,7 +52,8 @@ class LabelPurchaser {
             String packagingOverride,
             BigDecimal weightOverrideOz,
             String remark,
-            boolean poBox) {}
+            boolean poBox,
+            String goodsName) {}
 
     record Outcome(
             CreateShipmentResult result,
@@ -160,7 +161,8 @@ class LabelPurchaser {
                         r.hazmatClass(),
                         r.poBox(),
                         r.remark(),
-                        courierPickup));
+                        courierPickup,
+                        r.goodsName()));
         return new PreparedDraft(draft, signature, insured);
     }
 

@@ -23,6 +23,7 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.LabelOutcome;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageInput;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PackageLine;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PrintContent;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.RegisterShipByCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ShipCommand;
@@ -287,23 +288,25 @@ class ShippingCenterAdminController {
         return out;
     }
 
-    record ShipMergeRequest(@NotEmpty List<String> packageNos) {}
+    /** content 不传时面单与拣货单都打（兼容旧页面）。 */
+    record ShipMergeRequest(@NotEmpty List<String> packageNos, PrintContent content) {}
 
     record ShipMergeResult(String batchNo, String downloadUrl) {}
 
-    @Operation(summary = "合并打印面单与拣货单（返回下载地址，24 小时有效；重打同样走这里）")
+    @Operation(summary = "打印面单或拣货单（content：LABEL 只面单、PICK_LIST 只拣货单、ALL 两者，缺省 ALL；返回下载地址，24 小时有效；重打同样走这里）")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @PostMapping("/labels/merge")
     ShipMergeResult merge(@Valid @RequestBody ShipMergeRequest req, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
-        String batchNo = seller.mergeLabelsPdf(SELLER, req.packageNos());
+        PrintContent content = req.content() == null ? PrintContent.ALL : req.content();
+        String batchNo = seller.mergeLabelsPdf(SELLER, req.packageNos(), content);
         tx.executeWithoutResult(s -> record(
                 http,
                 operator,
                 "fulfillment:label:print",
                 "LABEL_BATCH",
                 batchNo,
-                Map.of("packages", req.packageNos().size())));
+                Map.of("packages", req.packageNos().size(), "content", content.name())));
         return new ShipMergeResult(batchNo, "/api/admin/v1/fulfillment/label-batches/" + batchNo);
     }
 

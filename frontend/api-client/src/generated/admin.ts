@@ -3730,7 +3730,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 合并打印面单与拣货单（返回下载地址，24 小时有效；重打同样走这里） */
+        /** 打印面单或拣货单（content：LABEL 只面单、PICK_LIST 只拣货单、ALL 两者，缺省 ALL；返回下载地址，24 小时有效；重打同样走这里） */
         post: operations["merge"];
         delete?: never;
         options?: never;
@@ -18729,6 +18729,8 @@ export interface components {
             status?: string;
         };
         ShipMergeRequest: {
+            /** @enum {string} */
+            content?: "LABEL" | "PICK_LIST" | "ALL";
             packageNos: string[];
         };
         ShipMergeResult: {
