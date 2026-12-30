@@ -507,7 +507,6 @@
   "留空表示由仓库自有人员上门": "Leave empty if the warehouse's own staff do the visit",
   "笔": "orders",
   "笔数": "Orders",
-  "类目 ID": "Category ID",
   "类目 ID {{id}}": "Category ID {{id}}",
   "级": "level",
   "经济关联阈值（待财务核实）：任一州的累计销售额或笔数达到阈值即视为达到；达到“提醒比例”时标为接近阈值。": "Economic nexus thresholds (pending finance review): a state is reached when its sales or order count hits the threshold, and marked near when it hits the alert ratio.",
@@ -1235,5 +1234,15 @@
   "开票方": "Issued by",
   "商家结算：导出商家身份信息": "Seller settlement: export seller identities",
   "商家结算：导出商家收入信息": "Seller settlement: export seller income",
-  "平台": "Platform"
+  "平台": "Platform",
+  "类目": "Category",
+  "品牌": "Brand",
+  "图片": "Images",
+  "卖点": "Selling points",
+  "详情": "Details",
+  "含包装重量": "Weight with packaging",
+  "{{n}} 千克": "{{n}} kg",
+  "{{n}} 磅": "{{n}} lb",
+  "类目 ID": "Category ID",
+  "品牌 ID": "Brand ID"
 }

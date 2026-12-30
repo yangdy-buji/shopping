@@ -36,21 +36,24 @@ class SellerHomeController {
     private final OfferSellerApi offers;
     private final WarehouseAdminApi warehouses;
     private final SellerInvoiceApi invoices;
+    private final SellerPaymentGate payment;
 
     SellerHomeController(
             SellerFulfillmentApi fulfillment,
             AftersaleSellerApi aftersales,
             OfferSellerApi offers,
             WarehouseAdminApi warehouses,
-            SellerInvoiceApi invoices) {
+            SellerInvoiceApi invoices,
+            SellerPaymentGate payment) {
         this.fulfillment = fulfillment;
         this.aftersales = aftersales;
         this.offers = offers;
         this.warehouses = warehouses;
         this.invoices = invoices;
+        this.payment = payment;
     }
 
-    /** 员工没有权限看的为空；本站不开发票时 invoicesToIssue 为空。 */
+    /** 员工没有权限看的为空；本站不开发票时 invoicesToIssue 为空；paymentReady 为假时要先开通收款才能上架（#1074）。 */
     record SellerHomeJson(
             Long toShip,
             Long overdue,
@@ -58,6 +61,7 @@ class SellerHomeController {
             Long returnsToInspect,
             Long onShelf,
             Boolean shippingReady,
+            Boolean paymentReady,
             Long invoicesToIssue) {}
 
     @Operation(operationId = "sellerHome", summary = "待发货、待处理售后等数量")
@@ -79,6 +83,7 @@ class SellerHomeController {
                                 .total()
                         : null,
                 ship || product ? SellerShippingController.warehouse(warehouses, id) != null : null,
+                payment.ready(id),
                 me.permissions().contains(SellerPermissions.SETTLEMENT) && invoices.enabled()
                         ? invoices.list(id, true, null, ONE).total()
                         : null);

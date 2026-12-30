@@ -1363,6 +1363,7 @@ export interface components {
             onShelf?: number;
             /** Format: int64 */
             overdue?: number;
+            paymentReady?: boolean;
             /** Format: int64 */
             returnsToInspect?: number;
             shippingReady?: boolean;

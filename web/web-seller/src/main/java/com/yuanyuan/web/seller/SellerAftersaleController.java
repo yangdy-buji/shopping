@@ -1,5 +1,6 @@
 package com.yuanyuan.web.seller;
 
+import com.yuanyuan.aftersale.api.ActorType;
 import com.yuanyuan.aftersale.api.AftersaleDetailView;
 import com.yuanyuan.aftersale.api.AftersaleListQuery;
 import com.yuanyuan.aftersale.api.AftersaleQueue;
@@ -201,7 +202,8 @@ class SellerAftersaleController {
                         .map(l -> new SellerAftersaleLogJson(
                                 l.actorType().name(),
                                 l.action().name(),
-                                l.content(),
+                                // 系统记录的正文是内部说明（规则码、英文备注），不给商家看
+                                l.actorType() == ActorType.SYSTEM ? null : l.content(),
                                 SellerMoneyJson.of(l.proposedAmount()),
                                 l.evidenceUrls(),
                                 l.at()))

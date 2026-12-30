@@ -5,9 +5,11 @@ import static com.yuanyuan.web.admin.product.ProductAdminSupport.ids;
 import static com.yuanyuan.web.admin.product.ProductAdminSupport.optId;
 import static com.yuanyuan.web.admin.product.ProductAdminSupport.strs;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.web.auth.RequirePermission;
+import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.product.api.BrandAuthStatus;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.ContentReviewStatus;
@@ -46,11 +48,14 @@ class ProductReviewController {
     private final CatalogAdminApi catalog;
     private final ProductAdminSupport support;
     private final AdminTexts texts;
+    private final MerchantApi merchants;
 
-    ProductReviewController(CatalogAdminApi catalog, ProductAdminSupport support, AdminTexts texts) {
+    ProductReviewController(
+            CatalogAdminApi catalog, ProductAdminSupport support, AdminTexts texts, MerchantApi merchants) {
         this.catalog = catalog;
         this.support = support;
         this.texts = texts;
+        this.merchants = merchants;
     }
 
     record ReviewRequest(boolean approve, String note, String mergeIntoProductId) {}
@@ -65,16 +70,26 @@ class ProductReviewController {
             @RequestParam(required = false) SubmissionType type,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        Map<Long, String> names = new HashMap<>();
         return catalog.listSubmissions(
                         new CatalogAdminApi.SubmissionQuery(status, type, null), new PageQuery(page, size))
-                .map(SubmissionItem::of);
+                .map(s -> SubmissionItem.of(s, names.computeIfAbsent(s.sellerId(), this::sellerName)));
     }
 
     @Operation(summary = "提交详情")
     @RequirePermission(Permissions.PRODUCT_REVIEW)
     @GetMapping("/submissions/{submissionId}")
     SubmissionItem submission(@PathVariable String submissionId) {
-        return SubmissionItem.of(catalog.getSubmission(id(submissionId)));
+        CatalogAdminApi.SubmissionView s = catalog.getSubmission(id(submissionId));
+        return SubmissionItem.of(s, sellerName(s.sellerId()));
+    }
+
+    private String sellerName(long sellerId) {
+        try {
+            return merchants.getSeller(sellerId).name();
+        } catch (BizException e) {
+            return "";
+        }
     }
 
     @Operation(summary = "审核提交：通过则建品（或合并到已有产品）并回填关联 offer；驳回须填原因")

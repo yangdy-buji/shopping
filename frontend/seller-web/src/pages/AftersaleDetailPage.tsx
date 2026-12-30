@@ -85,7 +85,7 @@ export function AftersaleDetailPage() {
                 <div>
                   <strong>{label(AFTERSALE_ACTOR, l.actor)}</strong> {label(AFTERSALE_ACTION, l.action)} <span className="muted">{time(l.at)}</span>
                 </div>
-                {l.content && <div>{l.content}</div>}
+                {l.content && <div>{l.action === "INSPECT" ? label(INSPECT_RESULT, l.content) : l.content}</div>}
                 {l.proposedAmount && <div>{t("提出金额：{{amount}}", { amount: money(l.proposedAmount) })}</div>}
                 {!!l.evidenceUrls?.length && (
                   <Image.PreviewGroup>
@@ -154,7 +154,7 @@ function ApproveModal({ d, onClose }: { d: Detail; onClose: () => void }) {
           </Form.Item>
         )}
         {returning && (
-          <Form.Item name="returnMethod" label={t("退货方式")} rules={[requiredValue]} extra={t("选“不用寄回”会直接退款。寄回时，买家寄到你的发货地址。")}>
+          <Form.Item name="returnMethod" label={t("退货方式")} rules={[requiredValue]} extra={t("选“不用寄回”会直接退款。寄回时，买家寄到店铺资料里的退货地址。")}>
             <Radio.Group options={["BUYER_SELF", "RETURNLESS"].map((v) => ({ value: v, label: RETURN_METHOD[v] }))} />
           </Form.Item>
         )}

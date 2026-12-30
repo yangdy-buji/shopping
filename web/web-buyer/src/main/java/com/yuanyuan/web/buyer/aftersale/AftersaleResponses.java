@@ -14,6 +14,7 @@ import com.yuanyuan.aftersale.api.ReturnShipmentView;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.web.buyer.site.StatusTexts;
 import java.time.Instant;
 import java.util.List;
@@ -210,11 +211,15 @@ final class AftersaleResponses {
             String refundTo,
             AfsReturnAddress returnAddress) {
         static AfsDetail of(AftersaleDetailView d) {
-            return of(d, null, Map.of());
+            return of(d, null, Map.of(), AfsReturnAddress.of(d.returnAddress()));
         }
 
         /** @param refundTo 退款原路退回的支付方式摘要（如 “PayPal”“Visa •••• 4242”，迭代 5 切片 5E），取自订单的付款方式 */
-        static AfsDetail of(AftersaleDetailView d, String refundTo, Map<String, String> carrierNames) {
+        static AfsDetail of(
+                AftersaleDetailView d,
+                String refundTo,
+                Map<String, String> carrierNames,
+                AfsReturnAddress returnAddress) {
             return new AfsDetail(
                     AfsSummary.of(d.summary()),
                     d.systemTrigger() == null ? null : d.systemTrigger().name(),
@@ -230,7 +235,7 @@ final class AftersaleResponses {
                     d.timeline().stream().map(AfsLog::of).toList(),
                     d.actions(),
                     refundTo,
-                    AfsReturnAddress.of(d.returnAddress()));
+                    returnAddress);
         }
     }
 
@@ -260,6 +265,20 @@ final class AftersaleResponses {
                             a.line1(),
                             a.line2(),
                             a.postalCode());
+        }
+
+        static AfsReturnAddress of(SellerOnboardingApi.SellerAddress a) {
+            return new AfsReturnAddress(
+                    a.contactName(),
+                    a.phone(),
+                    a.country(),
+                    a.region(),
+                    a.city(),
+                    null,
+                    null,
+                    a.line1(),
+                    a.line2(),
+                    a.postalCode());
         }
 
         @Override

@@ -412,7 +412,7 @@ class ProductLibraryController {
             @RequestParam(defaultValue = "20") int size) {
         return submissions
                 .mySubmissions(SELLER, status, new PageQuery(page, size))
-                .map(SubmissionItem::of);
+                .map(s -> SubmissionItem.of(s, null));
     }
 
     // ---------- 图片上传 ----------

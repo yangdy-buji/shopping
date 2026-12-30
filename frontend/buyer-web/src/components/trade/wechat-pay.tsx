@@ -41,9 +41,12 @@ export function keepRepayUrl(parent: string): void {
   window.history.replaceState(window.history.state, "", repayHref(parent));
 }
 
-/** 收银台选项里有微信支付（provider = wechatpay）。 */
+/** 中国站的微信支付渠道：wechatpay 收平台自营的钱，wechatpay-ecommerce 收入驻商家的钱（iteration-5 #1074），付款步骤一样。 */
+const WECHAT_PROVIDERS = ["wechatpay", "wechatpay-ecommerce"];
+
+/** 收银台选项里有微信支付。 */
 export function wechatOffered(options: { method?: string; provider?: string }[] | null | undefined): boolean {
-  return (options ?? []).some((o) => o?.method === "WECHAT_PAY" && o?.provider === "wechatpay");
+  return (options ?? []).some((o) => o?.method === "WECHAT_PAY" && WECHAT_PROVIDERS.includes(o?.provider ?? ""));
 }
 
 /** 收银台选项里有卡（选项未加载时按有卡处理，与原行为一致）。 */

@@ -72,6 +72,8 @@ afterEach(() => {
 describe("微信支付工具", () => {
   it("选项、提交体与扫码链接", () => {
     expect(wechatOffered(CN_OPTIONS)).toBe(true);
+    // 入驻商家的订单走另一条收款渠道，付款步骤一样（iteration-5 #1074）
+    expect(wechatOffered([{ method: "WECHAT_PAY", provider: "wechatpay-ecommerce" }])).toBe(true);
     expect(wechatOffered([{ method: "WECHAT_PAY", provider: "other" }])).toBe(false);
     expect(wechatOffered(null)).toBe(false);
     expect(cardOffered(CN_OPTIONS)).toBe(false);

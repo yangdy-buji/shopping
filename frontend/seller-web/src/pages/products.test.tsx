@@ -9,7 +9,7 @@ import { SubmissionsPage } from "./SubmissionsPage";
 
 const api = "/api/seller/v1";
 const usd = (amount: string) => ({ amount, currency: "USD" });
-const row = { offerId: "11", title: "Mug", sellerSku: "MUG-1", status: "OFF_SHELF", reviewStatus: "APPROVED", price: usd("20.00"), stock: { available: "7", reserved: "2" } };
+const row = { offerId: "11", productId: "5", title: "Mug", sellerSku: "MUG-1", status: "OFF_SHELF", reviewStatus: "APPROVED", price: usd("20.00"), stock: { available: "7", reserved: "2" } };
 const type = (label: string | RegExp, value: string, root: HTMLElement = document.body) => fireEvent.change(within(root).getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
@@ -57,6 +57,25 @@ describe("商品列表", () => {
     type("仓里实际有多少件", "15", d);
     fireEvent.click(within(d).getByRole("button", { name: /保\s*存/ }));
     await waitFor(() => expect(lastCall("PUT", "/offers/11/stock")?.body).toEqual({ onHand: "15" }));
+  });
+});
+
+describe("产品还在审核", () => {
+  const pending = { ...row, productId: undefined, price: undefined, stock: undefined, reviewStatus: "PENDING" };
+  it("审核通过前不能设置售价和库存，只提示在等审核", async () => {
+    serve(session(), { path: `${api}/offers/11`, body: { ...pending, blockers: [{ code: "PRODUCT_PENDING_REVIEW", message: "新产品还在审核中。" }] } });
+    renderPage(<OfferPage />, "/products/11", {}, "/products/:offerId");
+    expect(await screen.findByText("通过后就可以设置售价和库存")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "修改售价" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "修改库存" })).toBeNull();
+  });
+
+  it("列表里也不给改价、改库存的入口", async () => {
+    serve(session(), { path: `${api}/offers`, body: { items: [pending], total: 1 } });
+    renderPage(<OffersPage />, "/products");
+    await screen.findByText("MUG-1");
+    expect(screen.queryByRole("button", { name: "去定价" })).toBeNull();
+    expect(screen.getAllByText("—")).toHaveLength(2);
   });
 });
 

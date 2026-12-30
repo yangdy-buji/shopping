@@ -126,8 +126,8 @@ export function OffersPage() {
               </>
             ),
           },
-          { title: t("售价"), align: "right", render: (_, o) => <Button type="link" onClick={() => setPrice(o)}>{o.price ? money(o.price) : t("去定价")}</Button> },
-          { title: t("可售库存"), align: "right", render: (_, o) => <Button type="link" onClick={() => setStock(o)}>{o.stock?.available ?? "0"}</Button> },
+          { title: t("售价"), align: "right", render: (_, o) => !o.productId ? "—" : <Button type="link" onClick={() => setPrice(o)}>{o.price ? money(o.price) : t("去定价")}</Button> },
+          { title: t("可售库存"), align: "right", render: (_, o) => !o.productId ? "—" : <Button type="link" onClick={() => setStock(o)}>{o.stock?.available ?? "0"}</Button> },
           { title: t("操作"), render: (_, o) => <Link to={`/products/${o.offerId}`}>{t("查看")}</Link> },
         ]}
       />

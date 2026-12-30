@@ -8,6 +8,7 @@ import { RedeliveryChoice } from "@/components/aftersale/redelivery-choice";
 import { Button } from "@/components/ui/button";
 import { useSiteCountry } from "@/components/site/site-params";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
+import { formatAddressWithName } from "@/lib/address";
 import { useRetry } from "@/lib/use-retry";
 import { refundParams } from "@/lib/analytics";
 import {
@@ -224,6 +225,10 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           )}
           {ship.shipBy && s?.status === "WAIT_BUYER_RETURN" && (
             <p>{t.rich("shipByDate", { date: formatDate(ship.shipBy, locale, SHORT_DATE), time: (chunks) => <time dateTime={ship.shipBy}>{chunks}</time> })}</p>
+          )}
+          {/* 自己寄回时寄到哪里（iteration-5 #1074）：后端只在等待寄回和寄回途中给 */}
+          {d.returnAddress && (
+            <p data-testid="return-address">{t("returnTo", { address: [formatAddressWithName({ ...d.returnAddress, receiverName: d.returnAddress.name }), d.returnAddress.phone].filter(Boolean).join(" ") })}</p>
           )}
           {ship.trackingNo && (
             <p>

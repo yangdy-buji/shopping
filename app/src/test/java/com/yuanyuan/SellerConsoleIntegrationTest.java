@@ -261,6 +261,13 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
             ok(owner.send(
                     "POST", SELLER + "/aftersales/" + aftersaleNo + "/approve", Map.of("returnMethod", "BUYER_SELF")));
         }
+        // 买家自己寄回时，地址取商家资料里的退货地址；系统记录的内部说明不给商家看（变更 iteration-5 #1074）
+        JsonNode sendTo = ok(buyer.get("/api/buyer/v1/aftersales/" + aftersaleNo));
+        assertThat(sendTo.at("/returnAddress/line1").asString()).isEqualTo(RETURN_LINE1);
+        assertThat(ok(owner.get(SELLER + "/aftersales/" + aftersaleNo))
+                        .get("timeline")
+                        .toString())
+                .doesNotContain("return policy");
         // 平台在商家的单上留言：商家看到的是平台说的（变更 iteration-5 #1067）
         ok(admin.send(
                 "POST",

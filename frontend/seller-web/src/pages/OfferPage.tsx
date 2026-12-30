@@ -43,7 +43,7 @@ export function OfferPage() {
         {o.title ?? o.sellerSku ?? t("未命名")}
       </PageTitle>
       {!on && blockers.length > 0 && (
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} title={t("完成下面几项就能上架")} description={<ul style={{ margin: 0, paddingInlineStart: 20 }}>{blockers.map((b) => <li key={`${b.code}${b.field}`}>{b.message}</li>)}</ul>} />
+        <Alert type="info" showIcon style={{ marginBottom: 16 }} title={o.productId ? t("完成下面几项就能上架") : t("通过后就可以设置售价和库存")} description={<ul style={{ margin: 0, paddingInlineStart: 20 }}>{blockers.map((b) => <li key={`${b.code}${b.field}`}>{b.message}</li>)}</ul>} />
       )}
       {(o.banReason || (o.reviewStatus === "REJECTED" && o.reviewNote)) && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={o.banReason ?? o.reviewNote} />}
       <Card style={{ marginBottom: 16 }}>
@@ -55,8 +55,8 @@ export function OfferPage() {
             items={[
               { key: "status", label: t("状态"), children: <OfferStatusTags o={o} /> },
               { key: "variants", label: t("规格"), children: o.variants?.join(" / ") || "—" },
-              { key: "price", label: t("售价"), children: <Flex gap={8} align="center">{money(o.price)}<Button size="small" onClick={() => setOpen("price")}>{t("修改售价")}</Button></Flex> },
-              { key: "stock", label: t("可售库存"), children: <Flex gap={8} align="center">{o.stock?.available ?? "0"}<Button size="small" onClick={() => setOpen("stock")}>{t("修改库存")}</Button></Flex> },
+              { key: "price", label: t("售价"), children: <Flex gap={8} align="center">{money(o.price)}{o.productId && <Button size="small" onClick={() => setOpen("price")}>{t("修改售价")}</Button>}</Flex> },
+              { key: "stock", label: t("可售库存"), children: <Flex gap={8} align="center">{o.stock?.available ?? "0"}{o.productId && <Button size="small" onClick={() => setOpen("stock")}>{t("修改库存")}</Button>}</Flex> },
             ]}
           />
         </Flex>

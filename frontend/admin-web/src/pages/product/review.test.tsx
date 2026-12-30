@@ -9,9 +9,10 @@ const submissions = {
   items: [
     {
       submissionId: "900",
+      sellerName: "Acme",
       type: "NEW_PRODUCT",
       status: "PENDING",
-      payload: JSON.stringify({ familyName: "Breeze 10000", variants: [{ title: "Coolio Breeze 10000", gtin: "4006381333931" }] }),
+      payload: JSON.stringify({ familyName: "Breeze 10000", categoryId: 7, variants: [{ title: "Coolio Breeze 10000", gtin: "4006381333931", mainImage: "https://img.example/a.jpg", detailHtml: "<p>Quiet<script>x()</script></p>", bulletPoints: ["Low noise"], weightLb: 2 }] }),
       evidenceUrls: ["https://coolio.example/specs"],
       offerIds: ["503"],
       createdAt: "2026-11-10T08:00:00Z",
@@ -39,6 +40,22 @@ describe("商品审核", () => {
     // 菜单分组后（变更 iteration-5 #802）商品在“零售运营”分组内，组内按使用频率排
     const product = menu.flatMap((g) => g.children ?? []).find((m) => m.key === "product");
     expect(product?.children?.map((c) => c.key)).toEqual(["product-reviews", "listing-submissions", "listing-inspection", "recalls"]);
+  });
+
+  it("展开后看得到商家、类目名、图片、卖点和重量", async () => {
+    serve(
+      { path: "/api/admin/v1/product-reviews/submissions", body: submissions },
+      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "7", name: "Air conditioners" }] },
+      { path: "/api/admin/v1/catalog/brands", body: [] },
+    );
+    renderPage(<ReviewPage />);
+    expect(await screen.findByText("Acme")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Expand row|展开行/ })[0]);
+    expect(await screen.findByText("Air conditioners")).toBeTruthy();
+    expect(screen.getByText("Low noise")).toBeTruthy();
+    expect(screen.getByText(/^Quiet/)).toBeTruthy();
+    expect(screen.getByText("2 磅")).toBeTruthy();
+    expect(document.querySelector('img[src="https://img.example/a.jpg"]')).toBeTruthy();
   });
 
   it("产品提交：通过与驳回（须填原因）", async () => {

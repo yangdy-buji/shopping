@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Descriptions, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Button, Card, Descriptions, Image, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { reviewApi, type BrandAuthItem, type OfferItem, type SubmissionItem } from "../../api";
+import { catalogApi, reviewApi, type BrandAuthItem, type OfferItem, type SubmissionItem } from "../../api";
 import { OFFER_STATUS } from "./OffersPage";
 import { t } from "../../i18n";
+import { useChinaSite } from "../../site";
+import { formatSiteTime } from "../../siteTime";
 
 function useAct() {
   const { message } = App.useApp();
@@ -93,9 +95,35 @@ function payloadSummary(s: SubmissionItem) {
   return `${(p.familyName as string) ?? ""}：${first.title ?? ""}${first.gtin ? t("（GTIN {{gtin}}）", { gtin: first.gtin }) : ""}`;
 }
 
+type Variant = { title?: string; gtin?: string; modelNumber?: string; mainImage?: string; media?: { url?: string }[]; detailHtml?: string; bulletPoints?: string[]; weightLb?: number | string };
+
+const KG_PER_LB = 0.45359237;
+
+/** 商家填的描述是 HTML，只取文字，不执行里面的内容。 */
+const plainText = (html?: string) => new DOMParser().parseFromString((html ?? "").replace(/<(br|\/p|\/li|\/div)[^>]*>/gi, "$&\n"), "text/html").body.textContent?.trim() ?? "";
+
+function VariantDetail({ v }: { v: Variant }) {
+  const china = useChinaSite();
+  const images = [...new Set([v.mainImage, ...(v.media ?? []).map((m) => m.url)])].filter((u): u is string => !!u && /^(https?:\/)?\//.test(u));
+  const weight = Number(v.weightLb);
+  return (
+    <Descriptions size="small" column={1} bordered title={v.title}>
+      <Descriptions.Item label={t("图片")}>
+        {images.length ? <Image.PreviewGroup><Space wrap>{images.map((u) => <Image key={u} src={u} width={88} height={88} style={{ objectFit: "contain" }} alt="" />)}</Space></Image.PreviewGroup> : "—"}
+      </Descriptions.Item>
+      <Descriptions.Item label={t("卖点")}>{v.bulletPoints?.length ? v.bulletPoints.map((b, i) => <div key={i}>{b}</div>) : "—"}</Descriptions.Item>
+      <Descriptions.Item label={t("详情")}><div style={{ whiteSpace: "pre-line" }}>{plainText(v.detailHtml) || "—"}</div></Descriptions.Item>
+      <Descriptions.Item label={t("含包装重量")}>{!v.weightLb || !Number.isFinite(weight) ? "—" : china ? t("{{n}} 千克", { n: +(weight * KG_PER_LB).toFixed(3) }) : t("{{n}} 磅", { n: weight })}</Descriptions.Item>
+    </Descriptions>
+  );
+}
+
 /** 展开行：提交内容逐项列出，不再看原始 JSON。 */
 function PayloadDetail({ s }: { s: SubmissionItem }) {
   const p = parsePayload(s);
+  // 名称取不到（没有权限或已删除）时显示 ID
+  const categories = useQuery({ queryKey: ["categories"], queryFn: catalogApi.categories, meta: { silentError: true }, enabled: s.type === "NEW_PRODUCT" });
+  const brands = useQuery({ queryKey: ["brands"], queryFn: catalogApi.brands, meta: { silentError: true }, enabled: s.type === "NEW_PRODUCT" });
   if (!p) return <Typography.Text type="secondary">{s.payload}</Typography.Text>;
   if (s.type === "EDIT_SUGGESTION") {
     return (
@@ -108,13 +136,15 @@ function PayloadDetail({ s }: { s: SubmissionItem }) {
       </Descriptions>
     );
   }
-  const variants = (p.variants as Record<string, unknown>[] | undefined) ?? [];
+  const variants = (p.variants as Variant[] | undefined) ?? [];
+  const categoryId = String(p.categoryId ?? "");
+  const brandId = String(p.brandId ?? "");
   return (
     <Space direction="vertical" size={12} style={{ width: "100%" }}>
       <Descriptions size="small" column={3}>
         <Descriptions.Item label={t("款名")}>{(p.familyName as string) ?? "—"}</Descriptions.Item>
-        <Descriptions.Item label={t("类目 ID")}>{p.categoryId === undefined ? "—" : String(p.categoryId)}</Descriptions.Item>
-        <Descriptions.Item label={t("品牌 ID")}>{p.brandId === undefined || p.brandId === null ? "—" : String(p.brandId)}</Descriptions.Item>
+        <Descriptions.Item label={t("类目")}>{(categories.data?.find((c) => c.categoryId === categoryId)?.name ?? categoryId) || "—"}</Descriptions.Item>
+        <Descriptions.Item label={t("品牌")}>{(brands.data?.find((b) => b.brandId === brandId)?.name ?? brandId) || "—"}</Descriptions.Item>
       </Descriptions>
       <Table
         size="small"
@@ -127,6 +157,7 @@ function PayloadDetail({ s }: { s: SubmissionItem }) {
           { title: t("型号"), dataIndex: "modelNumber", width: 160, render: (v?: string) => v ?? "—" },
         ]}
       />
+      {variants.map((v, i) => <VariantDetail key={i} v={v} />)}
     </Space>
   );
 }
@@ -159,6 +190,7 @@ function SubmissionsTab() {
         expandable={{ expandedRowRender: (s) => <PayloadDetail s={s} /> }}
         columns={[
           { title: t("类型"), width: 100, render: (_, s) => <Tag color={s.type === "NEW_PRODUCT" ? "blue" : undefined}>{s.type === "NEW_PRODUCT" ? t("新产品") : t("修改建议")}</Tag> },
+          { title: t("商家"), width: 160, ellipsis: true, render: (_, s) => s.sellerName || s.sellerId || "—" },
           { title: t("内容（展开看明细）"), ellipsis: true, render: (_, s) => payloadSummary(s) },
           {
             title: t("依据"),
@@ -175,7 +207,7 @@ function SubmissionsTab() {
                 : "—",
           },
           { title: t("关联商品"), width: 90, align: "right", render: (_, s) => s.offerIds?.length ?? 0 },
-          { title: t("提交时间"), width: 150, render: (_, s) => s.createdAt?.slice(0, 16).replace("T", " ") },
+          { title: t("提交时间"), width: 150, render: (_, s) => (s.createdAt ? formatSiteTime(s.createdAt) : "—") },
           {
             title: t("状态"),
             width: 90,

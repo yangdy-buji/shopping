@@ -15,6 +15,7 @@ const bill = (over: object) => ({
   netAmount: usd("72.00"),
   status: "CREATED",
   heldOrders: 0,
+  payMethods: ["TRANSFER", "RECORD"],
   ...over,
 });
 const posts = () => calls.filter((c) => c.method === "POST");
@@ -138,6 +139,23 @@ describe("商家结算", () => {
     ok(await screen.findByRole("tooltip"));
     await waitFor(() => expect(posts()[0]?.path).toBe(`${base}/bills/SB1/transfer`));
     await waitFor(() => expect(screen.getAllByText("上次转账被拒：余额不足").length).toBeGreaterThan(1));
+  });
+
+  it("只给这家商家能用的付款方式；渠道处理中不算被拒", async () => {
+    serve(
+      writer,
+      { path: `${base}/bills?`, body: { items: [bill({ payMethods: ["TRANSFER"] }), bill({ billNo: "SB5", payMethods: ["RECORD"] })], total: 2 } },
+      { method: "POST", path: `${base}/bills/SB1/transfer`, body: bill({ status: "PAYING", payoutError: "PROCESSING" }) },
+    );
+    renderPage(<SellerSettlementPage />, "/?tab=bills");
+    const online = (await screen.findByText("SB1")).closest("tr") as HTMLElement;
+    const offline = screen.getByText("SB5").closest("tr") as HTMLElement;
+    expect(await within(offline).findByText("登记付款")).toBeTruthy();
+    expect(within(offline).queryByRole("button", { name: /^转\s*账$/ })).toBeNull();
+    expect(within(online).queryByText("登记付款")).toBeNull();
+    fireEvent.click(within(online).getByRole("button", { name: /^转\s*账$/ }));
+    ok(await screen.findByRole("tooltip"));
+    expect(await screen.findByText("已提交转账")).toBeTruthy();
   });
 
   const acme = { path: `${base}/balances`, body: [{ sellerId: "9", sellerName: "Acme", due: usd("0.00") }] };

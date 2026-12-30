@@ -20,12 +20,14 @@ import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi;
+import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsDetail;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsEligibility;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsEscalate;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsLabel;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsPage;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsResult;
+import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsReturnAddress;
 import com.yuanyuan.web.buyer.aftersale.AftersaleResponses.AfsUpload;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -67,13 +69,16 @@ class AftersaleController {
     private final com.yuanyuan.trade.api.BuyerOrderApi orders;
     private final BuyerFulfillmentApi fulfillment;
     private final com.yuanyuan.user.api.BuyerApi buyers;
+    private final SellerOnboardingApi sellers;
 
     AftersaleController(
             AftersaleBuyerApi aftersale,
             ObjectProvider<ObjectStorage> storage,
             com.yuanyuan.trade.api.BuyerOrderApi orders,
             BuyerFulfillmentApi fulfillment,
-            com.yuanyuan.user.api.BuyerApi buyers) {
+            com.yuanyuan.user.api.BuyerApi buyers,
+            SellerOnboardingApi sellers) {
+        this.sellers = sellers;
         this.buyers = buyers;
         this.aftersale = aftersale;
         this.storage = storage;
@@ -205,7 +210,17 @@ class AftersaleController {
     AfsDetail detail(@PathVariable String aftersaleNo, HttpServletRequest http) {
         long userId = buyer(http);
         AftersaleDetailView d = aftersale.detail(userId, aftersaleNo);
-        return AfsDetail.of(d, refundTo(userId, d.summary().orderNo()), carrierNames(d));
+        return AfsDetail.of(d, refundTo(userId, d.summary().orderNo()), carrierNames(d), returnAddress(d));
+    }
+
+    /** 商家的商品寄到商家资料里的退货地址；自营的寄到退货仓（iteration-5 #1074）。 */
+    private AfsReturnAddress returnAddress(AftersaleDetailView d) {
+        AfsReturnAddress warehouse = AfsReturnAddress.of(d.returnAddress());
+        return warehouse == null
+                ? null
+                : sellers.returnAddress(d.summary().sellerId())
+                        .map(AfsReturnAddress::of)
+                        .orElse(warehouse);
     }
 
     /** 退款去向（原路退回）：订单的付款方式摘要；查不到时为空，不影响详情。 */
