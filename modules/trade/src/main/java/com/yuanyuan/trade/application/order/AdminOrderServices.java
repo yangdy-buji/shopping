@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,6 +55,37 @@ final class AdminOrderServices {
         }
         if (to != null) {
             q.lt("created_at", LocalDateTime.ofInstant(to, ZoneOffset.UTC));
+        }
+    }
+
+    /**
+     * 按订单号筛选（变更 iteration-5 #1075）：父单号、子单号同一个入口，按前缀判断。
+     *
+     * <ul>
+     *   <li>纯数字（至少 4 位）：子单号或父单号以它结尾；前置通配用不上索引，会扫订单表，量大后再给尾号加索引列
+     *   <li>S / P + 至少 4 位、不完整的数字：子单号 / 父单号以它开头（如 S261230 为当天的订单）
+     *   <li>其他 S / P 开头：完整匹配子单号 / 父单号（现行 12 位数字，2026-12-26 之前的旧号 21 位数字）
+     *   <li>都不是：完整匹配子单号或父单号
+     * </ul>
+     */
+    static void orderNo(QueryWrapper<TradeOrderRow> q, String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return;
+        }
+        String k = keyword.strip().toUpperCase(Locale.ROOT);
+        if (k.matches("\\d{4,}")) {
+            q.and(w -> w.likeLeft("order_no", k).or().likeLeft("parent_order_no", k));
+            return;
+        }
+        if (!k.startsWith("S") && !k.startsWith("P")) {
+            q.and(w -> w.eq("order_no", k).or().eq("parent_order_no", k));
+            return;
+        }
+        String column = k.startsWith("P") ? "parent_order_no" : "order_no";
+        if (k.matches("[SP](\\d{4,11}|\\d{13,20})")) {
+            q.likeRight(column, k);
+        } else {
+            q.eq(column, k);
         }
     }
 
@@ -436,9 +468,7 @@ final class AdminOrderServices {
 
         private static QueryWrapper<TradeOrderRow> filter(OpsOrderQuery query) {
             QueryWrapper<TradeOrderRow> q = new QueryWrapper<>();
-            if (query.orderNo() != null && !query.orderNo().isBlank()) {
-                q.eq("order_no", query.orderNo().trim());
-            }
+            AdminOrderServices.orderNo(q, query.orderNo());
             if (query.parentOrderNo() != null && !query.parentOrderNo().isBlank()) {
                 q.eq("parent_order_no", query.parentOrderNo().trim());
             }

@@ -23,6 +23,8 @@ public interface OpsOrderApi {
     List<OrderLogView> logs(String orderNo);
 
     /**
+     * @param orderNo 子单号、父单号或其中一段，按前缀判断：S 查子单、P 查父单下全部子单，不完整的按开头匹配；纯数字至少 4 位，按结尾匹配（变更 iteration-5 #1075）
+     * @param parentOrderNo 完整父单号
      * @param product 按商品筛选（D3）：纯数字匹配订单行 offerId / productId，否则按订单行标题包含（不区分大小写）；空为不限
      * @param sellerId 只看某个商家；空为全部商家
      * @param email 按买家邮箱查询：由 web-admin 经用户模块解析为 userId 后再传 userId（交易不存邮箱索引），此字段保留设计签名，交易忽略（变更 #26）

@@ -1,7 +1,7 @@
 import { businessDayStart, moneyText, useBusinessZone, useChinaSite } from "../../site";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffSession } from "../../session";
-import { Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
+import { Avatar, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, List, Select, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography, message } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
@@ -68,13 +68,16 @@ function minus(m?: { amount?: string; currency?: string }) {
 }
 
 /**
- * 订单查询（管理后台 #10）：按订单号、父单号、买家 id、状态筛选；详情含收货人（默认脱敏，持有 user:read 显示明文）、
+ * 订单查询（管理后台 #10）：按订单号（父单号、子单号或后几位，服务端按前缀判断）、买家 id、状态筛选；详情含收货人（默认脱敏，持有 user:read 显示明文）、
  * 商品与价格明细、支付方式、时间线与状态日志。迭代 3：运营操作（强制关单、代取消、代改地址、代为完成、延后完成，按 OrderActionPolicy 展示），
  * 持有 settlement:read 时显示该子单的收入确认核对。
  */
-type OrderForm = Omit<OrderFilter, "createdFrom" | "createdTo"> & { range?: [Dayjs | null, Dayjs | null] | null };
+type OrderForm = Omit<OrderFilter, "parentOrderNo" | "createdFrom" | "createdTo"> & { range?: [Dayjs | null, Dayjs | null] | null };
 
-/** 地址栏参数：筛选项、下单业务日 from / to（yyyy-MM-dd）、页码、打开的订单详情。 */
+/** 订单号太短：少于 4 位数字（可带 S / P 前缀）命中太多，不查。 */
+const ORDER_NO_TOO_SHORT = /^[SP]?\d{0,3}$/i;
+
+/** 地址栏参数：parentOrderNo 只为旧链接保留，查询后并入 orderNo。筛选项、下单业务日 from / to（yyyy-MM-dd）、页码、打开的订单详情。 */
 const URL_DEFAULTS = {
   orderNo: undefined,
   parentOrderNo: undefined,
@@ -127,8 +130,7 @@ export function OrdersPage() {
         layout="inline"
         style={{ marginBottom: 16, rowGap: 8 }}
         initialValues={{
-          orderNo: q.orderNo,
-          parentOrderNo: q.parentOrderNo,
+          orderNo: q.orderNo ?? q.parentOrderNo,
           userId: q.userId,
           product: q.product,
           tag: q.tag,
@@ -140,7 +142,7 @@ export function OrdersPage() {
           setBuyerEmail(v.buyerEmail?.trim() || undefined);
           setQ({
             orderNo: v.orderNo?.trim() || undefined,
-            parentOrderNo: v.parentOrderNo?.trim() || undefined,
+            parentOrderNo: undefined,
             userId: v.userId?.trim() || undefined,
             product: v.product?.trim() || undefined,
             tag: v.tag || undefined,
@@ -152,11 +154,18 @@ export function OrdersPage() {
           });
         }}
       >
-        <Form.Item name="orderNo">
-          <Input allowClear aria-label={tr("子单号")} placeholder={tr("子单号")} style={{ width: 200 }} />
-        </Form.Item>
-        <Form.Item name="parentOrderNo">
-          <Input allowClear aria-label={tr("父单号")} placeholder={tr("父单号")} style={{ width: 200 }} />
+        <Form.Item
+          name="orderNo"
+          normalize={(v?: string) => v?.trim()}
+          validateTrigger="onSubmit"
+          rules={[
+            {
+              validator: (_, v?: string) =>
+                v && ORDER_NO_TOO_SHORT.test(v) ? Promise.reject(new Error(tr("至少输入 4 位数字"))) : Promise.resolve(),
+            },
+          ]}
+        >
+          <Input allowClear aria-label={tr("订单号")} placeholder={tr("子单号 / 父单号 / 后 4 位")} style={{ width: 240 }} />
         </Form.Item>
         <Form.Item name="buyerEmail" normalize={(v?: string) => v?.trim()} rules={[{ type: "email", message: tr("邮箱格式不对") }]}>
           <Input allowClear aria-label={tr("买家邮箱")} placeholder={tr("买家邮箱（完整）")} style={{ width: 220 }} />
@@ -233,7 +242,7 @@ export function OrdersPage() {
               ),
           },
           ...(hasSellers ? [{ title: tr("商家"), dataIndex: "sellerId", width: 140, ellipsis: true, render: nameOf }] : []),
-          { title: tr("买家"), dataIndex: "buyerMasked" },
+          { title: tr("买家"), key: "buyer", width: 180, render: (_: unknown, r) => <BuyerCell row={r} /> },
           { title: tr("件数"), dataIndex: "itemCount", width: 70, align: "right" },
           { title: tr("实付"), dataIndex: "payAmount", width: 110, align: "right", render: money },
           { title: tr("下单时间"), dataIndex: "createdAt", width: 170, render: (v: string) => <span style={{ whiteSpace: "nowrap" }}>{v ? formatSiteTime(v) : ""}</span> },
@@ -241,6 +250,30 @@ export function OrdersPage() {
       />
       {open && <OrderDrawer orderNo={open} onClose={() => setOpen(undefined)} />}
     </Card>
+  );
+}
+
+/** 买家：头像（没有时用名字首字）与名字；名字优先昵称，其次掩码邮箱；都没有时用 ID 后 4 位。完整 ID 在悬停提示里，可复制（变更 iteration-5 #1076）。 */
+function BuyerCell({ row }: { row: OrderRow }) {
+  // 收货人没有邮箱时（中国站）服务端给的是 user#<id>，太长且没有意义，不显示
+  const email = row.buyerMasked?.startsWith("user#") ? undefined : row.buyerMasked;
+  const name = row.buyerNickname ?? email ?? (row.buyerId ? tr("买家 {{tail}}", { tail: row.buyerId.slice(-4) }) : "—");
+  return (
+    <Tooltip
+      title={row.buyerId && (
+        <Typography.Text copyable={{ text: row.buyerId }} style={{ color: "inherit" }}>
+          {tr("买家 ID：{{id}}", { id: row.buyerId })}
+        </Typography.Text>
+      )}
+    >
+      <Space size={8}>
+        <Avatar size={28} src={row.buyerAvatarUrl || undefined} alt="">{Array.from(name)[0]?.toUpperCase()}</Avatar>
+        <div>
+          <div>{name}</div>
+          {row.buyerNickname && email ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>{email}</Typography.Text> : null}
+        </div>
+      </Space>
+    </Tooltip>
   );
 }
 

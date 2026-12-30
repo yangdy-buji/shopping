@@ -86,6 +86,11 @@ class OrderAdminController {
         }
     }
 
+    /**
+     * @param buyerId 下单买家 id
+     * @param buyerNickname 买家昵称（其中的邮箱、电话已掩码）；没有填时为空
+     * @param buyerAvatarUrl 买家头像地址；没有时为空
+     */
     record OrderRow(
             String orderNo,
             String parentOrderNo,
@@ -98,7 +103,10 @@ class OrderAdminController {
             String bizCode,
             String itemSummary,
             List<String> tags,
-            String sellerId) {}
+            String sellerId,
+            String buyerId,
+            String buyerNickname,
+            String buyerAvatarUrl) {}
 
     /**
      * @param buyerUserId 按买家邮箱查询时解析出的买家 id（导出 CSV 用它，完整邮箱不进 URL）；没有按邮箱查询或没有该买家时为空
@@ -255,6 +263,14 @@ class OrderAdminController {
         return query(req, buyer);
     }
 
+    private static String nickname(BuyerAdminApi.BuyerBrief b) {
+        return b == null ? null : b.nickname();
+    }
+
+    private static String avatarUrl(BuyerAdminApi.BuyerBrief b) {
+        return b == null ? null : b.avatarUrl();
+    }
+
     private OrderPage query(OrderSearchRequest req, Long buyerFromEmail) {
         Set<OrderStatus> st = req.statuses() == null || req.statuses().isEmpty()
                 ? Set.of()
@@ -276,6 +292,8 @@ class OrderAdminController {
                 blank(req.product()),
                 blank(req.tag()),
                 blank(req.sellerId()) == null ? null : id(req.sellerId())));
+        Map<Long, BuyerAdminApi.BuyerBrief> briefs =
+                buyers.briefs(r.items().stream().map(SellerOrderRowView::userId).collect(Collectors.toSet()));
         return new OrderPage(
                 r.items().stream()
                         .map(o -> new OrderRow(
@@ -290,7 +308,10 @@ class OrderAdminController {
                                 o.bizCode(),
                                 o.itemSummary(),
                                 o.tags(),
-                                String.valueOf(o.sellerId())))
+                                String.valueOf(o.sellerId()),
+                                String.valueOf(o.userId()),
+                                nickname(briefs.get(o.userId())),
+                                avatarUrl(briefs.get(o.userId()))))
                         .toList(),
                 r.total(),
                 r.page(),

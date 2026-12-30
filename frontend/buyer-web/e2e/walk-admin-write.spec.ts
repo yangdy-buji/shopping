@@ -285,7 +285,7 @@ test.describe("管理后台写操作", () => {
     const b = await buyerSession(browser);
     const orderNo = await submitCard(b.page, await checkoutSession(b.page, s.offerId));
     await page.goto("/orders");
-    await page.getByLabel("子单号").fill(orderNo);
+    await page.getByLabel("订单号", { exact: true }).fill(orderNo);
     await page.getByRole("button", { name: button("查询") }).click();
     await page.getByRole("button", { name: orderNo }).click();
     const note = `check with warehouse ${randomUUID().slice(0, 6)}`;
@@ -295,7 +295,7 @@ test.describe("管理后台写操作", () => {
     await expect(page.getByText(note)).toBeVisible();
     // 打开的订单记在地址里，刷新后抽屉仍开着、挡住列表：重新进列表页
     await page.goto("/orders");
-    await page.getByLabel("子单号").fill(orderNo);
+    await page.getByLabel("订单号", { exact: true }).fill(orderNo);
     await page.getByRole("button", { name: button("查询") }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "导出 CSV" }).click()]);
     const stream = await download.createReadStream();

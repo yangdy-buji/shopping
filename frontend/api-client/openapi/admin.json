@@ -42297,7 +42297,16 @@
           "bizCode": {
             "type": "string"
           },
+          "buyerAvatarUrl": {
+            "type": "string"
+          },
+          "buyerId": {
+            "type": "string"
+          },
           "buyerMasked": {
+            "type": "string"
+          },
+          "buyerNickname": {
             "type": "string"
           },
           "createdAt": {

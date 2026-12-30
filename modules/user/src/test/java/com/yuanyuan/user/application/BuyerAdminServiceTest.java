@@ -65,6 +65,26 @@ class BuyerAdminServiceTest {
     }
 
     @Test
+    void briefsMaskContactsInNicknames() {
+        UserRow named = user("NORMAL", 1);
+        named.avatarUrl = "https://img.example.test/assets/avatar/a.jpg";
+        UserRow phone = user("NORMAL", 1);
+        phone.id = 8L;
+        phone.nickname = "13812345678";
+        UserRow none = user("CLOSED", 1);
+        none.id = 9L;
+        none.nickname = null;
+        when(users.selectList(any(Wrapper.class))).thenReturn(List.of(named, phone, none));
+        var briefs = service.briefs(List.of(7L, 8L, 9L));
+        assertThat(briefs.get(7L).nickname()).isEqualTo("Jane");
+        assertThat(briefs.get(7L).avatarUrl()).isEqualTo("https://img.example.test/assets/avatar/a.jpg");
+        assertThat(briefs.get(8L).nickname()).isNotBlank().doesNotContain("13812345678");
+        assertThat(briefs.get(9L).nickname()).isNull();
+        assertThat(briefs.get(9L).avatarUrl()).isNull();
+        assertThat(service.briefs(List.of())).isEmpty();
+    }
+
+    @Test
     void banMovesNormalToBannedAuditsAndRevokesSessionsAfterCommit() {
         when(users.selectById(7L)).thenReturn(user("NORMAL", 3));
         when(users.update(isNull(), any(Wrapper.class))).thenReturn(1);

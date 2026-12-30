@@ -3,7 +3,9 @@ package com.yuanyuan.user.api;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 买家账号管理（管理后台 #13“用户与风控”：用户查询（脱敏显示）、封禁与解封；变更 iteration-5 #700–#709）。
@@ -17,6 +19,9 @@ public interface BuyerAdminApi {
 
     /** 详情（含账号相关审计记录，最近 20 条）；不存在抛 COMMON_NOT_FOUND。 */
     BuyerAdminDetail get(long userId);
+
+    /** 批量取昵称与头像（后台订单列表，变更 iteration-5 #1076）：查不到的买家不在结果里。 */
+    Map<Long, BuyerBrief> briefs(Collection<Long> userIds);
 
     /**
      * 封禁：NORMAL / FROZEN → BANNED（条件更新 WHERE status 与 version），与审计 user:buyer:ban 同一事务；提交后吊销该买家全部会话。
@@ -46,6 +51,12 @@ public interface BuyerAdminApi {
             Instant createdAt,
             Instant lastLoginAt,
             int version) {}
+
+    /**
+     * @param nickname 昵称，其中的邮箱、电话已掩码；没有填或已注销为空
+     * @param avatarUrl 头像公开地址；没有为空。隐私政策只允许本人与处理订单、客服的工作人员看到，不要给其他买家看（没有内容审核）
+     */
+    record BuyerBrief(String nickname, String avatarUrl) {}
 
     record BuyerAdminDetail(BuyerAdminView buyer, List<BuyerAuditEntry> history) {}
 
