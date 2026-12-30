@@ -46,6 +46,20 @@ class WechatPayerTest {
         assertThat(c.confirmationRef()).isNull();
     }
 
+    /** 小程序密码登录（cn-#156）：付款人是本会话的微信，不是账号上绑的那个。 */
+    @Test
+    void miniprogramPasswordLoginPaysWithTheWechatOfThisSession() {
+        when(auth.openidOf(7L, "wxMINI")).thenReturn(Optional.of("oBOUND"));
+        when(auth.pendingOpenid("TOKEN", "wxMINI")).thenReturn("oREVIEWER");
+        MockHttpServletRequest http = client("miniprogram");
+        WechatPayer.rememberMiniprogramPayer(http, payer.pendingMiniprogramOpenid("TOKEN"));
+
+        CheckoutApi.PaymentMethodConfirmation c =
+                payer.enrich(new CheckoutApi.PaymentMethodConfirmation("WECHAT_PAY", null), 7L, http);
+
+        assertThat(c.payerOpenId()).isEqualTo("oREVIEWER");
+    }
+
     @Test
     void webHasNoOpenid() {
         CheckoutApi.PaymentMethodConfirmation c =

@@ -11750,6 +11750,9 @@
           "phone": {
             "type": "string",
             "minLength": 1
+          },
+          "wechatBindToken": {
+            "type": "string"
           }
         },
         "required": [

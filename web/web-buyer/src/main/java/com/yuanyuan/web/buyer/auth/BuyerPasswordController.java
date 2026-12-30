@@ -38,6 +38,7 @@ class BuyerPasswordController {
     private final BuyerAuthController login;
     private final SysConfig config;
     private final Clock clock;
+    private final WechatPayer wechatPayer;
     private final String privacyVersion;
 
     BuyerPasswordController(
@@ -45,11 +46,13 @@ class BuyerPasswordController {
             BuyerAuthController login,
             SysConfig config,
             Clock clock,
+            WechatPayer wechatPayer,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion) {
         this.passwords = passwords;
         this.login = login;
         this.config = config;
         this.clock = clock;
+        this.wechatPayer = wechatPayer;
         this.privacyVersion = privacyVersion;
     }
 
@@ -74,9 +77,13 @@ class BuyerPasswordController {
         }
     }
 
-    /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（连续输错多次）后完成人机验证得到的令牌，可空 */
+    /**
+     * @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（连续输错多次）后完成人机验证得到的令牌，可空
+     * @param wechatBindToken 小程序登录时传 {@code POST /auth/wechat/login} 返回的 bindToken：不绑定微信，只让本次登录能用当前微信付款
+     *     （cn-#156）；令牌过期 AUTH_SOCIAL_BIND_EXPIRED，重新取；其他端不传
+     */
     record PasswordLoginRequest(
-            @NotBlank String phone, @NotBlank String password, String challengeToken) {
+            @NotBlank String phone, @NotBlank String password, String challengeToken, String wechatBindToken) {
         @Override
         public String toString() {
             return "PasswordLoginRequest[phone=***, password=***]";
@@ -140,11 +147,19 @@ class BuyerPasswordController {
     @PostMapping("/password/login")
     BuyerAuthController.BuyerSessionResponse passwordLogin(
             @Valid @RequestBody PasswordLoginRequest req, HttpServletRequest http, HttpServletResponse res) {
-        return signedIn(
+        String token = req.wechatBindToken();
+        // 先核对令牌再验密码：令牌过期时不占密码尝试次数
+        String openid = token == null || token.isBlank() ? null : wechatPayer.pendingMiniprogramOpenid(token);
+        BuyerAuthController.BuyerSessionResponse session = signedIn(
                 passwords.login(new BuyerPasswordApi.PasswordLoginCommand(
                         req.phone(), req.password(), BuyerAuthController.clientIp(http), req.challengeToken())),
                 http,
                 res);
+        if (openid != null) {
+            // 会话建好之后再记：换账号登录时 establish 会清掉旧会话的属性
+            WechatPayer.rememberMiniprogramPayer(http, openid);
+        }
+        return session;
     }
 
     @Operation(summary = "忘记密码：给已注册的手机号发短信验证码；未注册时不发，AUTH_PHONE_NOT_REGISTERED")

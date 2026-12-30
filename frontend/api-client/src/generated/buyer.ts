@@ -4994,6 +4994,7 @@ export interface components {
             challengeToken?: string;
             password: string;
             phone: string;
+            wechatBindToken?: string;
         };
         PasswordResetRequest: {
             challengeId: string;

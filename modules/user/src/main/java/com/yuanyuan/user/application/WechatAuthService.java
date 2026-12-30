@@ -84,6 +84,15 @@ class WechatAuthService implements WechatAuthApi {
     }
 
     @Override
+    public String pendingOpenid(String bindToken, String appId) {
+        PendingBind pending = pending(bindToken);
+        if (blank(appId) || !appId.equals(pending.appId())) {
+            throw new BizException(UserError.AUTH_SOCIAL_BIND_EXPIRED);
+        }
+        return pending.openid();
+    }
+
+    @Override
     @Transactional
     public AuthApi.BuyerLoginResult bindPhone(WechatBindPhoneCommand cmd) {
         loginMethods.require(LoginMethods.WECHAT);

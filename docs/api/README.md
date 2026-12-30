@@ -63,6 +63,8 @@
    - `{ bindToken, phone, challengeId, code }`：先 `POST /auth/otp/send` 给手机号发验证码，请求体要带 `wechatBind: true`（否则未注册的手机号不发）。
 
    返回 `sessionToken`。手机号已有账号时后端自动合并。
+
+   已设密码的账号也可以用密码登录、不绑定微信（cn-#156，提审测试账号用）：`POST /auth/password/login { phone, password, wechatBindToken }`，`wechatBindToken` 传第 2 步的 `bindToken`，返回 `sessionToken`。同一个账号可以被多个微信这样登录，付款用当前微信；会话失效后要重新输入密码。返回 `AUTH_SOCIAL_BIND_EXPIRED` 时重新 `wx.login` 走第 1 步取令牌。
 4. `GET /auth/session` 校验当前会话（启动时调一次）；`POST /auth/logout` 退出。
 
 ### 2.2 手机号或邮箱验证码

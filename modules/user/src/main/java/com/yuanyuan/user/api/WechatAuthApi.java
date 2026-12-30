@@ -34,6 +34,12 @@ public interface WechatAuthApi {
     java.util.Optional<String> openidOf(long userId, String appId);
 
     /**
+     * 绑定令牌对应的 openid（cn-#156：小程序用手机号加密码登录、不绑定微信时，只作本次会话的付款人）。令牌不作废；过期或不是该 AppID 签发的拒绝
+     * （AUTH_SOCIAL_BIND_EXPIRED），客户端重新 wx.login 取令牌。
+     */
+    String pendingOpenid(String bindToken, String appId);
+
+    /**
      * @param app miniprogram / h5 / app / web（网站应用扫码，cn-#129）
      * @param appId 该端的微信 AppID
      * @param unionid 小程序未绑定开放平台时为空
