@@ -192,6 +192,21 @@ class WechatAuthServiceTest {
         assertThat(svc.openidOf(7L, null)).isEmpty();
     }
 
+    /** 小程序密码登录（cn-#156）：只读令牌里的 openid，令牌不作废、不绑定；别的 AppID 的令牌或过期的拒绝。 */
+    @Test
+    void pendingOpenidReadsTheTokenWithoutBinding() {
+        when(limiter.redis().opsForValue().get(anyString())).thenReturn("miniprogram|wxAPP|oOPEN|uUNION");
+
+        assertThat(svc.pendingOpenid("TOKEN", "wxAPP")).isEqualTo("oOPEN");
+        assertThatThrownBy(() -> svc.pendingOpenid("TOKEN", "wxOTHER"))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(UserError.AUTH_SOCIAL_BIND_EXPIRED.code()));
+        assertThatThrownBy(() -> svc.pendingOpenid(" ", "wxAPP")).isInstanceOf(BizException.class);
+        verify(limiter.redis(), never()).delete(anyString());
+        verify(accounts, never()).linkOpenid(anyLong(), any(), any(), any());
+    }
+
     static WechatAuthApi.WechatBindPhoneCommand bindWithAgreement(Boolean accepted) {
         return new WechatAuthApi.WechatBindPhoneCommand(
                 "TOKEN", PHONE, true, null, null, "t1", "p1", "1.1.1.1", "ua", null, accepted, "miniprogram");

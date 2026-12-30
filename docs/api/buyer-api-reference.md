@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 197 个路径、214 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 198 个路径、215 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -15,7 +15,7 @@
 - [收货地址](#收货地址)（5）
 - [行政区划](#行政区划)（1）
 - [首页、类目与搜索](#首页类目与搜索)（9）
-- [商品详情](#商品详情)（6）
+- [商品详情](#商品详情)（7）
 - [商品附加服务](#商品附加服务)（1）
 - [购物车](#购物车)（6）
 - [结算与提交订单](#结算与提交订单)（6）
@@ -512,6 +512,7 @@ string[]
   challengeToken?: string
   password: string
   phone: string
+  wechatBindToken?: string
 }
 ```
 
@@ -1628,6 +1629,7 @@ string
 | GET | `/offers/{offerId}/subtotal-estimate` | 购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准） |
 | GET | `/product-families/{familyId}` | 商品详情：产品 + offers + 有效价 + 可售 + 店铺名 + 同款变体；v 为空或不属于该款时取默认变体 |
 | GET | `/product-families/{familyId}/route` | 详情页路由判定（slug、变体参数、状态），不含价格与库存；供买家端 301 / 410 / 404 判定 |
+| GET | `/sellers/{sellerId}/license` | 查看第三方商家的营业执照：跳转到图片或 PDF |
 
 ### GET /offers/shipping-estimate
 
@@ -1805,6 +1807,17 @@ string
       returnDays?: number
       returnable?: boolean
     }
+    selfOperated?: boolean
+    seller?: {
+      address?: string
+      email?: string
+      homeAddress?: boolean
+      legalName?: string
+      licenseUrl?: any
+      phone?: string
+      registrationNo?: any
+      shopName?: string
+    }
     sellerId?: string
     shopId?: string
     shopName?: string
@@ -1891,6 +1904,16 @@ string
   url?: string
 }
 ```
+
+### GET /sellers/{sellerId}/license
+
+查看第三方商家的营业执照：跳转到图片或 PDF
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `sellerId` | 路径 | number | 是 |  |
+
+响应：无内容。
 
 ## 商品附加服务
 
@@ -2505,7 +2528,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/payment-methods` | 已保存的支付方式（默认在前，过期的不列） |
-| GET | `/payment-methods/options` | 收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境） |
+| GET | `/payment-methods/options` | 收银台可用的支付方式（按应付金额与渠道路由；结算页传 checkout 会话、待付款订单传 parentOrderNo，用来排除入驻商家收不了款的方式；PayPal 带 JS SDK 的 clientId 与环境） |
 | DELETE | `/payment-methods/{id}` | 删除（先在支付渠道解除关联；被订阅使用时 PAY_METHOD_IN_USE） |
 | POST | `/payment-methods/{id}/default` | 设为默认 |
 
@@ -2530,11 +2553,13 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
 
 ### GET /payment-methods/options
 
-收银台可用的支付方式（按应付金额与渠道路由；PayPal 带 JS SDK 的 clientId 与环境）
+收银台可用的支付方式（按应付金额与渠道路由；结算页传 checkout 会话、待付款订单传 parentOrderNo，用来排除入驻商家收不了款的方式；PayPal 带 JS SDK 的 clientId 与环境）
 
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `amount` | 查询 | string | 否 |  |
+| `checkout` | 查询 | string | 否 |  |
+| `parentOrderNo` | 查询 | string | 否 |  |
 
 响应：
 
@@ -2994,6 +3019,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       currency?: string
     }
     returningToSender?: boolean
+    selfOperated?: boolean
     status?: string
     statusText?: string
     subText?: string
@@ -3342,6 +3368,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     currency?: string
   }
   returningToSender?: boolean
+  selfOperated?: boolean
   status?: string
   statusText?: string
   subText?: string
@@ -3521,6 +3548,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     currency?: string
   }
   returningToSender?: boolean
+  selfOperated?: boolean
   status?: string
   statusText?: string
   subText?: string
@@ -3820,6 +3848,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }
     type?: string
   }[]
+  sellerId?: string
   special?: boolean
   status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED"
   taxNo?: string
@@ -3887,6 +3916,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }
     type?: string
   }[]
+  sellerId?: string
   special?: boolean
   status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED"
   taxNo?: string
@@ -3971,6 +4001,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     }
     type?: string
   }[]
+  sellerId?: string
   special?: boolean
   status?: "PENDING" | "ISSUING" | "ISSUED" | "RED_MANUAL" | "FAILED" | "CANCELED"
   taxNo?: string

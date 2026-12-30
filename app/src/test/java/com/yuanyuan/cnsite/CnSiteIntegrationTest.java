@@ -1134,6 +1134,44 @@ class CnSiteIntegrationTest {
         assertThat(post(other, phoneCookies, login, credentials(number, "q6v4n9c3"))
                         .statusCode())
                 .isEqualTo(200);
+
+        // 小程序用密码登录（cn-#156）：两个微信都能登同一个账号，都不绑定；绑定令牌无效时不验密码
+        HttpClient mini = HttpClient.newHttpClient();
+        for (String code : List.of("reviewer1", "reviewer2")) {
+            HttpResponse<String> first = nativePost(
+                    mini,
+                    "/api/buyer/v1/auth/wechat/login",
+                    "{\"app\":\"miniprogram\",\"code\":\"" + code + "\"}",
+                    "1.2.0",
+                    null);
+            assertThat(first.body()).contains("\"status\":\"PHONE_REQUIRED\"");
+            HttpResponse<String> byPassword = nativePost(
+                    mini,
+                    login,
+                    "{\"phone\":\"" + number + "\",\"password\":\"q6v4n9c3\",\"wechatBindToken\":\""
+                            + field(first.body(), "bindToken") + "\"}",
+                    "1.2.0",
+                    null);
+            assertThat(byPassword.statusCode()).as(byPassword.body()).isEqualTo(200);
+            assertThat(field(byPassword.body(), "userId")).isEqualTo(userId);
+            assertThat(nativeGet(mini, "/api/buyer/v1/auth/session", field(byPassword.body(), "sessionToken"), true)
+                            .statusCode())
+                    .isEqualTo(200);
+        }
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM user_wechat_openid WHERE user_id = :u")
+                        .param("u", Long.parseLong(userId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(nativePost(
+                                mini,
+                                login,
+                                "{\"phone\":\"" + number
+                                        + "\",\"password\":\"q6v4n9c3\",\"wechatBindToken\":\"expired\"}",
+                                "1.2.0",
+                                null)
+                        .body())
+                .contains("AUTH_SOCIAL_BIND_EXPIRED");
     }
 
     /**
