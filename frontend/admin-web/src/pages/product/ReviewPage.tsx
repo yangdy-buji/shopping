@@ -80,7 +80,8 @@ const scrollY = { y: "calc(100vh - 420px)" };
 
 function parsePayload(s: SubmissionItem): Record<string, unknown> | undefined {
   try {
-    const p = JSON.parse(s.payload ?? "{}") as unknown;
+    // 类目、品牌 ID 是 19 位数字，超出 JS 精度，先改成字符串再解析
+    const p = JSON.parse((s.payload ?? "{}").replace(/"(categoryId|brandId)":\s*(\d+)/g, '"$1":"$2"')) as unknown;
     return p && typeof p === "object" && !Array.isArray(p) ? (p as Record<string, unknown>) : undefined;
   } catch {
     return undefined;

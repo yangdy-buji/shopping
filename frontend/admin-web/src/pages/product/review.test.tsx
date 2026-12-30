@@ -12,7 +12,7 @@ const submissions = {
       sellerName: "Acme",
       type: "NEW_PRODUCT",
       status: "PENDING",
-      payload: JSON.stringify({ familyName: "Breeze 10000", categoryId: 7, variants: [{ title: "Coolio Breeze 10000", gtin: "4006381333931", mainImage: "https://img.example/a.jpg", detailHtml: "<p>Quiet<script>x()</script></p>", bulletPoints: ["Low noise"], weightLb: 2 }] }),
+      payload: JSON.stringify({ familyName: "Breeze 10000", categoryId: "ID", variants: [{ title: "Coolio Breeze 10000", gtin: "4006381333931", mainImage: "https://img.example/a.jpg", detailHtml: "<p>Quiet<script>x()</script></p>", bulletPoints: ["Low noise"], weightLb: 2 }] }).replace('"ID"', "2138074670094630913"),
       evidenceUrls: ["https://coolio.example/specs"],
       offerIds: ["503"],
       createdAt: "2026-11-10T08:00:00Z",
@@ -45,7 +45,7 @@ describe("商品审核", () => {
   it("展开后看得到商家、类目名、图片、卖点和重量", async () => {
     serve(
       { path: "/api/admin/v1/product-reviews/submissions", body: submissions },
-      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "7", name: "Air conditioners" }] },
+      { path: "/api/admin/v1/catalog/categories", body: [{ categoryId: "2138074670094630913", name: "Air conditioners" }] },
       { path: "/api/admin/v1/catalog/brands", body: [] },
     );
     renderPage(<ReviewPage />);
