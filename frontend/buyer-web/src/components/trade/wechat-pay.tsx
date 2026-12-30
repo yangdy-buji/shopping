@@ -164,7 +164,10 @@ export function WechatQrPanel({
   const [expired, setExpired] = useState(false);
 
   // 在结算页原地换出来，滚动位置还停在付款方式处，二维码会在屏幕外：回到顶部
-  useEffect(() => window.scrollTo(0, 0), []);
+  // 要加花括号：新版 Chrome 的 scrollTo 返回 Promise，直接返回会被 React 当成清理函数调用，付完款离开时整页报错
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

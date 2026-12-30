@@ -176,6 +176,16 @@ describe("微信扫码：刷新可恢复与轮询上限", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it("付完款离开二维码时不报错：新版 Chrome 的 scrollTo 返回 Promise", () => {
+    vi.stubGlobal("scrollTo", vi.fn(() => Promise.resolve()));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { unmount } = render(<WechatQrPanel codeUrl={QR.value} parent="P6" onDone={vi.fn()} />);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(unmount).not.toThrow();
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   it("轮询到上限后停止查询，收起二维码，提示可能已过期并给出查看结果与重新支付入口", async () => {
     vi.useFakeTimers();
     serve({ path: "/api/buyer/v1/orders/parents/P6/payment-result", body: { status: "PROCESSING", parentOrderNo: "P6", orders: [] } });
