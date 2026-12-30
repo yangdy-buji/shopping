@@ -489,11 +489,23 @@ class KdniaoFlowTest {
                 base.direction(),
                 base.candidateServices(),
                 new ShipmentOptions(
-                        o.signature(), o.insuranceAmount(), o.hazmatClass(), o.poBox(), "一二三四五六七八九十一二三四五六七八九十多余"));
+                        o.signature(),
+                        o.insuranceAmount(),
+                        o.hazmatClass(),
+                        o.poBox(),
+                        "一二三四五六七八九十一二三四五六七八九十多余",
+                        false,
+                        "马克杯#1"));
         provider.labels()
                 .orElseThrow()
                 .createShipment(
                         ctx(Map.of()), new CreateShipmentRequest("D20261203002#1", d, null, "PDF", "D20261203002"));
         assertThat(data(server.requests().getFirst()).path("Remark").asString()).isEqualTo("一二三四五六七八九十一二三四五六七八九十");
+        assertThat(data(server.requests().getFirst())
+                        .path("Commodity")
+                        .path(0)
+                        .path("GoodsName")
+                        .asString())
+                .isEqualTo("马克杯 1");
     }
 }

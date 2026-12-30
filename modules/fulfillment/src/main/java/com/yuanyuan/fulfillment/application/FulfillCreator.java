@@ -272,7 +272,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
             Instant now) {
         DeliveryOrderRow d = new DeliveryOrderRow();
         d.id = s.ids.nextId();
-        d.deliveryNo = "DL" + d.id;
+        d.deliveryNo = s.nextDeliveryNo();
         d.fulfillmentNo = fulfillmentNo;
         d.orderNo = cmd.orderNo();
         d.parentOrderNo = cmd.parentOrderNo();

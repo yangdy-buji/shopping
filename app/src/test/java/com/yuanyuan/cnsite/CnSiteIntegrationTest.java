@@ -3636,6 +3636,21 @@ class CnSiteIntegrationTest {
                     .contains("拣货单")
                     .contains(tracking);
         }
+        // 只打面单、只打拣货单各一页（cn-#161）
+        String labelOnly = sellerFulfillment.mergeLabelsPdf(
+                seller, List.of(packageNo), com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PrintContent.LABEL);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(sellerFulfillment.downloadLabelBatch(seller, labelOnly))) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .doesNotContain("拣货单");
+        }
+        String pickOnly = sellerFulfillment.mergeLabelsPdf(
+                seller, List.of(packageNo), com.yuanyuan.fulfillment.api.SellerFulfillmentApi.PrintContent.PICK_LIST);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(sellerFulfillment.downloadLabelBatch(seller, pickOnly))) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(1);
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("拣货单");
+        }
 
         // 出库扫描 → 签收推送 → 发货单已签收
         sellerFulfillment.confirmOutbound(

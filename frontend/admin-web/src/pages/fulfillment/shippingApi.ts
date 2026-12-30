@@ -34,7 +34,9 @@ export const shippingApi = {
   delayNotices: (orderNo: string) => request<ShipDelayNotice[]>(`${base}/orders/${encodeURIComponent(orderNo)}/delay-notices`),
   batchLabels: (deliveryNos: string[], overrides: ShipLabelOverride[] = []) =>
     request<ShipLabelOutcome[]>(`${base}/labels/batch`, { method: "POST", body: { deliveryNos, overrides } }),
-  merge: (packageNos: string[]) => request<S["ShipMergeResult"]>(`${base}/labels/merge`, { method: "POST", body: { packageNos } }),
+  /** 打印面单或拣货单，分开出文件：面单机只需要面单那一页（cn-#161）。 */
+  merge: (packageNos: string[], content: "LABEL" | "PICK_LIST") =>
+    request<S["ShipMergeResult"]>(`${base}/labels/merge`, { method: "POST", body: { packageNos, content } }),
   voidLabel: (packageNo: string) => request<void>(`${base}/packages/${encodeURIComponent(packageNo)}/void`, { method: "POST" }),
   scan: (trackingNo: string) => request<ShipScanResult>(`${base}/outbound/scan`, { method: "POST", body: { trackingNo } }),
   /** 退回签收（承运商退回发件人的包裹到仓，变更 iteration-5 #747）：与扫码出库分开。 */

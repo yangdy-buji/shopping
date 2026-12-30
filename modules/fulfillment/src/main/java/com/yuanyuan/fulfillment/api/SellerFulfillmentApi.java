@@ -99,7 +99,19 @@ public interface SellerFulfillmentApi {
 
     /** 合并打印面单与拣货单（含作业指引），返回打印批次号（管理后台据此生成短时下载地址，变更 #45）；重打同样走这里。 */
     default String mergeLabelsPdf(long sellerId, List<String> packageNos) {
+        return mergeLabelsPdf(sellerId, packageNos, PrintContent.ALL);
+    }
+
+    /** 同上，可只打面单或只打拣货单（cn-#161）。 */
+    default String mergeLabelsPdf(long sellerId, List<String> packageNos, PrintContent content) {
         throw notYet();
+    }
+
+    /** 打印内容：只面单、只拣货单、每个包裹先拣货单再面单。 */
+    enum PrintContent {
+        LABEL,
+        PICK_LIST,
+        ALL
     }
 
     /**

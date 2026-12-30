@@ -86,9 +86,89 @@ describe("发货中心", () => {
     fireEvent.click(screen.getAllByRole("checkbox")[1]);
     fireEvent.click(screen.getByRole("button", { name: "打印面单" }));
     await waitFor(() => expect(open).toHaveBeenCalledWith("/api/admin/v1/fulfillment/label-batches/LB1", "_blank", "noopener"));
-    expect(calls.find((c) => c.path.endsWith("/labels/merge"))!.body).toEqual({ packageNos: ["PK1"] });
+    expect(calls.find((c) => c.path.endsWith("/labels/merge"))!.body).toEqual({ packageNos: ["PK1"], content: "LABEL" });
+    fireEvent.click(screen.getByRole("button", { name: "打印拣货单" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(calls.filter((c) => c.path.endsWith("/labels/merge"))[1].body).toEqual({ packageNos: ["PK1"], content: "PICK_LIST" });
     fireEvent.click(screen.getByRole("button", { name: /作废面单/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/PK1/void"))).toBe(true));
+  });
+
+  describe("打印面单时还没有面单（cn-#163）", () => {
+    const pending = (outcome: Record<string, unknown>, packages: () => unknown[]) => {
+      const win = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+      vi.stubGlobal("open", vi.fn(() => win));
+      serve(
+        { method: "POST", path: `${base}/labels/batch`, body: [{ deliveryNo: "DL1", ...outcome }] },
+        { method: "POST", path: `${base}/labels/merge`, body: { batchNo: "LB1", downloadUrl: "/api/admin/v1/fulfillment/label-batches/LB1" } },
+        { path: `${base}/orders/O1/packages`, body: { toJSON: packages } },
+        { path: `${base}/deliveries`, body: page([row()]) },
+        { path: `${base}/handovers`, body: [] },
+      );
+      return win;
+    };
+    const askToPrint = async () => {
+      renderPage(<ShippingCenterPage />);
+      await screen.findByText("Widget x2");
+      fireEvent.click(screen.getAllByRole("checkbox")[1]);
+      fireEvent.click(screen.getByRole("button", { name: "打印面单" }));
+      const dialog = await lastDialog();
+      expect(within(dialog).getByText(/产生真实的快递运单/)).toBeTruthy();
+      return dialog;
+    };
+    const batched = () => calls.some((c) => c.path.endsWith("/labels/batch"));
+
+    it("确认后打单并打开面单；取消则什么都不做", async () => {
+      const win = pending({ success: true, packageNo: "PK1", trackingNo: "SF1" }, () =>
+        batched() ? [{ packageNo: "PK1", direction: "OUTBOUND", bizNo: "DL1", status: "LABELED", items: [] }] : [],
+      );
+      fireEvent.click(within(await askToPrint()).getByRole("button", { name: /取\s*消/ }));
+      expect(batched()).toBe(false);
+      fireEvent.click(screen.getByText("打印面单").closest("button")!);
+      await waitFor(() => expect(screen.getAllByRole("button", { name: "生成并打印", hidden: true }).length).toBeGreaterThan(0));
+      fireEvent.click(screen.getAllByRole("button", { name: "生成并打印", hidden: true }).at(-1)!);
+      await waitFor(() => expect(win.location.href).toContain("/fulfillment/label-batches/LB1"));
+      expect(calls.find((c) => c.path.endsWith("/labels/batch"))!.body).toEqual({ deliveryNos: ["DL1"], overrides: [] });
+      expect(calls.find((c) => c.path.endsWith("/labels/merge"))!.body).toEqual({ packageNos: ["PK1"], content: "LABEL" });
+      expect(win.close).not.toHaveBeenCalled();
+      expect(await screen.findByText(/DL1：已打单 SF1/)).toBeTruthy();
+    });
+
+    it("打单失败：显示原因，不打印，关掉新窗口", async () => {
+      const win = pending({ success: false, failReason: "ADDRESS_INVALID" }, () => []);
+      fireEvent.click(within(await askToPrint()).getByRole("button", { name: "生成并打印" }));
+      expect(await screen.findByText(/DL1：地址无效/)).toBeTruthy();
+      await waitFor(() => expect(win.close).toHaveBeenCalled());
+      expect(calls.some((c) => c.path.endsWith("/labels/merge"))).toBe(false);
+    });
+  });
+
+  it("自动打单开关：开启要确认，保存时保留其他设置；没有设置权限不显示；页签显示待出库数量（cn-#164）", async () => {
+    const setting = { autoLabelEnabled: false, coolingMinutes: 30, labelMode: "PER_ORDER", shipTrigger: "SCAN", showTrackingBeforePickup: true, courierPickupEnabled: false, version: 3 };
+    const routes = (permissions: string[]) =>
+      serve(
+        { path: "/api/admin/v1/session", body: { staffId: "9", permissions } },
+        { method: "PUT", path: `${base}/settings`, status: 204 },
+        { path: `${base}/settings`, body: setting },
+        { path: `${base}/deliveries`, body: page([row()]) },
+        { path: `${base}/handovers`, body: [] },
+      );
+    routes(["fulfillment:ship"]);
+    renderPage(<ShippingCenterPage />);
+    expect(await screen.findByRole("button", { name: "登记预计发货日" })).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "自动打单" })).toBeNull();
+    expect(await screen.findByRole("tab", { name: "已打单待出库（1）" })).toBeTruthy();
+    cleanup();
+    vi.unstubAllGlobals();
+
+    routes(["fulfillment:ship", "fulfillment:setting"]);
+    renderPage(<ShippingCenterPage />);
+    fireEvent.click(await screen.findByRole("switch", { name: "自动打单" }));
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/过了 30 分钟冷静期后由系统自动向快递公司下单/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: /^开\s*启$/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ ...setting, autoLabelEnabled: true }));
   });
 
   it("扫码出库：回车提交（扫码枪），显示结果与错误并清空输入", async () => {

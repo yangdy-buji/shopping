@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Card, Col, Drawer, Empty, Form, Input, Row, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { Button, Modal } from "../../ui/async";
 import { useRef, useState } from "react";
 import { useStaffSession } from "../../session";
@@ -17,6 +17,7 @@ import {
   type ShipReturnReceiveResult,
   type ShipScanResult,
 } from "./shippingApi";
+import { settingsApi } from "./ShippingSettingsPage";
 import { t } from "../../i18n";
 import { formatSiteTime } from "../../siteTime";
 
@@ -25,11 +26,11 @@ function errorText(e: unknown): string {
 }
 
 /**
- * 发货中心（管理后台 #32）：平台配送只处理异常（打单队列含失败原因、批量打单、合并打印面单与拣货单、作废重打、扫码出库、交接单）；
+ * 发货中心（管理后台 #32）：平台配送只处理异常（打单队列含失败原因、批量打单、打印面单、打印拣货单、作废重打、扫码出库、交接单）；
  * 商家配送录入运单号发货与 CSV 导入；平台配送里还没打面单的也可录运单号（3PL 人工交接，变更 iteration-5 #1053）；改地址风控复核。扫码输入框兼容键盘楔式扫码枪（扫码枪输入后自动回车提交，提交后清空并保持焦点）。
  */
 export function ShippingCenterPage() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const session = useStaffSession();
   const perms = new Set(session.data?.permissions ?? []);
@@ -72,22 +73,35 @@ export function ShippingCenterPage() {
   const list = useQuery({
     queryKey: ["ship-deliveries", tab, keyword, page],
     queryFn: () => shippingApi.deliveries(tab, keyword, page),
+    refetchInterval: REFRESH_MS,
+  });
+  // 已打单待出库的数量显示在页签上：自动打单后不用切过去看就知道有没有要打印的（cn-#164）
+  const labeled = useQuery({
+    queryKey: ["ship-deliveries", "LABELED", undefined, 1],
+    queryFn: () => shippingApi.deliveries("LABELED", undefined, 1),
+    refetchInterval: REFRESH_MS,
+    meta: { silentError: true },
   });
   const handovers = useQuery({ queryKey: ["ship-handovers"], queryFn: shippingApi.handovers });
   const refresh = () => qc.invalidateQueries({ queryKey: ["ship-deliveries"] });
   const rows = list.data?.items ?? [];
   const selectedRows = rows.filter((r) => selected.includes(r.deliveryNo!));
 
+  /** 批量打单并列出逐单结果。 */
+  async function createLabels(deliveryNos: string[]) {
+    const res = await shippingApi.batchLabels(deliveryNos);
+    setOutcomes(
+      res.map((o) => ({
+        deliveryNo: o.deliveryNo!,
+        ok: !!o.success,
+        text: o.success ? t("已打单 {{value}}", { value: o.trackingNo ?? "" }) : FAIL_REASON_LABELS[o.failReason ?? ""] ?? t("未打单（状态已变化）"),
+      })),
+    );
+  }
+
   async function batchLabel() {
     try {
-      const res = await shippingApi.batchLabels(selected);
-      setOutcomes(
-        res.map((o) => ({
-          deliveryNo: o.deliveryNo!,
-          ok: !!o.success,
-          text: o.success ? t("已打单 {{value}}", { value: o.trackingNo ?? "" }) : FAIL_REASON_LABELS[o.failReason ?? ""] ?? t("未打单（状态已变化）"),
-        })),
-      );
+      await createLabels(selected);
       setSelected([]);
       refresh();
     } catch (e) {
@@ -95,20 +109,59 @@ export function ShippingCenterPage() {
     }
   }
 
-  async function printLabels() {
+  /** 所选发货单当前可打印的包裹（已打面单、未出库）。 */
+  async function printablePackages() {
+    const orders = [...new Set(selectedRows.map((r) => r.orderNo!))];
+    return (await Promise.all(orders.map((o) => shippingApi.packages(o))))
+      .flat()
+      .filter((p) => p.status === "LABELED" && p.direction === "OUTBOUND" && selected.includes(p.bizNo!));
+  }
+
+  async function print(content: "LABEL" | "PICK_LIST") {
     try {
-      const orders = [...new Set(selectedRows.map((r) => r.orderNo!))];
-      const pkgs = (await Promise.all(orders.map((o) => shippingApi.packages(o))))
-        .flat()
-        .filter((p) => p.status === "LABELED" && p.direction === "OUTBOUND" && selected.includes(p.bizNo!));
+      const pkgs = await printablePackages();
+      const labeled = new Set(pkgs.map((p) => p.bizNo));
+      const missing = selectedRows.filter((r) => r.status === "PENDING_LABEL" && !labeled.has(r.deliveryNo)).map((r) => r.deliveryNo!);
+      if (content === "LABEL" && missing.length) {
+        modal.confirm({
+          title: t("{{n}} 张发货单还没有面单，现在生成并打印？", { n: missing.length }),
+          content: t("确认后会向快递公司下单，产生真实的快递运单。不寄的话，要在发货前点“作废面单”。"),
+          okText: t("生成并打印"),
+          cancelText: t("取消"),
+          onOk: () => labelAndPrint(missing),
+        });
+        return;
+      }
       if (!pkgs.length) {
         message.warning(t("所选发货单还没有面单，请先“批量打单”生成面单再打印"));
         return;
       }
-      const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!));
+      const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!), content);
       window.open(r.downloadUrl, "_blank", "noopener");
     } catch (e) {
       message.error(errorText(e));
+    }
+  }
+
+  /** 先打单再打印面单（cn-#163）。打单要几秒，等完再开新窗口会被浏览器拦截，所以点确认时先开好窗口，没有可打印的就关掉。 */
+  async function labelAndPrint(missing: string[]) {
+    const win = window.open("", "_blank");
+    if (win) win.opener = null;
+    let shown = false;
+    try {
+      await createLabels(missing);
+      const pkgs = await printablePackages();
+      if (pkgs.length) {
+        const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!), "LABEL");
+        if (win) win.location.href = new URL(r.downloadUrl!, window.location.href).href;
+        else message.warning(t("面单已生成，但浏览器拦截了新窗口，请再点一次“打印面单”"));
+        shown = !!win;
+      }
+    } catch (e) {
+      message.error(errorText(e));
+    } finally {
+      if (!shown) win?.close();
+      refresh();
     }
   }
 
@@ -208,7 +261,7 @@ export function ShippingCenterPage() {
   const manualTab = ["PENDING_LABEL", "LABEL_FAILED", "RESHIP", "OVERDUE", "SHIPPED"].includes(tab);
 
   return (
-    <Card title={t("发货中心")} styles={{ body: { paddingTop: 16, paddingBottom: 16 } }}>
+    <Card title={t("发货中心")} extra={(perms.has("*") || perms.has("fulfillment:setting")) && <AutoLabelSwitch />} styles={{ body: { paddingTop: 16, paddingBottom: 16 } }}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={canShip ? 12 : 24}>
@@ -307,7 +360,7 @@ export function ShippingCenterPage() {
               setPage(1);
               setSelected([]);
             }}
-            items={Object.entries(TAB_LABELS).map(([key, label]) => ({ key, label }))}
+            items={Object.entries(TAB_LABELS).map(([key, label]) => ({ key, label: key === "LABELED" && labeled.data?.total ? `${label}（${labeled.data.total}）` : label }))}
           />
           <Space style={{ marginBottom: 12 }}>
             <Input.Search aria-label={t("订单号")} placeholder={t("订单号 / 发货单号")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
@@ -315,8 +368,10 @@ export function ShippingCenterPage() {
               <>
                 <Button type="primary" disabled={!selected.length} onClick={batchLabel}>
                   {t("批量打单")}</Button>
-                <Button disabled={!selected.length} onClick={printLabels}>
+                <Button disabled={!selected.length} onClick={() => print("LABEL")}>
                   {t("打印面单")}</Button>
+                <Button disabled={!selected.length} onClick={() => print("PICK_LIST")}>
+                  {t("打印拣货单")}</Button>
                 <Button danger disabled={!selected.length} onClick={voidSelected}>
                   {t("作废面单")}</Button>
               </>
@@ -450,6 +505,50 @@ type ShipForm = { carrierCode: string; trackingNo: string; carrierNameOther?: st
 
 /** 平台配送可手工录运单号的状态（已打单的要先作废面单）。 */
 const MANUAL_STATUSES = new Set(["PENDING_LABEL", "PARTIALLY_SHIPPED"]);
+
+/** 列表自动刷新间隔；浏览器标签页在后台时不刷新。 */
+const REFRESH_MS = 30_000;
+
+/** 自动打单开关（cn-#164）：和“物流与发货设置”里的是同一项，由后台任务每分钟执行，不依赖页面开着。 */
+function AutoLabelSwitch() {
+  const { message, modal } = App.useApp();
+  const qc = useQueryClient();
+  const q = useQuery({ meta: { silentError: true }, queryKey: ["ship-setting"], queryFn: settingsApi.setting });
+  const [saving, setSaving] = useState(false);
+  if (!q.data) return null;
+  const setting = q.data;
+  const save = async (autoLabelEnabled: boolean) => {
+    setSaving(true);
+    try {
+      await settingsApi.saveSetting({ ...setting, autoLabelEnabled });
+      message.success(autoLabelEnabled ? t("已开启自动打单") : t("已关闭自动打单"));
+    } catch (e) {
+      message.error(errorText(e));
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["ship-setting"] });
+      setSaving(false);
+    }
+  };
+  const change = (on: boolean) => {
+    if (!on) return void save(false);
+    modal.confirm({
+      title: t("开启自动打单？"),
+      content:
+        setting.labelMode === "BATCH_AT_CUTOFF"
+          ? t("之后付款的订单，过了 {{n}} 分钟冷静期后，到仓库揽收截单时间由系统自动向快递公司下单，产生真实的快递运单。关掉页面也会执行。现在已有的待打单订单可能要手工打单。", { n: setting.coolingMinutes })
+          : t("之后付款的订单，过了 {{n}} 分钟冷静期后由系统自动向快递公司下单，产生真实的快递运单。关掉页面也会执行。现在已有的待打单订单可能要手工打单。", { n: setting.coolingMinutes }),
+      okText: t("开启"),
+      cancelText: t("取消"),
+      onOk: () => save(true),
+    });
+  };
+  return (
+    <Space>
+      {t("自动打单")}
+      <Switch aria-label={t("自动打单")} checked={!!setting.autoLabelEnabled} loading={saving} onChange={change} />
+    </Space>
+  );
+}
 
 /** 录运单号发货弹窗（商家配送与平台配送共用）：选承运商（OTHER 须填名称与查询链接）、录入运单号；提交时带当前地址版本，买家已改地址则拒绝。 */
 /** 还没发出的发货单才需要登记（FTC 延迟通知用这个日期，变更 iteration-5 #324）。 */

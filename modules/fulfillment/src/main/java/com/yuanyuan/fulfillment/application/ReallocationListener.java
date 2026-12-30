@@ -265,7 +265,7 @@ class ReallocationListener {
     private DeliveryOrderRow newSplit(DeliveryOrderRow base, long to) {
         DeliveryOrderRow d = new DeliveryOrderRow();
         d.id = s.ids.nextId();
-        d.deliveryNo = "DL" + d.id;
+        d.deliveryNo = s.nextDeliveryNo();
         d.fulfillmentNo = base.fulfillmentNo;
         d.orderNo = base.orderNo;
         d.parentOrderNo = base.parentOrderNo;

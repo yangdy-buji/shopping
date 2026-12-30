@@ -108,9 +108,7 @@ final class SfLabels implements LabelPort {
         ObjectNode body = SfClient.JSON.createObjectNode();
         body.put("language", "zh-CN");
         body.put("orderId", orderId);
-        body.putArray("cargoDetails")
-                .addObject()
-                .put("name", ctx.setting("goods-name").filter(s -> !s.isBlank()).orElse("商品"));
+        body.putArray("cargoDetails").addObject().put("name", goodsName(ctx, d));
         body.set("contactInfoList", contacts);
         body.put("monthlyCard", SfClient.credential(ctx, "monthlyCard"));
         body.put("payMethod", 1);
@@ -156,6 +154,14 @@ final class SfLabels implements LabelPort {
             }
         }
         return error != null ? rejectOrThrow(error) : outcome(SfClient.msgData(r), orderId, product);
+    }
+
+    /** 托寄物名称：平台给的商品名（cn-#162），没有时用参数 {@code goods-name}。 */
+    private static String goodsName(CallContext ctx, ShipmentDraft d) {
+        String name = d.options() == null ? null : d.options().goodsName();
+        return name != null && !name.isBlank()
+                ? name.strip()
+                : ctx.setting("goods-name").filter(s -> !s.isBlank()).orElse("商品");
     }
 
     /** 下单与查单的应答：不可收派是被拒；没有母单号时结果未知（人工确认中），平台以后用同一订单号再试。 */

@@ -19,6 +19,7 @@ import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ClaimStatus;
+import com.yuanyuan.fulfillment.domain.GoodsNames;
 import com.yuanyuan.fulfillment.domain.PackageVoidStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
@@ -146,7 +147,10 @@ class ReturnService {
                 null,
                 null,
                 null,
-                false));
+                false,
+                GoodsNames.of(cmd.lines().stream()
+                        .map(l -> items.get(l.itemId()).title)
+                        .toList())));
         if (!o.ok()) {
             log.warn(
                     "return label failed: aftersale={} reason={} detail={}",
@@ -172,7 +176,7 @@ class ReturnService {
         Instant now = s.now();
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
+        p.packageNo = s.nextPackageNo();
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = cmd.orderNo();
@@ -245,7 +249,7 @@ class ReturnService {
         Instant now = s.now();
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
+        p.packageNo = s.nextPackageNo();
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = label == null ? cmd.aftersaleNo() : label.orderNo;
