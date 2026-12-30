@@ -172,7 +172,7 @@ class ReturnService {
         Instant now = s.now();
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
+        p.packageNo = s.nextPackageNo();
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = cmd.orderNo();
@@ -245,7 +245,7 @@ class ReturnService {
         Instant now = s.now();
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
+        p.packageNo = s.nextPackageNo();
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = label == null ? cmd.aftersaleNo() : label.orderNo;

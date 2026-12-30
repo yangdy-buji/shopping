@@ -18,6 +18,7 @@ import com.yuanyuan.fulfillment.api.SellerFulfillmentApi;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.ParcelEstimator;
 import com.yuanyuan.fulfillment.domain.ShipRules;
+import com.yuanyuan.fulfillment.domain.ShortNumbers;
 import com.yuanyuan.fulfillment.infrastructure.CarrierMapper;
 import com.yuanyuan.fulfillment.infrastructure.CarrierRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryItemMapper;
@@ -41,6 +42,7 @@ import com.yuanyuan.fulfillment.infrastructure.ShippingRuleRow;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,6 +58,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +75,8 @@ import tools.jackson.databind.json.JsonMapper;
 class FulfillmentStore {
 
     private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     /** 渠道缺省提供方（美国站）；站点提供方以渠道 {@link ChannelLogisticsApi#siteProvider()} 为准（cn-#34）。 */
     static final String DEFAULT_PROVIDER = "easypost";
@@ -226,6 +231,21 @@ class FulfillmentStore {
 
     LocalDate today() {
         return LocalDate.ofInstant(clock.instant(), com.yuanyuan.fulfillment.domain.DelayPolicy.BUSINESS_ZONE);
+    }
+
+    /** 新发货单号（DL + 站点业务日 + 6 位随机数字，变更 iteration-5 #1077）。 */
+    String nextDeliveryNo() {
+        return shortNo("DL", no -> deliveries.selectCount(new QueryWrapper<DeliveryOrderRow>().eq("delivery_no", no)));
+    }
+
+    /** 新包裹号（PK + 站点业务日 + 6 位随机数字，变更 iteration-5 #1077）。 */
+    String nextPackageNo() {
+        return shortNo("PK", no -> packages.selectCount(new QueryWrapper<PackageRow>().eq("package_no", no)));
+    }
+
+    private String shortNo(String prefix, ToLongFunction<String> count) {
+        LocalDate day = LocalDate.ofInstant(clock.instant(), SiteContext.businessZone());
+        return ShortNumbers.next(prefix, day, RANDOM::nextInt, no -> count.applyAsLong(no) > 0);
     }
 
     String no(String prefix) {

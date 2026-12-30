@@ -377,7 +377,7 @@ class SellerShipService {
         Instant now = s.now();
         PackageRow p = new PackageRow();
         p.id = s.ids.nextId();
-        p.packageNo = "PK" + p.id;
+        p.packageNo = s.nextPackageNo();
         p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
