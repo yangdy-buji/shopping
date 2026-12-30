@@ -139,6 +139,8 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 首次部署的管理员账号在 m6 的 secrets 文件（`BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`），首次登录绑定 TOTP。
 - 其他操作：`scripts/deploy-remote.sh cn-staging exec docker compose ps`、`… exec docker compose logs --tail=200 web`。
 
+- **测试账号**（cn-#157，给小程序审核员用）：在 m6 的部署目录对运行中的 web 容器执行 `scripts/cn/test-account.sh <web 容器名>`，手机号（142 号段）与密码从标准输入传入、取自 Roo 凭证库，不写进命令行、仓库或聊天。重跑即重设密码。
+
 ## 3. 与 m6 门禁错开
 
 > **2026-12-25 起门禁默认不用 m6**（用户同意）：www.vsshop.cn 由 m6 提供，支付宝审核期间不能停。开发机 `~/.cache/shop-spi` 的 `gate-any.sh`、`remote-gate.sh` 跳过或拒绝 m6；确需使用时在命令前加 `SHOP_GATE_ALLOW_M6=1`，彻底还原用同目录的 `*.bak-20261224-m6off`。审核期间中国站部署避开北京时间 9:00–21:00。

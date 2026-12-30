@@ -8,6 +8,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
+import com.yuanyuan.user.domain.PhoneNumbers;
 import com.yuanyuan.user.infrastructure.OtpChallengeMapper;
 import com.yuanyuan.user.infrastructure.OtpChallengeRow;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
@@ -83,6 +84,10 @@ class OtpService {
             long recipientId,
             String challengeToken,
             boolean humanVerified) {
+        if (PhoneNumbers.isTestNumber(phone)) {
+            // 测试账号号段没有机主（cn-#157）：不发短信、不花钱；以后号段放号了，新机主也不能靠验证码进测试账号
+            throw new BizException(UserError.AUTH_OTP_SEND_FAILED);
+        }
         return send(Target.sms(phone), purpose, ip, deviceId, recipientId, challengeToken, humanVerified);
     }
 

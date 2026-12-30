@@ -625,6 +625,15 @@ class CnSiteIntegrationTest {
     BuyerApi buyers;
 
     @Autowired
+    com.yuanyuan.user.api.TestAccountApi testAccounts;
+
+    @Autowired
+    com.yuanyuan.user.api.AuditApi audit;
+
+    @Autowired
+    com.yuanyuan.common.config.SysConfig sysConfig;
+
+    @Autowired
     JdbcClient jdbc;
 
     @Autowired
@@ -1034,6 +1043,52 @@ class CnSiteIntegrationTest {
                         "{\"challengeId\":\"" + challengeId + "\",\"phone\":\"+86" + phone + "\",\"code\":\"" + code
                                 + "\",\"agreementAccepted\":true}")
                 .body();
+    }
+
+    /** 测试账号（cn-#157）：不收短信建账号、加进邀约名单、能用密码登录；重跑只重设密码；短信登录与找回对它不可用。 */
+    @Test
+    void testAccountSignsInByPasswordAndNeverGetsATextMessage() throws Exception {
+        String number = "14200000001";
+        com.yuanyuan.app.site.TestAccountCommand command = new com.yuanyuan.app.site.TestAccountCommand(
+                testAccounts, configAdmin, sysConfig, audit, tx, "cn-test");
+        setConfig("site.invite-only.enabled", "true");
+        setConfig("site.invite-only.phones", "13800138009");
+        SMS.clear();
+        try {
+            var created = command.run(new java.io.BufferedReader(new java.io.StringReader(number + "\nx7k9m2p4\n")));
+            assertThat(created.created()).isTrue();
+            assertThat(configAdmin.listConfigs().stream()
+                            .filter(c -> c.key().equals("site.invite-only.phones"))
+                            .findFirst()
+                            .orElseThrow()
+                            .value())
+                    .isEqualTo("13800138009," + number);
+
+            CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+            HttpClient http = browser(cookies);
+            String login = "/api/buyer/v1/auth/password/login";
+            assertThat(post(http, cookies, login, credentials(number, "x7k9m2p4"))
+                            .statusCode())
+                    .isEqualTo(200);
+            assertThat(post(http, cookies, "/api/buyer/v1/auth/password/reset/otp", "{\"phone\":\"" + number + "\"}")
+                            .body())
+                    .contains("AUTH_OTP_SEND_FAILED");
+            assertThat(SMS).isEmpty();
+
+            var again = command.run(new java.io.BufferedReader(new java.io.StringReader(number + "\nh3w8r5t2\n")));
+            assertThat(again.created()).isFalse();
+            assertThat(again.userId()).isEqualTo(created.userId());
+            assertThat(getPath(http, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+            assertThat(post(http, cookies, login, credentials(number, "x7k9m2p4"))
+                            .body())
+                    .contains("AUTH_PHONE_LOGIN_FAILED");
+            assertThat(post(http, cookies, login, credentials(number, "h3w8r5t2"))
+                            .statusCode())
+                    .isEqualTo(200);
+        } finally {
+            setConfig("site.invite-only.enabled", "false");
+            setConfig("site.invite-only.phones", "");
+        }
     }
 
     /**
