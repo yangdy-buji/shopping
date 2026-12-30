@@ -5,6 +5,37 @@
     "version": "v0"
   },
   "paths": {
+    "/api/buyer/v1/account/avatar-uploads": {
+      "post": {
+        "operationId": "createAvatarUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarUploadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "头像上传：签发预签名 PUT（JPEG / PNG / WebP，≤ 2MB，15 分钟有效）；上传后把 key 作为 avatarUrl 提交 PUT /account/profile；类型不支持 415 USER_AVATAR_TYPE_UNSUPPORTED，超限 413 USER_AVATAR_TOO_LARGE",
+        "tags": [
+          "buyer-account"
+        ]
+      }
+    },
     "/api/buyer/v1/account/close": {
       "post": {
         "operationId": "close",
@@ -306,7 +337,7 @@
             "description": "OK"
           }
         },
-        "summary": "修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID",
+        "summary": "修改资料（昵称 1–50 字符，去首尾空白；avatarUrl 传头像上传得到的 key，不传不变，空串或 null 清空，只改头像可不传昵称；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID",
         "tags": [
           "buyer-account"
         ]
@@ -8281,6 +8312,39 @@
           }
         }
       },
+      "AvatarUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contentType": {
+            "type": "string"
+          }
+        }
+      },
+      "AvatarUploadResponse": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "key": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          }
+        }
+      },
       "Banner": {
         "type": "object",
         "properties": {
@@ -12565,6 +12629,9 @@
       "ProfileResponse": {
         "type": "object",
         "properties": {
+          "avatarUrl": {
+            "type": "string"
+          },
           "email": {
             "type": "string"
           },
@@ -12582,6 +12649,9 @@
       "ProfileUpdateRequest": {
         "type": "object",
         "properties": {
+          "avatarUrl": {
+            "type": "string"
+          },
           "nickname": {
             "type": "string"
           }

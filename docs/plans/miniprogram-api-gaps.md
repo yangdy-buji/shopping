@@ -35,7 +35,7 @@
 
 | 项 | 说明 | 建议 |
 | --- | --- | --- |
-| 头像存服务端 | 设计里 `UpdateProfileCommand.avatarUrl` 为“一期不支持”；要做需要上传接口、公开存储与图片审核 | 一期不做，小程序头像只存本机（微信 `chooseAvatar`）；需要在评价等处展示头像时再做 |
+| 头像存服务端 | 设计里 `UpdateProfileCommand.avatarUrl` 为“一期不支持”；要做需要上传接口、公开存储与图片审核 | 一期不做，小程序头像只存本机（微信 `chooseAvatar`）；需要在评价等处展示头像时再做。**2026-12-30 已做（cn-#160）**：上传与保存见 `docs/api/README.md` 3.9；只给本人看，没有图片审核 |
 | 真机联调环境 | m6 的中国站 staging 只在 Tailscale 内可达、http、微信走模拟服务；真机要公网 https 入口与真实小程序 AppID、密钥 | 等 C5-1e 阿里云环境；提前联调可经 Cloudflare Tunnel 给 m6 开入口（需用户批准） |
 
 ## 4. 验证

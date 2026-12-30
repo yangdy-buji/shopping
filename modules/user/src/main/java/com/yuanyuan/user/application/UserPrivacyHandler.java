@@ -47,6 +47,7 @@ class UserPrivacyHandler {
     private final PrivacyTaskService tasks;
     private final PrivacyStore store;
     private final PrivacyMails mails;
+    private final BuyerAvatars avatars;
 
     UserPrivacyHandler(
             UserMapper users,
@@ -55,7 +56,8 @@ class UserPrivacyHandler {
             NotificationPrivacyApi notifications,
             PrivacyTaskService tasks,
             PrivacyStore store,
-            PrivacyMails mails) {
+            PrivacyMails mails,
+            BuyerAvatars avatars) {
         this.users = users;
         this.jdbc = jdbc;
         this.sessions = sessions;
@@ -63,6 +65,7 @@ class UserPrivacyHandler {
         this.tasks = tasks;
         this.store = store;
         this.mails = mails;
+        this.avatars = avatars;
     }
 
     @ApplicationModuleListener
@@ -149,6 +152,8 @@ class UserPrivacyHandler {
             // 去标识化之前发送注销确认（之后邮箱不复存在）；sendNow 在本事务提交后发出
             mails.accountClosed(requestNo, uid, u.email);
         }
+        // 头像是公开图片，注销时连同文件一起删除（cn-#160）
+        avatars.deletePublished(u.avatarUrl);
         LocalDateTime now = store.now();
         int rows = jdbc.sql("""
                         UPDATE `user` SET email = NULL, phone = NULL, nickname = NULL, avatar_url = NULL, password_hash = NULL,

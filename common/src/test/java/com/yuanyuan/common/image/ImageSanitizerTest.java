@@ -1,4 +1,4 @@
-package com.yuanyuan.product.infrastructure.review;
+package com.yuanyuan.common.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,14 +11,14 @@ import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
-class ReviewImageProcessorTest {
+class ImageSanitizerTest {
 
     @Test
     void decompressionBombIsRejectedBeforeDecoding() throws Exception {
         // 头部声明 60000 × 60000（36 亿像素），IDAT 只有一行压缩数据：只读尺寸就拒绝，不分配像素内存
         byte[] bomb = png(60_000, 60_000, new byte[1 + 60_000 * 3]);
         assertThat(bomb.length).isLessThan(1024 * 1024);
-        assertThat(ReviewImageProcessor.sanitize(bomb)).isEmpty();
+        assertThat(ImageSanitizer.sanitize(bomb)).isEmpty();
     }
 
     @Test
@@ -26,18 +26,37 @@ class ReviewImageProcessorTest {
         BufferedImage big = new BufferedImage(5000, 1000, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ImageIO.write(big, "png", out);
-        byte[] clean = ReviewImageProcessor.sanitize(out.toByteArray()).orElseThrow();
+        byte[] clean = ImageSanitizer.sanitize(out.toByteArray()).orElseThrow();
         BufferedImage back = ImageIO.read(new ByteArrayInputStream(clean));
-        assertThat(Math.max(back.getWidth(), back.getHeight())).isLessThanOrEqualTo(ReviewImageProcessor.MAX_EDGE);
+        assertThat(Math.max(back.getWidth(), back.getHeight())).isLessThanOrEqualTo(ImageSanitizer.MAX_EDGE);
         assertThat(clean[0] & 0xFF).isEqualTo(0xFF);
         assertThat(new String(clean, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
     }
 
     @Test
+    void outputEdgeCanBeSmallerAndSmallImagesAreNotEnlarged() throws Exception {
+        assertThat(edge(ImageSanitizer.sanitize(solid(1000, 500), 640).orElseThrow()))
+                .isEqualTo(640);
+        assertThat(edge(ImageSanitizer.sanitize(solid(132, 132), 640).orElseThrow()))
+                .isEqualTo(132);
+    }
+
+    private static byte[] solid(int w, int h) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    private static int edge(byte[] image) throws Exception {
+        BufferedImage b = ImageIO.read(new ByteArrayInputStream(image));
+        return Math.max(b.getWidth(), b.getHeight());
+    }
+
+    @Test
     void nonImagesAreRejected() {
-        assertThat(ReviewImageProcessor.sanitize("GIF89a-not-allowed".getBytes(StandardCharsets.US_ASCII)))
+        assertThat(ImageSanitizer.sanitize("GIF89a-not-allowed".getBytes(StandardCharsets.US_ASCII)))
                 .isEmpty();
-        assertThat(ReviewImageProcessor.sanitize(null)).isEmpty();
+        assertThat(ImageSanitizer.sanitize(null)).isEmpty();
     }
 
     /** 手工拼 PNG：IHDR 声明 w × h（RGB 8 位），IDAT 为给定原始行数据的压缩结果。 */

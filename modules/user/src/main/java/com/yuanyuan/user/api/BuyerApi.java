@@ -1,6 +1,8 @@
 package com.yuanyuan.user.api;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /** 买家资料与收货地址（调用方：web-buyer；交易取地址快照）。 */
 public interface BuyerApi {
@@ -10,9 +12,19 @@ public interface BuyerApi {
     /**
      * 改资料（设计 BuyerApi.updateProfile；变更 iteration-5 #705）：昵称去首尾空白、合并连续空白，1–50 字符、不含控制 / 格式字符，
      * 不合规抛 USER_PROFILE_INVALID；与当前值相同不写库（幂等）；条件更新 WHERE version 且未注销。
-     * 一期买家没有通用上传，avatarUrl 必须为空（非空抛 USER_PROFILE_INVALID.avatarUnsupported）。返回更新后的资料。
+     * 头像（cn-#160）：收 {@link #createAvatarUpload} 返回的 key，或原样传回当前头像地址（不变）；空串清空；其他地址抛
+     * USER_PROFILE_INVALID.avatarInvalid。保存时读回上传的图片，重新编码后公开。返回更新后的资料。
      */
     BuyerView updateProfile(long userId, UpdateProfileCommand cmd);
+
+    /**
+     * 签发头像直传地址（cn-#160）：JPEG / PNG / WebP，不超过 2 MB。类型不支持抛 USER_AVATAR_TYPE_UNSUPPORTED（415），
+     * 超限抛 USER_AVATAR_TOO_LARGE（413）。上传后把 key 交给 {@link #updateProfile} 才生效。
+     */
+    AvatarUpload createAvatarUpload(long userId, String contentType, long contentLength);
+
+    /** @param headers 直传时要原样带上的请求头 */
+    record AvatarUpload(String key, String uploadUrl, Instant expiresAt, Map<String, String> headers) {}
 
     List<AddressView> listAddresses(long userId);
 
@@ -59,14 +71,22 @@ public interface BuyerApi {
 
     /**
      * @param phoneMasked 掩码后的手机号（中国大陆 138****1234，其他号码只留末两位），没有手机号为 null；明文不出用户模块（cn-#56）
+     * @param avatarUrl 头像公开地址，没有为 null（cn-#160）
      */
-    record BuyerView(long userId, String email, String nickname, String status, String phoneMasked) {
+    record BuyerView(long userId, String email, String nickname, String status, String phoneMasked, String avatarUrl) {
+        public BuyerView(long userId, String email, String nickname, String status, String phoneMasked) {
+            this(userId, email, nickname, status, phoneMasked, null);
+        }
+
         public BuyerView(long userId, String email, String nickname, String status) {
-            this(userId, email, nickname, status, null);
+            this(userId, email, nickname, status, null, null);
         }
     }
 
-    /** @param avatarUrl 设计字段，一期不支持（须为空） */
+    /**
+     * @param nickname null 且同时改头像时昵称不变；只传 null 按空昵称拒绝
+     * @param avatarUrl null 不变，空串清空，否则为上传得到的 key 或当前头像地址
+     */
     record UpdateProfileCommand(String nickname, String avatarUrl) {}
 
     record SaveAddressCommand(Long addressId, Address address, boolean verified, boolean asDefault, Integer version) {}

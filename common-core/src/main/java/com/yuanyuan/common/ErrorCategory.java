@@ -16,6 +16,10 @@ public enum ErrorCategory {
     CONFLICT(409),
     /** 资源曾存在、已永久不可用（如封禁商品的详情页）：410。 */
     GONE(410),
+    /** 要上传的文件超过大小上限（买家头像，cn-#160）：413。 */
+    PAYLOAD_TOO_LARGE(413),
+    /** 要上传的文件类型不支持（买家头像，cn-#160）：415。 */
+    UNSUPPORTED_MEDIA(415),
     /** 请求的域名不是本部署服务的站点（中国站设计 §5.3，变更 cn-#4）：421 Misdirected Request。 */
     MISDIRECTED(421),
     /** 小程序 / App 版本低于下限（中国站设计 §5.9 第 4 条，变更 cn-#28）：426 Upgrade Required，客户端提示升级。 */

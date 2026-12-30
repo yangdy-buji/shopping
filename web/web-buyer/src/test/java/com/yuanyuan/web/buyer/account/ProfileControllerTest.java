@@ -15,8 +15,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.ObjectMapper;
 
-/** 账户资料（变更 iteration-5 #705）：只传昵称、不传头像；保存后当前会话显示名随之更新。 */
+/** 账户资料（变更 iteration-5 #705）：保存后当前会话显示名随之更新。 */
 class ProfileControllerTest {
 
     static final Instant NOW = Instant.parse("2026-11-11T00:00:00Z");
@@ -30,6 +31,27 @@ class ProfileControllerTest {
                         Auth.PRINCIPAL_ATTR,
                         new SessionPrincipal(SessionPrincipal.BUYER, 42L, null, "ann", Set.of(), NOW, NOW, 1L));
         return http;
+    }
+
+    static ProfileController.ProfileUpdateRequest request(String json) {
+        return new ObjectMapper().readValue(json, ProfileController.ProfileUpdateRequest.class);
+    }
+
+    @Test
+    void omittedAvatarStaysWhileNullOrEmptyClearsIt() {
+        assertThat(request("{\"nickname\":\"Ann\"}").getAvatarUrl()).isNull();
+        assertThat(request("{\"avatarUrl\":null}").getAvatarUrl()).isEmpty();
+        assertThat(request("{\"avatarUrl\":\"\"}").getAvatarUrl()).isEmpty();
+        assertThat(request("{\"avatarUrl\":\"k\"}").getAvatarUrl()).isEqualTo("k");
+    }
+
+    @Test
+    void avatarIsReturnedOrEmpty() {
+        when(buyers.getBuyer(42L)).thenReturn(new BuyerApi.BuyerView(42L, null, "小安", "NORMAL"));
+        assertThat(controller.get(buyer()).avatarUrl()).isEmpty();
+        when(buyers.getBuyer(42L))
+                .thenReturn(new BuyerApi.BuyerView(42L, null, "小安", "NORMAL", null, "https://s/assets/avatar/a.jpg"));
+        assertThat(controller.get(buyer()).avatarUrl()).isEqualTo("https://s/assets/avatar/a.jpg");
     }
 
     @Test
@@ -53,7 +75,7 @@ class ProfileControllerTest {
         when(buyers.updateProfile(eq(42L), any()))
                 .thenReturn(new BuyerApi.BuyerView(42L, "ann@example.com", "Ann Lee", "NORMAL"));
         MockHttpServletRequest http = buyer();
-        var r = controller.update(new ProfileController.ProfileUpdateRequest(" Ann Lee "), http);
+        var r = controller.update(request("{\"nickname\":\" Ann Lee \"}"), http);
         assertThat(r.nickname()).isEqualTo("Ann Lee");
         ArgumentCaptor<BuyerApi.UpdateProfileCommand> c = ArgumentCaptor.forClass(BuyerApi.UpdateProfileCommand.class);
         verify(buyers).updateProfile(eq(42L), c.capture());

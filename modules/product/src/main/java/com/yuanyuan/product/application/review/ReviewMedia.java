@@ -2,11 +2,11 @@ package com.yuanyuan.product.application.review;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.image.ImageSanitizer;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.product.api.CustomerReviewApi.MediaUpload;
 import com.yuanyuan.product.api.CustomerReviewError;
 import com.yuanyuan.product.domain.review.ReviewRules;
-import com.yuanyuan.product.infrastructure.review.ReviewImageProcessor;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -73,7 +73,7 @@ class ReviewMedia {
         if (raw.isEmpty()) {
             return Optional.empty();
         }
-        Optional<byte[]> clean = ReviewImageProcessor.sanitize(raw.get());
+        Optional<byte[]> clean = ImageSanitizer.sanitize(raw.get());
         if (clean.isEmpty()) {
             return Optional.empty();
         }

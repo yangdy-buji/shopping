@@ -250,10 +250,6 @@ class BuyerAdminServiceTest {
                     assertThat(e.code()).isEqualTo(UserError.USER_PROFILE_INVALID.code());
                     assertThat(e.getMessage()).isEqualTo("Please enter your name.");
                 });
-        assertThatThrownBy(() -> buyers.updateProfile(7L, new BuyerApi.UpdateProfileCommand("Ann", "https://x/y.png")))
-                .isInstanceOfSatisfying(
-                        BizException.class,
-                        e -> assertThat(e.getMessage()).isEqualTo("Profile photos aren't supported yet."));
         when(users.update(isNull(), any(Wrapper.class))).thenReturn(0);
         assertThatThrownBy(() -> buyers.updateProfile(7L, new BuyerApi.UpdateProfileCommand("Other", null)))
                 .isInstanceOf(BizException.class);
