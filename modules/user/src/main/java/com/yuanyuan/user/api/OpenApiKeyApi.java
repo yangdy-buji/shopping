@@ -12,8 +12,8 @@ import java.util.Set;
  */
 public interface OpenApiKeyApi {
 
-    /** 已登记的 scope（随对应开放接口上线时增加）。 */
-    Set<String> SCOPES = Set.of("listing:read", "listing:write", "listing:publish");
+    /** 已登记的 scope（随对应开放接口上线时增加）；label:print 只给仓库的面单打印助手（cn-#165）。 */
+    Set<String> SCOPES = Set.of("listing:read", "listing:write", "listing:publish", "label:print");
 
     /**
      * @param scopes 至少一个，取值见 {@link #SCOPES}

@@ -187,6 +187,17 @@ class WarehouseOps {
 
     // ---------------- 合并打印 ----------------
 
+    /** 人工打印过的面单不再自动打印（cn-#165）；重复打印保留第一次的时刻。 */
+    private void markPrinted(long sellerId, List<String> packageNos) {
+        s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .set("printed_at", s.nowLdt())
+                        .in("package_no", packageNos)
+                        .eq("seller_id", sellerId)
+                        .isNull("printed_at"));
+    }
+
     /** 按打印内容（面单、拣货单或两者，cn-#161）合并成一个 PDF，返回批次号（管理后台据此下载）；面单下载在事务外，只有最后的插入是一条自动提交语句。 */
     String mergeLabels(long sellerId, List<String> packageNos, PrintContent content, long operatorId) {
         if (packageNos == null || packageNos.isEmpty() || packageNos.size() > 200) {
@@ -229,6 +240,9 @@ class WarehouseOps {
             b.createdAt = s.nowLdt();
             b.expiresAt = s.ldt(s.now().plus(BATCH_TTL));
             labelBatches.insert(b);
+            if (content != PrintContent.PICK_LIST) {
+                markPrinted(sellerId, packageNos);
+            }
             return b.batchNo;
         } catch (IOException e) {
             throw new BizException(

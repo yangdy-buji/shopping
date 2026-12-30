@@ -78,6 +78,11 @@ public class PackageRow {
     public String idempotencyKey;
     public LocalDateTime scannedAt;
     public LocalDateTime labeledAt;
+    /** 面单自动打印（cn-#165）：领取时刻、领取次数、第一次打印时刻（自动或人工）。 */
+    public LocalDateTime printClaimedAt;
+
+    public Integer printAttempts;
+    public LocalDateTime printedAt;
     public LocalDateTime outboundAt;
     public LocalDateTime pickedUpAt;
     public LocalDateTime deliveredAt;
