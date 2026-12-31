@@ -20,10 +20,12 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -327,20 +329,51 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
         return u;
     }
 
+    /**
+     * 按整款算：颜色、尺寸各是一个商品 id，群友能在页面上选，所以是否有货、起价、是否只有一个规格都看同款全部在售规格。
+     * 价格取有货规格里最低的（都没货时取在售里最低的），这样写“起”才对。
+     */
     private List<GroupSaleItem> items(List<Long> productIds) {
-        return facts.load(productIds).values().stream()
-                .map(f -> new GroupSaleItem(
-                        f.productId(),
-                        f.familyId(),
-                        f.title(),
-                        f.image(),
-                        money(f.price()),
-                        money(f.strike()),
-                        f.priceVaries(),
-                        f.offerId(),
-                        f.offerCount() == 1,
-                        f.onSale() && f.sellable().signum() > 0))
+        Map<Long, ProductFacts.Fact> chosen = facts.load(productIds);
+        Map<Long, List<Long>> variants = new LinkedHashMap<>();
+        Set<Long> all = new LinkedHashSet<>();
+        for (ProductFacts.Fact f : chosen.values()) {
+            List<Long> v = facts.onSaleVariants(f.familyId(), f.productId());
+            variants.put(f.productId(), v);
+            all.addAll(v);
+        }
+        Map<Long, ProductFacts.Fact> loaded = facts.load(List.copyOf(all));
+        return chosen.values().stream()
+                .map(f -> item(
+                        f,
+                        variants.get(f.productId()).stream()
+                                .map(loaded::get)
+                                .filter(v -> v != null && v.onSale())
+                                .toList()))
                 .toList();
+    }
+
+    private static GroupSaleItem item(ProductFacts.Fact chosen, List<ProductFacts.Fact> onSale) {
+        List<ProductFacts.Fact> inStock =
+                onSale.stream().filter(v -> v.sellable().signum() > 0).toList();
+        List<ProductFacts.Fact> shown = inStock.isEmpty() ? onSale : inStock;
+        ProductFacts.Fact cheapest = shown.stream()
+                .min(Comparator.comparing(ProductFacts.Fact::price))
+                .orElse(chosen);
+        boolean varies =
+                shown.stream().anyMatch(v -> v.priceVaries() || v.price().compareTo(cheapest.price()) != 0);
+        int offers = onSale.stream().mapToInt(ProductFacts.Fact::offerCount).sum();
+        return new GroupSaleItem(
+                chosen.productId(),
+                chosen.familyId(),
+                chosen.title(),
+                chosen.image(),
+                money(cheapest.price()),
+                money(cheapest.strike()),
+                varies,
+                cheapest.offerId(),
+                offers == 1,
+                !inStock.isEmpty());
     }
 
     private static Money money(BigDecimal v) {
@@ -353,6 +386,7 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
             b.append(i.productId())
                     .append('=')
                     .append(i.price() == null ? "" : i.price().amount().toPlainString())
+                    .append(i.priceVaries() ? "+" : "")
                     .append(';');
         }
         return b.toString();

@@ -45,9 +45,10 @@ class GroupSaleController {
     }
 
     /**
-     * @param offerId 默认规格的在售商品 id；singleOffer 为 true 时可直接下单，否则先选规格
-     * @param priceVaries 各规格价格不同
-     * @param available 在售且有货
+     * @param price 同款有货规格里最低的现价
+     * @param offerId price 对应的在售商品 id；singleOffer（整款只有一个在售规格）为 true 时可直接下单，否则先选规格
+     * @param priceVaries 同款各规格价格不同，价格后写“起”
+     * @param available 至少一个规格在售且有货
      */
     record GroupSaleItemResponse(
             String productId,

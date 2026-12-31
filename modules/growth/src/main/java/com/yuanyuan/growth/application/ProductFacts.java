@@ -1,5 +1,6 @@
 package com.yuanyuan.growth.application;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
@@ -12,7 +13,9 @@ import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceView;
 import com.yuanyuan.product.api.PriceQueryApi.OfferQty;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.api.ProductBuyerApi.ProductCardView;
+import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.VariantOption;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -162,6 +165,21 @@ class ProductFacts {
                             list.size()));
         }
         return out;
+    }
+
+    /** 同款里能在公开页面看到的在售规格（含自己，颜色、尺寸各是一个商品 id），按款的顺序；款已不可见时为空。 */
+    List<Long> onSaleVariants(long familyId, long productId) {
+        try {
+            return products.getFamilyDetail(familyId, productId, Set.of()).detail().siblings().stream()
+                    .filter(v -> v.onSale() && v.status() == ProductStatus.ACTIVE)
+                    .map(VariantOption::productId)
+                    .toList();
+        } catch (BizException e) {
+            if (e.errorCode() == ProductError.PRODUCT_FAMILY_NOT_FOUND) {
+                return List.of();
+            }
+            throw e;
+        }
     }
 
     /** offer 对应的商品 id（去重，按入参顺序；查不到的 offer 跳过）。 */

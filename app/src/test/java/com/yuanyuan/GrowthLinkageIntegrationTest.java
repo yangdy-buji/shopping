@@ -67,8 +67,11 @@ import com.yuanyuan.product.api.PriceQueryApi;
 import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceQuery;
 import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceView;
 import com.yuanyuan.product.api.ProductBuyerApi;
+import com.yuanyuan.product.api.ProductBuyerApi.FamilyDetailView;
 import com.yuanyuan.product.api.ProductBuyerApi.ProductCardView;
+import com.yuanyuan.product.api.ProductBuyerApi.ProductDetailView;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.VariantOption;
 import com.yuanyuan.promotion.api.Bearer;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponPurpose;
@@ -101,6 +104,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -156,6 +160,11 @@ class GrowthLinkageIntegrationTest {
 
     static final Map<Long, BigDecimal> STOCK = new ConcurrentHashMap<>();
 
+    /** 商品 id → 同款的其他规格；缺省只有自己一个规格。 */
+    static final Map<Long, Long> SIBLING = new ConcurrentHashMap<>();
+
+    static final Map<Long, String> PRICES = new ConcurrentHashMap<>();
+
     static long offerOf(long productId) {
         return productId + 100_000L;
     }
@@ -193,6 +202,22 @@ class GrowthLinkageIntegrationTest {
                                 offerOf(id),
                                 false))
                         .toList();
+            });
+            when(m.getFamilyDetail(anyLong(), any(), any())).thenAnswer(inv -> {
+                long pid = inv.getArgument(1);
+                List<VariantOption> variants = Stream.of(pid, SIBLING.getOrDefault(pid, pid))
+                        .distinct()
+                        .map(id -> new VariantOption(
+                                id,
+                                "Variant " + id,
+                                List.of(),
+                                "v" + id,
+                                ProductStatus.ACTIVE,
+                                Boolean.TRUE.equals(ON_SHELF.get(id))))
+                        .toList();
+                ProductDetailView d = mock(ProductDetailView.class);
+                when(d.siblings()).thenReturn(variants);
+                return new FamilyDetailView(d, true);
             });
             return m;
         }
@@ -236,7 +261,7 @@ class GrowthLinkageIntegrationTest {
                         .map(i -> new EffectivePriceView(
                                 i.offerId(),
                                 i.offerId() - 100_000L,
-                                Money.usd("24.99"),
+                                Money.usd(PRICES.getOrDefault(i.offerId() - 100_000L, "24.99")),
                                 Money.usd("29.99"),
                                 "SALE",
                                 1L,
@@ -884,6 +909,22 @@ class GrowthLinkageIntegrationTest {
                 .contains("\"open\":true")
                 .contains("\"offerId\":\"" + offerOf(pids.get(0)) + "\"")
                 .contains("\"amount\":\"24.99\"");
+        // 同款加一个更便宜的颜色：要先选规格，价格取最低的；选中的那款没货了，整款仍可买
+        assertThat(buyer("GET", "/group-sales/" + code).body()).doesNotContain("\"singleOffer\":false");
+        long blue = product();
+        PRICES.put(blue, "19.99");
+        SIBLING.put(pids.get(0), blue);
+        STOCK.put(pids.get(0), BigDecimal.ZERO);
+        assertThat(buyer("GET", "/group-sales/" + code).body())
+                .contains("\"productId\":\"" + pids.get(0) + "\"")
+                .contains("\"amount\":\"19.99\"")
+                .contains("\"singleOffer\":false")
+                .doesNotContain("\"available\":false")
+                .doesNotContain("\"priceVaries\":true");
+        STOCK.put(pids.get(0), new BigDecimal("100"));
+        assertThat(buyer("GET", "/group-sales/" + code).body()).contains("\"priceVaries\":true");
+        assertThat(admin.ok("GET", base + "/" + id, null).get("cardStale").asBoolean())
+                .isTrue();
         assertThat(buyer("GET", "/group-sales/nosuchcode").statusCode()).isEqualTo(404);
         assertThat(postOpen(code)).isEqualTo(204);
 
