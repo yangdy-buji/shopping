@@ -5158,6 +5158,20 @@ class CnSiteIntegrationTest {
                 .isInstanceOfSatisfying(
                         com.yuanyuan.common.BizException.class,
                         e -> assertThat(e.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.product.perishablePolicy"));
+        // 不支持七天无理由必须有法定理由，支持的不能少于七天（cn-#167）
+        assertThatThrownBy(() -> offers.saveOffer(
+                        1L, save.apply(new com.yuanyuan.product.api.ReturnPolicy(false, 0, false, "v2"))))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey())
+                                .isEqualTo("COMMON_INVALID_ARGUMENT.product.exemptReasonRequired"));
+        assertThatThrownBy(() -> offers.saveOffer(
+                        1L, save.apply(new com.yuanyuan.product.api.ReturnPolicy(true, 3, false, "v2"))))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.product.returnDaysMin"));
+        assertThat(offers.getOfferForEdit(1L, offer).returnPolicy().exemptReason())
+                .isEqualTo(com.yuanyuan.product.api.ReturnExemptReason.PERISHABLE);
 
         // 下单前写明时限，随订单保存
         assertThat(buy.apply(1).groups().getFirst().lines().getFirst()).satisfies(l -> {

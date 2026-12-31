@@ -310,6 +310,51 @@ class ListingValidatorTest {
             // 类目有默认时不写也通过：见 goldenExamplePassesWithoutIssuesAndIsNormalized
         }
 
+        /** 中国站：不支持七天无理由须写法定理由，支持的不少于七天（cn-#167）。 */
+        @Test
+        void chinaSiteNeedsALegalReasonToRefuseReturns() {
+            try (var site = org.mockito.Mockito.mockStatic(
+                    com.yuanyuan.common.site.SiteContext.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                site.when(com.yuanyuan.common.site.SiteContext::chinaSite).thenReturn(true);
+                Category k = TestCatalog.KEYBOARDS;
+                Category noDefault = new Category(
+                        k.id(),
+                        k.name(),
+                        k.path(),
+                        true,
+                        true,
+                        null,
+                        k.complianceFlags(),
+                        false,
+                        k.attributes(),
+                        false);
+                catalog.categories.put(noDefault.id(), noDefault);
+                java.util.function.Function<String, ListingValidator.Validated> with =
+                        policy -> validate(GOLDEN.replace("c1203-0000", catalog.specs.etag(noDefault))
+                                .replace(
+                                        "  deliveryModes: [PLATFORM]\n",
+                                        "  deliveryModes: [PLATFORM]\n  returnPolicy: { " + policy + " }\n"));
+                assertThat(issue(with.apply("returnable: false"), "FIELD_REQUIRED")
+                                .location()
+                                .path())
+                        .isEqualTo("offer.returnPolicy.exemptReason");
+                assertThat(issue(with.apply("returnable: false, exemptReason: ON_SALE"), "ENUM_NOT_ALLOWED")
+                                .location()
+                                .path())
+                        .isEqualTo("offer.returnPolicy.exemptReason");
+                assertThat(issue(with.apply("returnable: true, returnDays: 3"), "FIELD_TYPE")
+                                .location()
+                                .path())
+                        .isEqualTo("offer.returnPolicy.returnDays");
+                assertThat(with.apply("returnable: false, exemptReason: CUSTOM_MADE")
+                                .issues())
+                        .isEmpty();
+                assertThat(with.apply("returnable: true, returnDays: 7").issues())
+                        .isEmpty();
+                assertThat(catalog.specs.jsonSchema(noDefault)).contains("exemptReason");
+            }
+        }
+
         @Test
         void unknownTopLevelFieldIsAWarning() {
             Issue i = issue(validate(doc().replace("publish: false", "publish: false\nprice: 19.99")), "FIELD_TYPE");

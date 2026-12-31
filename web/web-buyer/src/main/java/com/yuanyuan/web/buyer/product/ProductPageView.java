@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.merchant.api.SellerOnboardingApi;
 import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.ReturnExemptReason;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.api.WarrantyView;
@@ -171,12 +172,25 @@ public record ProductPageView(
 
     public record AttrChoiceValue(String value, String label) {}
 
-    /** @param qualityHours 生鲜：签收或自提后多少小时内可按质量问题申请仅退款（cn-#145）；不是生鲜为空 */
-    public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping, Integer qualityHours) {
+    /**
+     * @param qualityHours 生鲜：签收或自提后多少小时内可按质量问题申请仅退款（cn-#145）；不是生鲜为空
+     * @param exemptReason 中国站不支持七天无理由的法定理由（cn-#167）；支持退货时为空，存量商品没写理由也为空
+     */
+    public record Returns(
+            boolean returnable,
+            int returnDays,
+            boolean buyerPaysReturnShipping,
+            Integer qualityHours,
+            ReturnExemptReason exemptReason) {
         static Returns of(ReturnPolicy r) {
             return r == null
                     ? null
-                    : new Returns(r.returnable(), r.returnDays(), r.buyerPaysReturnShipping(), r.qualityHours());
+                    : new Returns(
+                            r.returnable(),
+                            r.returnDays(),
+                            r.buyerPaysReturnShipping(),
+                            r.qualityHours(),
+                            r.exemptReason());
         }
     }
 

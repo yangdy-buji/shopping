@@ -126,6 +126,28 @@ describe("发布商品", () => {
     expect(lastCall("POST", "/offers")?.body).toMatchObject({ productId: "5", sellerSku: "M1", terms: { returnable: true, returnDays: 30 } });
   });
 
+  it("中国站：必须自己选是否支持 7 天无理由，不支持要选理由（cn-#167）", async () => {
+    serve(session({ siteCountry: "CN" }), shipping, { path: `${api}/products/match`, body: [{ productId: "5", title: "Mug", gtin: "012345678905" }] }, { method: "POST", path: `${api}/offers`, body: { offerId: "12" } });
+    renderPage(<NewProductPage />, "/products/new", { "/products/12": "到详情了" });
+    fireEvent.change(await screen.findByPlaceholderText("条形码或商品名称"), { target: { value: "012345678905" } });
+    fireEvent.click(screen.getByRole("button", { name: /查\s*找/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "我也卖这个" }));
+    const d = await lastDialog();
+    type("商家货号", "M1", d);
+    const add = within(d).getByRole("button", { name: "加入我的商品" });
+    fireEvent.click(add);
+    expect(await within(d).findByText("必填")).toBeTruthy();
+    expect(lastCall("POST", "/offers")).toBeUndefined();
+    fireEvent.click(within(d).getByRole("radio", { name: "不支持" }));
+    fireEvent.mouseDown(await within(d).findByLabelText("不支持的理由"));
+    fireEvent.click(await screen.findByText("报纸、期刊", { selector: ".ant-select-item-option-content" }));
+    fireEvent.click(add);
+    expect(await screen.findByText("到详情了")).toBeTruthy();
+    const terms = (lastCall("POST", "/offers")?.body as { terms: object }).terms;
+    expect(terms).toMatchObject({ returnable: false, exemptReason: "PERIODICAL" });
+    expect(terms).not.toHaveProperty("qualityHours");
+  });
+
   it("填新产品：必填项没填不提交", async () => {
     serve(session(), shipping, { path: `${api}/products/categories`, body: [{ categoryId: "3", name: "Mugs", leaf: true }] }, { path: `${api}/products/brands`, body: [] });
     renderPage(<NewProductPage />, "/products/new");

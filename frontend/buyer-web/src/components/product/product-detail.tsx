@@ -111,7 +111,7 @@ export function ProductDetail({
         <h2 id="ship-h" className={CARD_TITLE}>{t("shippingAndReturns")}</h2>
         <p className="text-[15px] leading-relaxed text-ink-muted">
           {offer?.pickupOnly ? t("pickupOnlyNote") : `${freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}${t("shippingCostAtCheckout")}`}{" "}
-          {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns?.qualityHours ? t("freshReturnNote", { hours: String(returns.qualityHours) }) : returns ? t("notReturnableNote") : ""}
+          {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns?.qualityHours ? t("freshReturnNote", { hours: String(returns.qualityHours) }) : returns?.exemptReason ? t("exemptReturnNote", { reason: t(`exemptReasons.${returns.exemptReason}`) }) : returns ? t("notReturnableNote") : ""}
         </p>
         <p className="text-sm">
           {/* 帮助中心始终可用（政策页受 site.legal-pages 开关控制，这里不直链） */}

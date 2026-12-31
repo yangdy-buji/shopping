@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.transfer;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.ListingSpec;
 import com.yuanyuan.product.api.ProductTransferApi.TransferDocument;
@@ -39,10 +40,19 @@ final class ListingMarkdown {
         y.append("  itemCondition: NEW\n");
         y.append("  fulfillmentType: PHYSICAL\n");
         y.append("  deliveryModes: [PLATFORM]\n");
+        if (SiteContext.chinaSite() && returnPolicyRequired(spec)) {
+            // 导出文件没有退货政策：先按法定的七天无理由导入，发品人在商品里再改（cn-#167）
+            y.append("  returnPolicy: { returnable: true, returnDays: 7, buyerPaysReturnShipping: true }\n");
+        }
         y.append("publish: false\n");
         y.append("---\n");
         appendBody(y, d);
         return new Result(y.toString(), List.copyOf(dropped));
+    }
+
+    private static boolean returnPolicyRequired(ListingSpec spec) {
+        return spec.fields() != null
+                && spec.fields().stream().anyMatch(f -> f.required() && "offer.returnPolicy".equals(f.path()));
     }
 
     /** frontmatter 头部：规格版本、类目规格 etag、外部引用与修订号、类目、品牌（缺省 Generic）与型号。 */

@@ -323,7 +323,8 @@ class B2bPublishIntegrationTest {
                 .doesNotContain(String.valueOf(a.id()))
                 .doesNotContain(String.valueOf(a.productId()))
                 .doesNotContain("product/2026")
-                .doesNotContain(String.valueOf(OP));
+                // 按完整的值查：4 位操作人 id 会碰巧出现在哈希（如 37101f1d）或时间里
+                .doesNotContainPattern("(?<![0-9A-Za-z])" + OP + "(?![0-9A-Za-z])");
         dump(snapshot);
     }
 

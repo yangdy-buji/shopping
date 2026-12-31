@@ -88,7 +88,9 @@ export function BuyBox({
                 ? `${tr("returnDays", { days: String(offer.returnPolicy.returnDays ?? "") })}${offer.returnPolicy.buyerPaysReturnShipping ? tr("buyerPaysReturnShipping") : tr("freeReturnShipping")}`
                 : offer.returnPolicy.qualityHours
                   ? tr("freshReturn", { hours: String(offer.returnPolicy.qualityHours) })
-                  : tr("notReturnable")}
+                  : offer.returnPolicy.exemptReason
+                    ? tr("exemptReturn", { reason: tr(`exemptReasons.${offer.returnPolicy.exemptReason}`) })
+                    : tr("notReturnable")}
             </Assurance>
           )}
           {offer.fulfillmentType !== "PHYSICAL" && <VirtualTerms offer={offer} />}

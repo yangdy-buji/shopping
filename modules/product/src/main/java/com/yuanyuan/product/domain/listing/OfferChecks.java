@@ -8,9 +8,13 @@ import static com.yuanyuan.product.domain.listing.ListingValidator.SERVICE_MODES
 import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.fulfillment.api.VirtualConfig;
+import com.yuanyuan.product.api.ReturnExemptReason;
+import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.domain.listing.ListingDocument.Offer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -127,8 +131,37 @@ final class OfferChecks extends ListingCheck {
                             "offer.returnPolicy.returnDays",
                             "returnDays must be 1-365.",
                             "1-365");
+                } else if (SiteContext.chinaSite() && rp.returnDays() < ReturnPolicy.CHINA_MIN_RETURN_DAYS) {
+                    issues.field(
+                            IssueCode.FIELD_TYPE,
+                            "offer.returnPolicy.returnDays",
+                            "Online sales in China must accept returns for at least 7 days.",
+                            "7-365");
                 }
+            } else if (SiteContext.chinaSite()) {
+                checkExemptReason(rp.exemptReason());
             }
+        }
+    }
+
+    /** 中国站不支持七天无理由只能是法定的几类（cn-#167）；生鲜类目的理由由类目默认的时限带出，不用写。 */
+    private void checkExemptReason(String reason) {
+        List<String> allowed =
+                Arrays.stream(ReturnExemptReason.values()).map(Enum::name).toList();
+        if (reason == null) {
+            if (category == null || !category.hasDefaultReturnPolicy()) {
+                issues.field(
+                        IssueCode.FIELD_REQUIRED,
+                        "offer.returnPolicy.exemptReason",
+                        "A non-returnable item needs a legal reason.",
+                        String.join(", ", allowed));
+            }
+        } else if (!allowed.contains(reason)) {
+            issues.field(
+                    IssueCode.ENUM_NOT_ALLOWED,
+                    "offer.returnPolicy.exemptReason",
+                    "\"" + reason + "\" is not a legal reason to refuse returns.",
+                    String.join(", ", allowed));
         }
     }
 

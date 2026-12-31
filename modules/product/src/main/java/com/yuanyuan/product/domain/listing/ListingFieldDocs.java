@@ -4,6 +4,7 @@ import static com.yuanyuan.product.domain.listing.ListingSpecGenerator.ID_NOTE;
 import static com.yuanyuan.product.domain.listing.ListingSpecGenerator.ID_TYPE;
 import static com.yuanyuan.product.domain.listing.ListingSpecGenerator.PACKAGE_SOURCES;
 
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.FieldDoc;
 import com.yuanyuan.product.domain.listing.ListingCatalog.Attribute;
@@ -287,10 +288,15 @@ final class ListingFieldDocs {
                     c -> !c.hasDefaultReturnPolicy(),
                     null,
                     c -> List.of(),
-                    c -> c.hasDefaultReturnPolicy()
-                            ? "{returnable, returnDays, buyerPaysReturnShipping}; empty = category default."
-                            : "{returnable, returnDays, buyerPaysReturnShipping}; required: this category has no"
-                                    + " default return policy."),
+                    c -> SiteContext.chinaSite() && !c.hasDefaultReturnPolicy()
+                            ? "{returnable, returnDays, buyerPaysReturnShipping, exemptReason}; required. returnDays is"
+                                    + " at least 7. returnable: false is only for items exempt by law and needs"
+                                    + " exemptReason: CUSTOM_MADE, PERISHABLE, DIGITAL or PERIODICAL. Ask the merchant;"
+                                    + " don't guess."
+                            : c.hasDefaultReturnPolicy()
+                                    ? "{returnable, returnDays, buyerPaysReturnShipping}; empty = category default."
+                                    : "{returnable, returnDays, buyerPaysReturnShipping}; required: this category has no"
+                                            + " default return policy."),
             row(
                     "offer.titleSuffix",
                     "string",

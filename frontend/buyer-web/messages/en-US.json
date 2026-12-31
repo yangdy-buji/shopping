@@ -1223,6 +1223,13 @@
       "pickupTerm": "Pickup",
       "freshReturn": "Fresh item, not returnable. For quality problems, request a refund with photos within {hours} hours of delivery or pickup",
       "notReturnable": "Not returnable",
+      "exemptReturn": "{reason} can''t be returned",
+      "exemptReasons": {
+        "CUSTOM_MADE": "Custom-made items",
+        "PERISHABLE": "Perishable items",
+        "DIGITAL": "Digital items",
+        "PERIODICAL": "Newspapers and periodicals"
+      },
       "warranty": "Warranty",
       "voucher": "Voucher",
       "serviceVoucher": "Service voucher",
@@ -1278,6 +1285,13 @@
       "returnsWithin": "Returns accepted within {days} days of delivery.",
       "freshReturnNote": "Fresh items can''t be returned. For quality problems, request a refund with photos within {hours} hours of delivery or pickup.",
       "notReturnableNote": "This item can''t be returned.",
+      "exemptReturnNote": "{reason} can''t be returned. You can still file a claim for quality problems.",
+      "exemptReasons": {
+        "CUSTOM_MADE": "Custom-made items",
+        "PERISHABLE": "Perishable items",
+        "DIGITAL": "Digital items",
+        "PERIODICAL": "Newspapers and periodicals"
+      },
       "shippingHelp": "Shipping & returns help",
       "breadcrumb": "Breadcrumb",
       "home": "Home"
