@@ -206,7 +206,7 @@ export function GroupSaleEditorPage() {
             {!readOnly ? (
               <Space.Compact style={{ maxWidth: 400 }}>
                 <Input aria-label={t("群名称")} placeholder={t("群名称，只在后台显示")} maxLength={40} value={groupName} onChange={(e) => setGroupName(e.target.value)} />
-                <Button disabled={!groupName.trim() || busy} onClick={() => void addGroup(sale)}>
+                <Button loading={busy} disabled={!groupName.trim()} onClick={() => void addGroup(sale)}>
                   {t("添加群")}
                 </Button>
               </Space.Compact>
