@@ -5802,6 +5802,70 @@ class CnSiteIntegrationTest {
         return offer;
     }
 
+    /** 发货期限（cn-#166）：快到期、超期各提醒一次运营，不自动顺延也不通知买家；登记了新日期才通知并顺延。 */
+    @Test
+    void shipDeadlineAlertsOpsAndOnlyExtendsWhenANewDateIsRegistered() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        insertUnshipped(98_166_001L, "DLCN166A", now.plusHours(20));
+        insertUnshipped(98_166_002L, "DLCN166B", now.minusHours(1));
+        var jobs = com.yuanyuan.TestJobs.create(
+                applicationContext, com.yuanyuan.fulfillment.application.FulfillmentJobs.class);
+        jobs.shipOverdue();
+        jobs.shipOverdue();
+        for (String no : List.of("DLCN166A", "DLCN166B")) {
+            eventually(() -> assertThat(shipAlerts(no)).isEqualTo(1));
+            assertThat(delayNotices(no)).isZero();
+        }
+        assertThat(jdbc.sql("SELECT overdue_flag FROM delivery_order WHERE delivery_no = 'DLCN166B'")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+
+        java.time.LocalDate newDate =
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(3);
+        jdbc.sql("UPDATE delivery_order SET registered_new_ship_by = :d WHERE delivery_no = 'DLCN166B'")
+                .param("d", newDate)
+                .update();
+        jobs.shipOverdue();
+        assertThat(delayNotices("DLCN166B")).isEqualTo(1);
+        assertThat(delayNotices("DLCN166A")).isZero();
+        assertThat(jdbc.sql("SELECT CONCAT(overdue_flag, ':', ship_reminded, ':', current_ship_by > UTC_TIMESTAMP(3))"
+                                + " FROM delivery_order WHERE delivery_no = 'DLCN166B'")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("0:0:1");
+        jdbc.sql("UPDATE delivery_order SET status = 'CANCELLED' WHERE delivery_no IN ('DLCN166A', 'DLCN166B')")
+                .update();
+    }
+
+    private void insertUnshipped(long id, String deliveryNo, java.time.LocalDateTime shipBy) {
+        jdbc.sql(
+                        "INSERT INTO delivery_order (id, delivery_no, fulfillment_no, order_no, parent_order_no, biz_code, seller_id,"
+                                + " buyer_id, warehouse_id, status, receiver_snapshot, receiver_zip, receiver_state, promised_ship_by,"
+                                + " current_ship_by, created_at, updated_at) VALUES (:id, :no, :no, :no, :no, 'self.vsshop.2c', 1, 0, 1,"
+                                + " 'PENDING_LABEL', X'00', '310000', '', :by, :by, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .param("id", id)
+                .param("no", deliveryNo)
+                .param("by", shipBy)
+                .update();
+    }
+
+    /** 已登记的提醒事件数（事件发布登记表，含已完成）。 */
+    private long shipAlerts(String deliveryNo) {
+        return jdbc.sql("SELECT COUNT(*) FROM event_publication WHERE event_type LIKE '%ShipDeadlineAlert'"
+                        + " AND serialized_event LIKE :no")
+                .param("no", "%\"" + deliveryNo + "\"%")
+                .query(Long.class)
+                .single();
+    }
+
+    private long delayNotices(String deliveryNo) {
+        return jdbc.sql("SELECT COUNT(*) FROM delivery_delay_notice WHERE delivery_no = :no")
+                .param("no", deliveryNo)
+                .query(Long.class)
+                .single();
+    }
+
     private static com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand storeCommand(
             Long id, Integer version, String phone, com.yuanyuan.merchant.api.MerchantApi.PickupSettings pickup) {
         return new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(

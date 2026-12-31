@@ -40,7 +40,10 @@ public final class DeliveryCalendar {
                 s.beforeCutoff());
     }
 
-    /** 与 {@link #estimate} 相同，但在途按自然日算（中国站：快递周末与节假日照常派送，cn-#99）。 */
+    /**
+     * 中国站：备货与在途都按自然日算，周末与节假日照常发货、派送（cn-#99、cn-#166）；发货日不晚于下单后 {@code maxShipHours} 小时所在的那天，
+     * 备货天数配得更长也不放宽。
+     */
     public static Estimate estimateCalendarTransit(
             Instant orderTime,
             ZoneId warehouseZone,
@@ -48,13 +51,19 @@ public final class DeliveryCalendar {
             int handlingDays,
             int minTransitDays,
             int maxTransitDays,
-            Set<LocalDate> holidays) {
-        Shipping s = shipping(orderTime, warehouseZone, cutoff, handlingDays, holidays);
+            int maxShipHours) {
+        ZonedDateTime local = orderTime.atZone(warehouseZone);
+        boolean beforeCutoff = cutoff != null && local.toLocalTime().isBefore(cutoff);
+        LocalDate shipBy = local.toLocalDate().plusDays((beforeCutoff ? 0 : 1) + Math.max(0, handlingDays));
+        LocalDate limit = local.plusHours(maxShipHours).toLocalDate();
+        if (shipBy.isAfter(limit)) {
+            shipBy = limit;
+        }
         return new Estimate(
-                s.shipBy(),
-                s.shipBy().plusDays(Math.max(0, minTransitDays)),
-                s.shipBy().plusDays(Math.max(0, Math.max(minTransitDays, maxTransitDays))),
-                s.beforeCutoff());
+                shipBy,
+                shipBy.plusDays(Math.max(0, minTransitDays)),
+                shipBy.plusDays(Math.max(0, Math.max(minTransitDays, maxTransitDays))),
+                beforeCutoff);
     }
 
     private record Shipping(LocalDate shipBy, boolean beforeCutoff) {}

@@ -1,7 +1,9 @@
 package com.yuanyuan.fulfillment.application;
 
 import com.yuanyuan.common.job.JobDeadlineSupport;
+import com.yuanyuan.common.site.SiteContext;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -39,6 +41,11 @@ class FulfillmentJobDeadlines {
                         "SELECT MIN(current_ship_by) FROM delivery_order WHERE status IN ("
                                 + DelayService.unshippedSql()
                                 + ") AND delay_notice_status NOT IN ('SENT', 'CANCELLED') AND current_ship_by <= :now"
+                                // 中国站没登记新日期的不发通知，不算任务积压（cn-#166）
+                                + (SiteContext.chinaSite()
+                                        ? " AND registered_new_ship_by > '"
+                                                + LocalDate.ofInstant(now, SiteContext.businessZone()) + "'"
+                                        : "")
                                 + " HAVING MIN(current_ship_by) IS NOT NULL",
                         now);
             }

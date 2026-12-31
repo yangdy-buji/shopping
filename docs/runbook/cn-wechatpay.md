@@ -51,6 +51,7 @@
 
 ## 小程序发货信息上传（C3-3d，cn-#36）
 - 微信要求小程序内微信支付的实物订单发货后上传快递公司与运单号，否则资金结算受影响。父单全部实物子单发货后自动登记，提交后上传；只管小程序内付款（JSAPI），网页扫码不上传。
+- **“上传发货信息提醒”（2026-12-31 核对）**：小程序付款后，到发货上传或全额退款之前，微信都算待发货并可能提醒小程序管理员。先用 `POST /wxa/sec/order/get_order_list`（`order_state=1`，只读）查有没有待发货的单；测试单付完马上取消。不要上传假的或已作废的运单号，规范按虚假发货处理。中国站发货期限已改为付款后 48 小时（cn-#166）。
 - **开通情况**：~~在小程序后台开通「发货信息管理服务」~~（2026-12-25 用 `is_trade_managed` 核对：已开通，交易结算管理确认也已完成）。
 - **快递编码**：承运商字典里的中国九家（顺丰、中通、圆通、京东、韵达、申通、EMS、邮政快递包裹、极兔）2026-12-25 用正式小程序调 `get_delivery_list` 核对过，两边编码相同，已内置（cn-#120）。新增快递公司时先用 `POST https://api.weixin.qq.com/cgi-bin/express/delivery/open_msg/get_delivery_list?access_token=…`（body `{}`）按 `delivery_name` 核对，再填 `WECHATPAY_EXPRESS_CODES`（如 `DBL=DBL`）。
 - 失败行：`GET /api/admin/v1/payment/shipping-uploads?status=FAILED`（payment:read）。常见原因：`EXPRESS_CODE_MISSING`（补映射后重试）、`NOT_CONFIGURED`（缺 AppSecret / 商户号）、`PAYER_MISSING`（找不到买家小程序 openid）、`10060031`（付款人不符）、`10060001`（订单不存在，多见于 AppID 与商户号未绑定）。修好后 `POST /api/admin/v1/payment/shipping-uploads/{支付尝试号}/retry`（payment:refund:exception，记审计）。
