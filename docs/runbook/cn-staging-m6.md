@@ -165,9 +165,11 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
 - 停掉：`scripts/deploy-remote.sh cn-staging exec docker compose -p shop-cn-staging --profile app --profile cn-mocks stop`。
 - 彻底删除（含数据卷，不可恢复，先问用户）：`… down -v`。
 
-## 6. 接通运营提醒邮件（cn-#106、cn-#166，未执行）
+## 6. 接通运营提醒邮件（cn-#106、cn-#166）
 
-现在邮件只进 Mailpit。要让发货期限等运营提醒真的寄到收件邮箱，按下面做；改 m6 配置和重新部署前先请用户同意。
+**进度**：2026-12-31 经用户同意，下面第 1–4 步已完成，凭证是 IAM 用户 `shop-cn-ses-smtp`（只有发信权限），下次部署生效；第 5 步要等部署后做。这两个密钥还没登记到 MTL 配置中心，影子比对会提示不一致，切强制模式前要补。
+
+部署前邮件只进 Mailpit。要让发货期限等运营提醒真的寄到收件邮箱，按下面做；改 m6 配置和重新部署前先请用户同意。
 
 1. **切换前先看会发给谁**：接通后本站所有邮件都会真的发出。先在 Mailpit 看最近的收件人；有假地址（如 `….test`）的先处理，否则退信会影响与美国站共用的 SES 账号。
 2. **凭证**：SES 控制台（us-east-1）→ SMTP settings 给中国站单独建一组 SMTP 凭证（要用户登录 AWS），存 Roo 出海空间凭证库，不发聊天。
