@@ -31,12 +31,12 @@ public interface GroupSaleApi {
             String code, String title, Instant endsAt, boolean open, String cardImageUrl, List<GroupSaleItem> items) {}
 
     /**
-     * @param price 默认规格的现价；不可售时可能为空
+     * @param price 同款有货规格里最低的现价；不可售时可能为空
      * @param strikePrice 划线价，没有为空
-     * @param priceVaries 各规格价格不同（页面显示“起”之前先看它）
-     * @param offerId 默认规格的在售商品 id，只有一个规格时可直接下单
-     * @param singleOffer 只有一个在售规格
-     * @param available 在售且有货
+     * @param priceVaries 同款各规格（颜色、尺寸各是一个商品 id）价格不同，页面在价格后写“起”
+     * @param offerId {@code price} 对应的在售商品 id，只有一个规格时可直接下单
+     * @param singleOffer 整款只有一个在售规格；false 时要先选规格
+     * @param available 至少一个规格在售且有货
      */
     record GroupSaleItem(
             long productId,
