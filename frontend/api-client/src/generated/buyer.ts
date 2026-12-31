@@ -2071,6 +2071,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/group-sales/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 群选页（按分享码；价格为商品现价；码无效 GRW_GROUP_SALE_NOT_FOUND） */
+        get: operations["groupSalePage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/group-sales/{code}/opens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记一次打开（进入页面时调一次，失败不用重试） */
+        post: operations["groupSaleOpen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/group-sales/{code}/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本群购买记录（已付款、没退完的订单，最新在前，最多 50 条；不含买家身份） */
+        get: operations["groupSalePurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/growth/bio": {
         parameters: {
             query?: never;
@@ -4528,6 +4579,47 @@ export interface components {
             offerId?: string;
             quantity?: string;
         };
+        GroupSaleItemResponse: {
+            available?: boolean;
+            familyId?: string;
+            imageUrl?: string;
+            offerId?: string;
+            price?: components["schemas"]["GroupSaleMoney"];
+            priceVaries?: boolean;
+            productId?: string;
+            singleOffer?: boolean;
+            strikePrice?: components["schemas"]["GroupSaleMoney"];
+            title?: string;
+        };
+        GroupSaleMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        GroupSalePurchase: {
+            items?: components["schemas"]["GroupSalePurchasedItem"][];
+            /** Format: date-time */
+            paidAt?: string;
+            /** Format: int64 */
+            seq?: number;
+        };
+        GroupSalePurchasedItem: {
+            quantity?: string;
+            title?: string;
+        };
+        GroupSalePurchasesResponse: {
+            records?: components["schemas"]["GroupSalePurchase"][];
+            /** Format: int64 */
+            total?: number;
+        };
+        GroupSaleResponse: {
+            cardImageUrl?: string;
+            code?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            items?: components["schemas"]["GroupSaleItemResponse"][];
+            open?: boolean;
+            title?: string;
+        };
         HelpArticle: {
             body?: string;
             category?: string;
@@ -5852,6 +5944,7 @@ export interface components {
             /** Format: int64 */
             expectVersion?: number;
             expectedPayAmount?: components["schemas"]["MoneyRequest"];
+            groupSaleCode?: string;
             marketingSmsOptIn?: boolean;
             paymentMethod?: components["schemas"]["PaymentMethodRequest"];
             submitToken?: string;
@@ -9107,6 +9200,72 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GeoRegion"][];
+                };
+            };
+        };
+    };
+    groupSalePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GroupSaleResponse"];
+                };
+            };
+        };
+    };
+    groupSaleOpen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    groupSalePurchases: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GroupSalePurchasesResponse"];
                 };
             };
         };

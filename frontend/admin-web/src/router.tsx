@@ -83,6 +83,8 @@ const ShortLinksPage = page(() => import("./pages/analytics/ShortLinksPage"), "S
 const AssetsPage = page(() => import("./pages/agent/AssetsPage"), "AssetsPage");
 const GrowthAccountsPage = page(() => import("./pages/growth/AccountsPage"), "AccountsPage");
 const GrowthCampaignsPage = page(() => import("./pages/growth/CampaignsPage"), "CampaignsPage");
+const GroupSalesPage = page(() => import("./pages/growth/GroupSalesPage"), "GroupSalesPage");
+const GroupSaleEditorPage = page(() => import("./pages/growth/GroupSaleEditorPage"), "GroupSaleEditorPage");
 const PostEditorPage = page(() => import("./pages/growth/PostEditorPage"), "PostEditorPage");
 const PostsPage = page(() => import("./pages/growth/PostsPage"), "PostsPage");
 const GrowthBioPage = page(() => import("./pages/growth/BioPage"), "BioPage");
@@ -198,6 +200,8 @@ export const PAGES: RouteObject[] = [
   { path: "growth/posts/performance", element: <PostPerformancePage /> },
   { path: "growth/accounts/:accountId/bio", element: <GrowthBioPage /> },
   { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
+  { path: "growth/group-sales", element: <GroupSalesPage /> },
+  { path: "growth/group-sales/:saleId", element: <GroupSaleEditorPage /> },
   { path: "platform/automation", element: <PoliciesPage /> },
   { path: "platform/ai-usage", element: <AiUsagePage /> },
   { path: "agent/inbox", element: <InboxPage /> },

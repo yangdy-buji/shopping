@@ -107,7 +107,8 @@ final class TradeRequests {
             List<String> acceptedTermsVersions,
             String captchaToken,
             Boolean marketingSmsOptIn,
-            PaymentMethodRequest paymentMethod) {}
+            PaymentMethodRequest paymentMethod,
+            String groupSaleCode) {}
 
     record CancelRequest(String reason) {}
 

@@ -16,6 +16,7 @@ import com.yuanyuan.product.api.ProductStatus;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,7 +31,12 @@ import org.springframework.stereotype.Component;
 @Component
 class ProductFacts {
 
-    /** @param prices 在售 offer 的当前售价与划线价（文案金额只能等于其中之一） */
+    /**
+     * @param prices 在售 offer 的当前售价与划线价（文案金额只能等于其中之一）
+     * @param strike 与 {@code price} 同一 offer 的划线价，没有为空
+     * @param priceVaries 在售 offer 的售价不全相同
+     * @param offerId {@code price} 对应的 offer
+     */
     record Fact(
             long productId,
             String title,
@@ -38,7 +44,13 @@ class ProductFacts {
             boolean onSale,
             BigDecimal price,
             Set<BigDecimal> prices,
-            BigDecimal sellable) {}
+            BigDecimal sellable,
+            long familyId,
+            String image,
+            BigDecimal strike,
+            boolean priceVaries,
+            Long offerId,
+            int offerCount) {}
 
     private final ProductBuyerApi products;
     private final OfferInternalApi offers;
@@ -101,17 +113,24 @@ class ProductFacts {
             }
             List<OfferSnapshotView> list = byProduct.getOrDefault(pid, List.of());
             Set<BigDecimal> allowed = new LinkedHashSet<>();
+            Set<BigDecimal> units = new HashSet<>();
             BigDecimal price = null;
+            BigDecimal strike = null;
+            Long offerId = null;
             BigDecimal sellable = BigDecimal.ZERO;
             for (OfferSnapshotView o : list) {
                 EffectivePriceView p = prices.get(o.offerId());
                 if (p != null && p.unitPrice() != null) {
                     allowed.add(p.unitPrice().amount());
+                    units.add(p.unitPrice().amount().stripTrailingZeros());
                     if (p.strikePrice() != null) {
                         allowed.add(p.strikePrice().amount());
                     }
                     if (price == null || (c.defaultOfferId() != null && c.defaultOfferId() == o.offerId())) {
                         price = p.unitPrice().amount();
+                        strike =
+                                p.strikePrice() == null ? null : p.strikePrice().amount();
+                        offerId = o.offerId();
                     }
                 }
                 OfferStockView s = stocks.get(o.offerId());
@@ -125,7 +144,22 @@ class ProductFacts {
                 }
             }
             boolean onSale = c.onSale() && c.status() == ProductStatus.ACTIVE && !list.isEmpty() && price != null;
-            out.put(pid, new Fact(pid, c.title(), c.url(), onSale, price, allowed, sellable));
+            out.put(
+                    pid,
+                    new Fact(
+                            pid,
+                            c.title(),
+                            c.url(),
+                            onSale,
+                            price,
+                            allowed,
+                            sellable,
+                            c.familyId(),
+                            c.mainImage(),
+                            strike,
+                            units.size() > 1,
+                            offerId,
+                            list.size()));
         }
         return out;
     }

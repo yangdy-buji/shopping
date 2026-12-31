@@ -11109,6 +11109,373 @@
         ]
       }
     },
+    "/api/admin/v1/growth/group-sales": {
+      "get": {
+        "operationId": "groupSaleList",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwGroupSaleSummary"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "群选列表（最近 200 期，带合计）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      },
+      "post": {
+        "operationId": "groupSaleCreate",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveGroupSaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建群选（草稿）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/card-uploads": {
+      "post": {
+        "operationId": "groupSaleCardUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwGroupSaleUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSaleUploadTicket"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "签发卡片图上传地址（浏览器直传，PUT 时带相同 Content-Type）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/{saleId}": {
+      "get": {
+        "operationId": "groupSaleGet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "一期群选（商品现价、各群的打开与下单）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      },
+      "put": {
+        "operationId": "groupSaleUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveGroupSaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改群选（已结束的不能改）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/{saleId}/channels": {
+      "post": {
+        "operationId": "groupSaleAddChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwGroupSaleChannelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "加一个微信群（生成分享码）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/{saleId}/channels/{channelId}/qr-code": {
+      "get": {
+        "operationId": "groupSaleQrCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "channelId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "envVersion",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "release"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSaleQrCode"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "某个群的小程序码：用手机扫开页面后转发到这个群（envVersion：release / trial / develop）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/{saleId}/end": {
+      "post": {
+        "operationId": "groupSaleEnd",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwGroupSaleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提前结束群选（不能恢复）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/group-sales/{saleId}/publish": {
+      "post": {
+        "operationId": "groupSalePublish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwGroupSaleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwGroupSale"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发布群选（条件不满足 GRW_GROUP_SALE_NOT_READY）",
+        "tags": [
+          "admin-growth-group-sale"
+        ]
+      }
+    },
     "/api/admin/v1/growth/performance": {
       "get": {
         "operationId": "growthPostPerformance",
@@ -38938,6 +39305,188 @@
           }
         }
       },
+      "GrwGroupSale": {
+        "type": "object",
+        "properties": {
+          "cardImageUrl": {
+            "type": "string"
+          },
+          "cardStale": {
+            "type": "boolean"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwGroupSaleChannel"
+            }
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwGroupSaleItem"
+            }
+          },
+          "messageText": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "saleId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwGroupSaleChannel": {
+        "type": "object",
+        "properties": {
+          "channelId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/GrwGroupSaleStats"
+          }
+        }
+      },
+      "GrwGroupSaleChannelRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleItem": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          },
+          "priceVaries": {
+            "type": "boolean"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleQrCode": {
+        "type": "object",
+        "properties": {
+          "imageBase64": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleStats": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "opens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sales": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleSummary": {
+        "type": "object",
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "saleId": {
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/GrwGroupSaleStats"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GrwGroupSaleUploadTicket": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "publicUrl": {
+            "type": "string"
+          },
+          "putUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwGroupSaleVersionRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "GrwIssue": {
         "type": "object",
         "properties": {
@@ -39474,6 +40023,34 @@
             "format": "date-time"
           },
           "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwSaveGroupSaleRequest": {
+        "type": "object",
+        "properties": {
+          "cardImageUrl": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "messageText": {
+            "type": "string"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
             "type": "string"
           },
           "version": {

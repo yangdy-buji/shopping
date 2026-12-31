@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 199 个路径、216 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 202 个路径、219 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -39,6 +39,7 @@
 - [埋点](#埋点)（4）
 - [推广落地页](#推广落地页)（2）
 - [浏览器安全上报](#浏览器安全上报)（1）
+- [buyer-group-sale](#buyer-group-sale)（3）
 - [buyer-pickup](#buyer-pickup)（3）
 
 ## 站点设置
@@ -2483,6 +2484,7 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     amount?: string
     currency?: string
   }
+  groupSaleCode?: string
   marketingSmsOptIn?: boolean
   paymentMethod?: {
     confirmationRef?: string
@@ -7013,6 +7015,87 @@ string
 ```
 
 响应：无内容。
+
+## buyer-group-sale
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/group-sales/{code}` | 群选页（按分享码；价格为商品现价；码无效 GRW_GROUP_SALE_NOT_FOUND） |
+| POST | `/group-sales/{code}/opens` | 记一次打开（进入页面时调一次，失败不用重试） |
+| GET | `/group-sales/{code}/purchases` | 本群购买记录（已付款、没退完的订单，最新在前，最多 50 条；不含买家身份） |
+
+### GET /group-sales/{code}
+
+群选页（按分享码；价格为商品现价；码无效 GRW_GROUP_SALE_NOT_FOUND）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `code` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  cardImageUrl?: string
+  code?: string
+  endsAt?: string（ISO-8601 时间）
+  items?: {
+    available?: boolean
+    familyId?: string
+    imageUrl?: string
+    offerId?: string
+    price?: {
+      amount?: string
+      currency?: string
+    }
+    priceVaries?: boolean
+    productId?: string
+    singleOffer?: boolean
+    strikePrice?: {
+      amount?: string
+      currency?: string
+    }
+    title?: string
+  }[]
+  open?: boolean
+  title?: string
+}
+```
+
+### POST /group-sales/{code}/opens
+
+记一次打开（进入页面时调一次，失败不用重试）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `code` | 路径 | string | 是 |  |
+
+响应：无内容。
+
+### GET /group-sales/{code}/purchases
+
+本群购买记录（已付款、没退完的订单，最新在前，最多 50 条；不含买家身份）
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `code` | 路径 | string | 是 |  |
+| `limit` | 查询 | number，缺省 20 | 否 |  |
+
+响应：
+
+```ts
+{
+  records?: {
+    items?: {
+      quantity?: string
+      title?: string
+    }[]
+    paidAt?: string（ISO-8601 时间）
+    seq?: number
+  }[]
+  total?: number
+}
+```
 
 ## buyer-pickup
 

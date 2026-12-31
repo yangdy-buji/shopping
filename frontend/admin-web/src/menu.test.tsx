@@ -43,6 +43,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/growth/posts/performance", "growth:read", "growth:read"],
   ["/growth/accounts", "growth:read", "growth:read"],
   ["/growth/campaigns", "growth:read", "growth:read"],
+  ["/growth/group-sales", "growth:read", "growth:read"],
   ["/b2b/opportunities", "b2b:opportunity|b2b:opportunity-lead", "b2b:opportunity|b2b:opportunity-lead"],
   ["/b2b/companies", "b2b:opportunity|b2b:opportunity-lead", "b2b:opportunity|b2b:opportunity-lead"],
   ["/b2b/listings", "b2b:listing", "b2b:listing"],
@@ -147,7 +148,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
     expect(labels("cs")).toEqual(["客服队列", "售后处理", "投诉与举报", "赔付单", "队列与时限"]);
     expect(labels("product")).toEqual(["商品管理", "价格管理", "商品审核", "发品提交记录", "商品巡检", "评价管理", "召回单", "类目与属性", "标签与扩展属性", "合规规则库"]);
     expect(labels("warehouse")).toEqual(["库存", "仓库管理", "选仓规则"]);
-    expect(labels("merch")).toEqual(["营销活动与券", "首页配置", "搜索运营", "流量分析", "短链", "社媒帖子", "帖子效果", "社媒账号", "引流活动", "素材库", "帮助中心与政策页", "通知模板", "发送日志"]);
+    expect(labels("merch")).toEqual(["营销活动与券", "首页配置", "搜索运营", "流量分析", "短链", "社媒帖子", "帖子效果", "社媒账号", "引流活动", "群选活动", "素材库", "帮助中心与政策页", "通知模板", "发送日志"]);
     expect(labels("b2b-crm")).toEqual(["商机", "采购商", "分派规则", "B2B 报表"]);
     expect(labels("b2b-chat")).toEqual(["在线接待", "聊天设置"]);
     expect(labels("b2b-site")).toEqual(["展示商品", "展示类目", "知识库", "站点发布", "站点跳转"]);
@@ -222,6 +223,7 @@ describe("filterMenu", () => {
       "/growth/posts/performance",
       "/growth/accounts",
       "/growth/campaigns",
+      "/growth/group-sales",
     ]);
     expect(requiredPermission("/growth/posts/123")).toBe("growth:read");
   });

@@ -79,6 +79,15 @@ public class PublicRateLimiter {
             "web.rate.pickup-scan.per-subject",
             20);
 
+    /** 群选页计打开次数（/group-sales/{code}/opens，cn-#167）：只按 IP，手机网络多人共用出口，放宽。 */
+    public static final Scene GROUP_SALE_OPEN = new Scene(
+            "group-sale-open",
+            Duration.ofMinutes(1),
+            "web.rate.group-sale-open.per-ip",
+            120,
+            "web.rate.group-sale-open.per-subject",
+            120);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;

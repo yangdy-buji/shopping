@@ -375,6 +375,10 @@ growth:
   - grw_post_metrics
   - grw_bio_entry
   - grw_channel_coupon
+  - grw_group_sale
+  - grw_group_sale_channel
+  - grw_group_sale_order
+  - grw_group_sale_order_line
 b2b:
   - b2b_category
   - b2b_category_rel
