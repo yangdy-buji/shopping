@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.CreatedVia;
@@ -225,6 +226,16 @@ class OfferEditor {
         ProductSupport.require(
                 rp == null || rp.qualityHoursValid(),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.qualityHours"));
+        rp = rp.withNormalizedReason();
+        if (SiteContext.chinaSite() && cmd.fulfillmentType() == FulfillmentType.PHYSICAL) {
+            // 是否支持七天无理由由发品人按商品定；不支持只能是法定的几类，天数不能少于七天（cn-#167）
+            ProductSupport.require(
+                    rp.meetsChinaMinDays(),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.returnDaysMin"));
+            ProductSupport.require(
+                    rp.exemptionStated(),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.exemptReasonRequired"));
+        }
         // 在售商品不再走上架检查，生鲜改回普通退货政策要在保存时拦（cn-#145）；没上架的由上架检查提示
         if (OfferStatus.ON_SHELF.name().equals(o.status) && product != null && !rp.usableForPerishable()) {
             CategoryRow c = categories.selectById(product.categoryId);
@@ -301,6 +312,7 @@ class OfferEditor {
                     rb.buyerPaysReturnShipping());
             diff(out, "returnPolicy.policyVersion", ra.policyVersion(), rb.policyVersion());
             diff(out, "returnPolicy.qualityHours", ra.qualityHours(), rb.qualityHours());
+            diff(out, "returnPolicy.exemptReason", ra.exemptReason(), rb.exemptReason());
         }
         return out;
     }

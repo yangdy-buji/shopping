@@ -47354,6 +47354,15 @@
           "buyerPaysReturnShipping": {
             "type": "boolean"
           },
+          "exemptReason": {
+            "type": "string",
+            "enum": [
+              "CUSTOM_MADE",
+              "PERISHABLE",
+              "DIGITAL",
+              "PERIODICAL"
+            ]
+          },
           "policyVersion": {
             "type": "string"
           },

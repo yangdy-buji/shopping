@@ -2,6 +2,7 @@ package com.yuanyuan.product.domain.offer;
 
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.fulfillment.api.VirtualConfig;
 import com.yuanyuan.product.api.ContentReviewStatus;
@@ -279,6 +280,9 @@ public final class OfferShelfPolicy {
         } else if (f.perishable() && !rp.usableForPerishable()) {
             // 没有时限会落回普通商品的退货规则，买家看到的承诺就错了
             out.add(missing("returnPolicy.qualityHours"));
+        } else if (physical && SiteContext.chinaSite() && !rp.exemptionStated()) {
+            // 存量商品没写法定理由的，补上才能上架（cn-#167）
+            out.add(missing("returnPolicy.exemptReason"));
         }
         if (physical) {
             if (f.deliveryModes() != null && f.deliveryModes().stream().anyMatch(Objects::isNull)) {

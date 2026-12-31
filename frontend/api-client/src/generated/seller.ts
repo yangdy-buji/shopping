@@ -1508,8 +1508,12 @@ export interface components {
         };
         SellerOfferTermsJson: {
             buyerPaysReturnShipping?: boolean;
+            /** @enum {string} */
+            exemptReason?: "CUSTOM_MADE" | "PERISHABLE" | "DIGITAL" | "PERIODICAL";
             /** Format: int32 */
             handlingDays?: number;
+            /** Format: int32 */
+            qualityHours?: number;
             /** Format: int32 */
             returnDays?: number;
             returnable?: boolean;

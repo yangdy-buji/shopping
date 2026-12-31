@@ -25,6 +25,7 @@ import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ProductSubmissionApi.SubmitProductCommand;
 import com.yuanyuan.product.api.ProductSubmissionApi.SuggestEditCommand;
 import com.yuanyuan.product.api.ProductType;
+import com.yuanyuan.product.api.ReturnExemptReason;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.ShipRestriction;
 import com.yuanyuan.product.api.SubmissionStatus;
@@ -46,6 +47,7 @@ import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionRow;
 import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -377,8 +379,18 @@ class CatalogListingConverter implements ListingConverter {
                 returnable,
                 qualityHours == null ? days : 0,
                 buyerPays,
-                def == null ? null : def.policyVersion(),
-                qualityHours);
+                // 没有版本时售后把“不可退”当成平台默认的可退，所以类目没有默认也要写版本（cn-#167）
+                def == null || def.policyVersion() == null ? "listing" : def.policyVersion(),
+                qualityHours,
+                returnable ? null : exemptReason(doc.exemptReason()));
+    }
+
+    /** 校验器已检查取值；认不出的按没写处理，由 saveOffer 拒绝。 */
+    private static ReturnExemptReason exemptReason(String code) {
+        return Arrays.stream(ReturnExemptReason.values())
+                .filter(r -> r.name().equals(code))
+                .findFirst()
+                .orElse(null);
     }
 
     static CreatedVia createdVia(ClientType t) {

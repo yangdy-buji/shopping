@@ -348,11 +348,15 @@ final class ListingYamlBinder {
         ReturnPolicy rp = null;
         YMap r = map(e.get("returnPolicy"), "offer.returnPolicy");
         if (r != null) {
-            unknownKeys(r, "offer.returnPolicy", List.of("returnable", "returnDays", "buyerPaysReturnShipping"));
+            unknownKeys(
+                    r,
+                    "offer.returnPolicy",
+                    List.of("returnable", "returnDays", "buyerPaysReturnShipping", "exemptReason"));
             rp = new ReturnPolicy(
                     bool(r.entries(), "returnable", "offer.returnPolicy.returnable"),
                     integer(r.entries(), "returnDays", "offer.returnPolicy.returnDays"),
-                    bool(r.entries(), "buyerPaysReturnShipping", "offer.returnPolicy.buyerPaysReturnShipping"));
+                    bool(r.entries(), "buyerPaysReturnShipping", "offer.returnPolicy.buyerPaysReturnShipping"),
+                    str(r.entries(), "exemptReason", "offer.returnPolicy.exemptReason"));
         }
         return new Offer(
                 str(e, "itemCondition", "offer.itemCondition"),

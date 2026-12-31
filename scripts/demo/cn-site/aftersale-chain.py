@@ -49,7 +49,7 @@ class AftersaleDemo(pc.Demo):
         })["productId"]
         self.cup = a.post("/api/admin/v1/offers", {
             "sellerSku": f"CNDEMO-{self.tag}-CUP", "productId": pid, "fulfillmentType": "PHYSICAL",
-            "returnPolicy": {"returnable": False, "returnDays": 0, "buyerPaysReturnShipping": True, "policyVersion": "v1"},
+            "returnPolicy": {"returnable": False, "returnDays": 0, "buyerPaysReturnShipping": True, "policyVersion": "v1", "exemptReason": "CUSTOM_MADE"},
             "publishIntent": True,
         })["offerId"]
         self.wait(lambda: any(r["offerId"] == self.cup for r in a.get(f"/api/admin/v1/inventory/stocks?keyword={self.cup}")["items"]), 30, "建库存行")

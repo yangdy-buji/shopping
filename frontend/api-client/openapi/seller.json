@@ -3871,7 +3871,20 @@
           "buyerPaysReturnShipping": {
             "type": "boolean"
           },
+          "exemptReason": {
+            "type": "string",
+            "enum": [
+              "CUSTOM_MADE",
+              "PERISHABLE",
+              "DIGITAL",
+              "PERIODICAL"
+            ]
+          },
           "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "qualityHours": {
             "type": "integer",
             "format": "int32"
           },

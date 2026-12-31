@@ -1831,6 +1831,7 @@ string
     purchasable?: boolean
     returnPolicy?: {
       buyerPaysReturnShipping?: boolean
+      exemptReason?: "CUSTOM_MADE" | "PERISHABLE" | "DIGITAL" | "PERIODICAL"
       qualityHours?: number
       returnDays?: number
       returnable?: boolean
