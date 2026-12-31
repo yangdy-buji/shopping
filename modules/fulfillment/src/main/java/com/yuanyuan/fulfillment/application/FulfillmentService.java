@@ -50,8 +50,6 @@ class FulfillmentService implements FulfillmentApi {
     static final String CN_MIN_DAYS_CONFIG = "fulfillment.cn-transit.default-min-days";
 
     static final String CN_MAX_DAYS_CONFIG = "fulfillment.cn-transit.default-max-days";
-    /** 中国站非工作日在 carrier_holiday 里的承运商代码（'*' 是美国节假日，中国站不用）。 */
-    static final String CN_HOLIDAYS = "CN";
 
     static final String US_HOLIDAYS = "*";
 
@@ -289,8 +287,9 @@ class FulfillmentService implements FulfillmentApi {
                 query.serviceLevel() == null || query.serviceLevel().isBlank() ? DEFAULT_LEVEL : query.serviceLevel();
         LocalDate base = LocalDate.ofInstant(orderTime, ZoneOffset.UTC);
         boolean china = SiteContext.chinaSite();
-        Set<LocalDate> holidays = new HashSet<>(
-                transit.holidays(china ? CN_HOLIDAYS : US_HOLIDAYS, base.minusDays(2), base.plusDays(90)));
+        // 中国站发货与派送都按自然日，不看假日（cn-#166）
+        Set<LocalDate> holidays =
+                china ? Set.of() : new HashSet<>(transit.holidays(US_HOLIDAYS, base.minusDays(2), base.plusDays(90)));
         CarrierDeliveryTimes.Lookup carrier =
                 china ? carrierTimes.lookup(query.shipToRegionCode()) : CarrierDeliveryTimes.NONE;
         String carrierCode = null;
@@ -299,7 +298,7 @@ class FulfillmentService implements FulfillmentApi {
         boolean allBeforeCutoff = true;
         for (EstimateWarehouse w : query.warehouses()) {
             if (china) {
-                DeliveryCalendar.Estimate e = chinaEstimate(w, query.shipToRegionCode(), orderTime, holidays);
+                DeliveryCalendar.Estimate e = chinaEstimate(w, query.shipToRegionCode(), orderTime);
                 CarrierDeliveryTimes.Window t = carrier.find(w, e.shipBy()).orElse(null);
                 if (t == null) {
                     allFromCarrier = false;
@@ -329,13 +328,18 @@ class FulfillmentService implements FulfillmentApi {
     }
 
     /** 中国站（cn-#99）：仓到省份的时效天数为最快，再放宽一天为最慢；该省没配时用缺省区间。快递周末照常派送，在途按自然日算。 */
-    private DeliveryCalendar.Estimate chinaEstimate(
-            EstimateWarehouse w, String regionCode, Instant orderTime, Set<LocalDate> holidays) {
+    private DeliveryCalendar.Estimate chinaEstimate(EstimateWarehouse w, String regionCode, Instant orderTime) {
         Integer days = zones.provinceTransitDays(w.warehouseId(), regionCode);
         int min = days != null ? days : config.getInt(CN_MIN_DAYS_CONFIG, 2);
         int max = days != null ? days + 1 : config.getInt(CN_MAX_DAYS_CONFIG, 5);
         return DeliveryCalendar.estimateCalendarTransit(
-                orderTime, zoneOf(w.timezone()), w.cutoffTime(), w.handlingDays(), min, max, holidays);
+                orderTime,
+                zoneOf(w.timezone()),
+                w.cutoffTime(),
+                w.handlingDays(),
+                min,
+                max,
+                ChinaShipDeadline.hours(config));
     }
 
     private static DeliveryCalendar.Estimate later(DeliveryCalendar.Estimate a, DeliveryCalendar.Estimate b) {

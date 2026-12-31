@@ -144,6 +144,10 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
         goods.forEach(l -> lineById.put(l.itemId(), l));
         byte[] receiver = s.encrypt(cmd.shipTo(), cmd.buyerEmail());
         Instant promised = cmd.promisedShipBy() == null ? paidAt.plus(NO_PROMISE) : cmd.promisedShipBy();
+        // 自提与送装按约定的时间备货，不套发货期限
+        if (SiteContext.chinaSite() && cmd.pickup() == null && !providerDelivery) {
+            promised = ChinaShipDeadline.cap(promised, paidAt, ChinaShipDeadline.hours(s.config));
+        }
         String remark = cmd.orderExtAttrs() == null ? null : cmd.orderExtAttrs().get("plat.delivery_note");
         List<String> deliveryNos = new ArrayList<>();
         for (Map.Entry<Long, List<AllocationView>> e : byWarehouse.entrySet()) {

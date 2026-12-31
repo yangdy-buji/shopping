@@ -104,3 +104,4 @@
 ## 中国站 C3-4c（电子发票，cn-#39）
 - 新包 `events.invoice`（发布模块 invoice）：`InvoiceIssued`（蓝票开具）、`InvoiceReversed`（红冲，含运营人工回填）。bizNo = 开票记录号，带 bizCode；不带抬头、税号与联系方式。目前没有消费方
 - `events.fulfillment` 追加 PickupReady、PickupExpiring、PickupRefundRequired（cn-#144；bizNo = 发货单号，不含取货码与取货人信息）
+- `events.fulfillment.ShipDeadlineAlert`（中国站发货期限提醒，cn-#166；bizNo = 发货单号，不含买家信息），消费方 notification

@@ -10,9 +10,11 @@ import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.crypto.SignedTokens;
 import com.yuanyuan.common.job.JobDeadlineSupport;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.LineQuantity;
+import com.yuanyuan.events.fulfillment.ShipDeadlineAlert;
 import com.yuanyuan.events.fulfillment.ShipmentCancelRequired;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.fulfillment.api.BuyerFulfillmentApi.DelayLinkLine;
@@ -55,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       须明确同意的 → 发 ShipmentCancelRequired(DELAY_NOT_CONSENTED)（售后建系统未发货仅退款并拦截）。可否回复只由 DelayResponsePolicy 判定</li>
  *   <li>商家配送：超期置 overdue_flag；超原承诺 5 天（fulfillment.seller-overdue-cancel-days）仍未发货发 ShipmentCancelRequired(SELLER_OVERDUE)</li>
  * </ul>
+ * 中国站（cn-#166）：不自动顺延。截止前 24 小时与超期时各发一次 ShipDeadlineAlert（运营邮件）；只有登记了新的预计发货日才通知买家并顺延，之后的回复与取消同上。
  */
 @Component
 class DelayService {
@@ -80,18 +83,39 @@ class DelayService {
     /** ShipOverdueJob：提醒、超期延迟通知与商家配送超期取消。返回发出的延迟通知数。 */
     int scanOverdue(int limit) {
         Instant now = s.now();
-        for (DeliveryOrderRow d : s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
-                .in("status", FulfillmentStore.UNSHIPPED)
-                .eq("ship_reminded", 0)
-                .le("current_ship_by", s.ldt(now.plus(Duration.ofHours(24))))
-                .gt("current_ship_by", s.ldt(now))
-                .last("LIMIT %d".formatted(limit)))) {
-            log.warn("ALERT ship-by due within 24h: delivery={} deliveryBy={}", d.deliveryNo, d.deliveryBy);
-            s.deliveries.update(
-                    null,
-                    new UpdateWrapper<DeliveryOrderRow>()
-                            .set("ship_reminded", 1)
-                            .eq("delivery_no", d.deliveryNo));
+        boolean china = SiteContext.chinaSite();
+        FulfillmentStore.eachIsolated(
+                FulfillmentJobs.SHIP_OVERDUE,
+                s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
+                        .in("status", FulfillmentStore.UNSHIPPED)
+                        .eq("ship_reminded", 0)
+                        .le("current_ship_by", s.ldt(now.plus(Duration.ofHours(24))))
+                        .gt("current_ship_by", s.ldt(now))
+                        .last("LIMIT %d".formatted(limit))),
+                d -> d.deliveryNo,
+                d -> {
+                    log.warn("ALERT ship-by due within 24h: delivery={} deliveryBy={}", d.deliveryNo, d.deliveryBy);
+                    if (china) {
+                        alertOnce(d, "ship_reminded", false);
+                        return;
+                    }
+                    s.deliveries.update(
+                            null,
+                            new UpdateWrapper<DeliveryOrderRow>()
+                                    .set("ship_reminded", 1)
+                                    .eq("delivery_no", d.deliveryNo));
+                });
+        if (china) {
+            FulfillmentStore.eachIsolated(
+                    FulfillmentJobs.SHIP_OVERDUE,
+                    s.deliveries.selectList(new QueryWrapper<DeliveryOrderRow>()
+                            .in("status", FulfillmentStore.UNSHIPPED)
+                            .eq("overdue_flag", 0)
+                            .le("current_ship_by", s.ldt(now))
+                            .orderByAsc("current_ship_by")
+                            .last("LIMIT %d".formatted(limit))),
+                    d -> d.deliveryNo,
+                    d -> alertOnce(d, "overdue_flag", true));
         }
         // 逐条隔离：一张发货单出错不能挡住其后的 FTC 延迟通知（通知迟发即违反“期限前通知”）
         AtomicInteger sent = new AtomicInteger();
@@ -106,6 +130,7 @@ class DelayService {
                         .notIn(
                                 "delay_notice_status",
                                 FulfillmentStore.names(DelayNoticeStatus.SENT, DelayNoticeStatus.CANCELLED))
+                        .gt(china, "registered_new_ship_by", s.today())
                         .orderByAsc("current_ship_by")
                         .last("LIMIT %d".formatted(limit))),
                 d -> d.deliveryNo,
@@ -126,6 +151,38 @@ class DelayService {
                 d -> d.deliveryNo,
                 d -> tx.executeWithoutResult(t -> cancel(s.deliveryForUpdate(d.deliveryNo), "SELLER_OVERDUE")));
         return sent.get();
+    }
+
+    /** 置标记并发一次运营提醒；标记已被别处置过、已发货或期限已变的不发。 */
+    private void alertOnce(DeliveryOrderRow d, String flag, boolean overdue) {
+        tx.executeWithoutResult(t -> {
+            int u = s.deliveries.update(
+                    null,
+                    new UpdateWrapper<DeliveryOrderRow>()
+                            .set(flag, 1)
+                            .eq("delivery_no", d.deliveryNo)
+                            .eq(flag, 0)
+                            .eq("current_ship_by", d.currentShipBy)
+                            .in("status", FulfillmentStore.UNSHIPPED));
+            if (u == 0) {
+                return;
+            }
+            s.publish(new ShipDeadlineAlert(
+                    DomainEvent.newEventId(),
+                    d.deliveryNo,
+                    s.now(),
+                    d.orderNo,
+                    d.sellerId,
+                    d.deliveryNo,
+                    FulfillmentStore.instant(d.currentShipBy),
+                    overdue,
+                    s.bizCodeOfDelivery(d)));
+        });
+    }
+
+    /** 中国站不自动顺延：没有登记今天之后的新预计发货日就不通知买家。 */
+    private boolean awaitingNewDate(DeliveryOrderRow d) {
+        return SiteContext.chinaSite() && (d.registeredNewShipBy == null || !d.registeredNewShipBy.isAfter(s.today()));
     }
 
     /**
@@ -167,6 +224,7 @@ class DelayService {
         if (!FulfillmentStore.UNSHIPPED.contains(d.status)
                 || DelayNoticeStatus.SENT.name().equals(d.delayNoticeStatus)
                 || DelayNoticeStatus.CANCELLED.name().equals(d.delayNoticeStatus)
+                || awaitingNewDate(d)
                 || FulfillmentStore.instant(d.currentShipBy).isAfter(now.plus(leadFor(d)))) {
             return false;
         }
@@ -234,6 +292,8 @@ class DelayService {
                         .set("registered_new_ship_by", null)
                         .set("ship_reminded", 0)
                         .set(plan.seller(), "overdue_flag", 1)
+                        // 中国站平台配送：换了新期限，到期要能再提醒一次
+                        .set(!plan.seller() && SiteContext.chinaSite(), "overdue_flag", 0)
                         .set("updated_at", s.nowLdt())
                         .setSql("version = version + 1")
                         .eq("delivery_no", d.deliveryNo));
@@ -557,6 +617,9 @@ class DelayService {
         DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
         if (!FulfillmentStore.UNSHIPPED.contains(d.status)) {
             return false;
+        }
+        if (newShipBy == null && SiteContext.chinaSite()) {
+            return false; // 供应商没给日期：不自动顺延，由到期提醒交给运营处理（cn-#166）
         }
         LocalDate current = LocalDate.ofInstant(FulfillmentStore.instant(d.currentShipBy), DelayPolicy.BUSINESS_ZONE);
         LocalDate target = newShipBy != null
