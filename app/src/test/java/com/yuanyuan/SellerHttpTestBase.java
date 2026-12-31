@@ -191,14 +191,32 @@ abstract class SellerHttpTestBase {
 
     /** 同一邮箱有 60 秒冷却；验证码用掉后冷却随之解除。 */
     HttpResponse<String> tryLogin(Browser b, String email) throws Exception {
+        long before = codeMails(email);
         String challenge = ok(b.send("POST", SELLER + "/auth/code", Map.of("email", email)))
                 .get("challengeId")
                 .asString();
+        // 邮件在后台发出
+        await().atMost(Duration.ofSeconds(10)).until(() -> codeMails(email) > before);
         Matcher code = Pattern.compile("\\d{6}")
                 .matcher(mail.last(email.toLowerCase(), "verification code").subject());
         assertThat(code.find()).isTrue();
         return b.send(
                 "POST", SELLER + "/auth/login", Map.of("challengeId", challenge, "email", email, "code", code.group()));
+    }
+
+    /** 应答与有账号时一样，但没有邮件发出。 */
+    void noCodeMailed(String email) throws Exception {
+        long before = codeMails(email);
+        JsonNode r = ok(new Browser().send("POST", SELLER + "/auth/code", Map.of("email", email)));
+        assertThat(r.get("challengeId").asString()).matches("\\d+");
+        assertThat(r.get("cooldownSeconds").asInt()).isEqualTo(60);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> codeMails(email) == before);
+    }
+
+    long codeMails(String email) {
+        return mail.sent.stream()
+                .filter(m -> m.to().equals(email.toLowerCase()) && m.subject().contains("verification code"))
+                .count();
     }
 
     Browser login(String email) throws Exception {
