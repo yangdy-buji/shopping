@@ -102,6 +102,27 @@ describe("群选活动（cn-#167）", () => {
     expect(screen.queryByRole("button", { name: /保\s?存/ })).toBeNull();
   });
 
+  it("发布要先确认；缺货商品有提示；保存失败显示原因并留在原页", async () => {
+    const missing = { ...sale, items: [{ ...items[0], available: false }, items[1], items[2]] };
+    serve(
+      session,
+      { method: "POST", path: `${base}/77/publish`, body: { ...missing, status: "PUBLISHED", version: 3 } },
+      { method: "PUT", path: `${base}/77`, status: 409, body: { code: "GRW_GROUP_SALE_CHANGED", message: "这期群选已被别人改过" } },
+      { path: `${base}/77`, body: missing },
+    );
+    renderPage(<GroupSaleEditorPage />);
+    expect(await screen.findByText("这些商品下架或没货了，群友买不了：商品1")).toBeTruthy();
+    await waitFor(() => expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("第 1 期"));
+    fireEvent.click(await screen.findByRole("button", { name: /保\s?存/ }));
+    expect(await screen.findByText(/这期群选已被别人改过/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /发\s?布/ }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: /确\s?定|OK/ }));
+    expect(await screen.findByText("进行中")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ version: 2 });
+    expect(await screen.findByRole("button", { name: "提前结束" })).toBeTruthy();
+  });
+
   it("卡片排版与价格写法", () => {
     expect([3, 4, 5, 8].map((n) => layout(n).length)).toEqual([3, 4, 5, 6]);
     for (const c of layout(5)) {
