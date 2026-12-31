@@ -132,7 +132,7 @@ class PasskeyService implements PasskeyApi {
     @Override
     public PasskeyList list(long userId) {
         UserRow u = accounts.get(userId);
-        boolean open = site.usable() && u != null && u.phone != null;
+        boolean open = site.usable() && canConfirm(u);
         List<PasskeyItem> items =
                 open ? store.ofUser(userId).stream().map(PasskeyService::item).toList() : List.of();
         return new PasskeyList(open, limit(), items);
@@ -240,11 +240,16 @@ class PasskeyService implements PasskeyApi {
     private UserRow requireOwner(long userId) {
         requireOpen();
         UserRow u = accounts.get(userId);
-        if (u == null || u.phone == null) {
+        if (!canConfirm(u)) {
             throw new BizException(UserError.AUTH_LOGIN_METHOD_DISABLED);
         }
         accounts.ensureCanLogin(u);
         return u;
+    }
+
+    /** 开启与删除要用短信确认本人：没有手机号、或收不到短信的测试账号（cn-#157）不能用。 */
+    private static boolean canConfirm(UserRow u) {
+        return u != null && u.phone != null && !PhoneNumbers.isTestNumber(u.phone);
     }
 
     private void requireConfirmed(long userId, long authSessionId) {

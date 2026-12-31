@@ -400,6 +400,16 @@ class PasskeyServiceTest {
         assertThat(svc.available()).isTrue();
     }
 
+    /** 测试账号收不到短信，没法确认本人（cn-#157）：不提示开启，也不让点。 */
+    @Test
+    void testAccountsCannotTurnItOn() {
+        UserRow u = user("NORMAL");
+        u.phone = "+8614200000000";
+        when(accounts.get(USER)).thenReturn(u);
+        assertThat(svc.list(USER).available()).isFalse();
+        assertRejected(UserError.AUTH_LOGIN_METHOD_DISABLED, () -> svc.sendCode(USER, "1.1.1.1", "d", null));
+    }
+
     @Test
     void accountsWithoutAPhoneCannotTurnItOn() {
         UserRow u = user("NORMAL");
