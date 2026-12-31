@@ -1004,7 +1004,7 @@ class GrowthLinkageIntegrationTest {
                 1,
                 false,
                 null,
-                "");
+                "vsmall.2c");
     }
 
     static AftersaleRefunded refunded(String orderNo, String parentNo, long itemId, String qty, String amount) {
@@ -1037,7 +1037,7 @@ class GrowthLinkageIntegrationTest {
                 false,
                 null,
                 false,
-                "");
+                "vsmall.2c");
     }
 
     // ---------------------------------------------------------------- 工具
