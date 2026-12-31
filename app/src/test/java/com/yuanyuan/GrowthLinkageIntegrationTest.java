@@ -19,20 +19,26 @@ import com.yuanyuan.analytics.application.DailyChannelStatsService;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.todo.TodoCountApi;
 import com.yuanyuan.common.todo.TodoScope;
 import com.yuanyuan.config.application.DbFeatureFlags;
+import com.yuanyuan.events.aftersale.AftersaleRefunded;
+import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.supply.SupplierCostChanged;
 import com.yuanyuan.events.supply.SupplierProductDelisted;
+import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.growth.api.BioAdminApi;
 import com.yuanyuan.growth.api.BioApi;
 import com.yuanyuan.growth.api.BioApi.BioLink;
 import com.yuanyuan.growth.api.ChannelCouponApi;
 import com.yuanyuan.growth.api.ChannelCouponApi.ChannelCouponView;
+import com.yuanyuan.growth.api.GroupSaleApi;
 import com.yuanyuan.growth.api.GrowthAccountApi;
 import com.yuanyuan.growth.api.GrowthError;
 import com.yuanyuan.growth.api.Platform;
@@ -125,7 +131,8 @@ import org.testcontainers.mysql.MySQLContainer;
  *       点击、订单、销售额与 analytics 直接查询一致，曝光取平台指标最新一天；
  *   <li>{@code channelCouponCreatedOnce}：重复生成只一个码、写进文案；码总次数 200、模板每人限 1；同一买家第二次兑换被营销拒绝；兑换归到帖子；
  *   <li>{@code bioShowsPublishedInstagramLinkAndHidesUnavailable}：Instagram 变体人工登记发布后 bio 页置顶它的短链（公开接口 s-maxage=300），
- *       过期与商品不可售的条目不显示，开关关闭为空。
+ *       过期与商品不可售的条目不显示，开关关闭为空；
+ *   <li>{@code groupSaleFlowCountsPaidOrdersPerGroup}（cn-#168）：微信群群选从新建到发布，按群统计打开、付款与退款。
  * </ul>
  */
 @SpringBootTest(
@@ -328,6 +335,9 @@ class GrowthLinkageIntegrationTest {
 
     @Autowired
     DbFeatureFlags flags;
+
+    @Autowired
+    GroupSaleApi groupSales;
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.yuanyuan.common.storage.ObjectStorage storage;
@@ -805,6 +815,229 @@ class GrowthLinkageIntegrationTest {
         flag(false, "growth.bio");
         assertThat(bio.entries(handle).entries()).isEmpty();
         assertThat(bio.entries(null).entries()).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- 微信群群选（cn-#168）
+
+    /** 后台新建到发布、按群分享码的买家页、付款后进购买记录与统计、部分与全额退款后更新；不是从群选下的订单不受影响。 */
+    @Test
+    void groupSaleFlowCountsPaidOrdersPerGroup() throws Exception {
+        String base = "/api/admin/v1/growth/group-sales";
+        var admin = AftersaleFlowIntegrationTest.AdminClient.login(port, "admin@example.test", "Test-Admin-Password-1");
+        List<Long> pids = List.of(product(), product(), product());
+        String productIds = "[\"" + pids.get(0) + "\",\"" + pids.get(1) + "\",\"" + pids.get(2) + "\"]";
+        String endsAt = Instant.now().plus(Duration.ofDays(2)).toString();
+        String fields = "\"title\":\"Storage picks\",\"endsAt\":\"" + endsAt + "\",\"productIds\":" + productIds;
+
+        var draft = admin.ok("POST", base, "{" + fields + "}");
+        String id = draft.get("saleId").asString();
+        assertThat(draft.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(draft.get("items")).hasSize(3);
+        assertThat(draft.get("items").get(0).get("price").asString()).isEqualTo("24.99");
+        // 没有卡片图和群：不能发布
+        assertThat(admin.send("POST", base + "/" + id + "/publish", "{\"version\":0}")
+                        .body())
+                .contains("GRW_GROUP_SALE_NOT_READY");
+        // 卡片图只收本站上传的
+        assertThat(admin.send(
+                                "PUT",
+                                base + "/" + id,
+                                "{\"version\":0," + fields + ",\"cardImageUrl\":\"https://evil.test/a.jpg\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        var saved = admin.ok(
+                "PUT",
+                base + "/" + id,
+                "{\"version\":0," + fields
+                        + ",\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\"}");
+        assertThat(saved.get("cardStale").asBoolean()).isFalse();
+        // 旧版本号：冲突
+        assertThat(admin.send("PUT", base + "/" + id, "{\"version\":0," + fields + "}")
+                        .body())
+                .contains("GRW_GROUP_SALE_CHANGED");
+
+        admin.ok("POST", base + "/" + id + "/channels", "{\"name\":\"Regulars\"}");
+        assertThat(admin.send("POST", base + "/" + id + "/channels", "{\"name\":\"regulars\"}")
+                        .body())
+                .contains("GRW_GROUP_SALE_CHANNEL_TAKEN");
+        var channels = admin.ok("POST", base + "/" + id + "/channels", "{\"name\":\"New\"}")
+                .get("channels");
+        String code = channels.get(0).get("code").asString();
+        String other = channels.get(1).get("code").asString();
+        // 测试环境没配小程序：取不到小程序码
+        assertThat(admin.send(
+                                "GET",
+                                base + "/" + id + "/channels/"
+                                        + channels.get(0).get("channelId").asString() + "/qr-code",
+                                null)
+                        .body())
+                .contains("GRW_GROUP_SALE_QR_UNAVAILABLE");
+
+        // 没发布：买家看不到
+        assertThat(buyer("GET", "/group-sales/" + code).statusCode()).isEqualTo(404);
+        int version = saved.get("version").asInt();
+        assertThat(admin.ok("POST", base + "/" + id + "/publish", "{\"version\":" + version + "}")
+                        .get("status")
+                        .asString())
+                .isEqualTo("PUBLISHED");
+        assertThat(buyer("GET", "/group-sales/" + code).body())
+                .contains("\"open\":true")
+                .contains("\"offerId\":\"" + offerOf(pids.get(0)) + "\"")
+                .contains("\"amount\":\"24.99\"");
+        assertThat(buyer("GET", "/group-sales/nosuchcode").statusCode()).isEqualTo(404);
+        assertThat(postOpen(code)).isEqualTo(204);
+
+        // 两张子单一次下单，归到第一个群；重复归因不重复计
+        String no = "GS" + System.nanoTime();
+        List<String> orderNos = List.of(no + "A", no + "B");
+        groupSales.attributeOrders(code, no, orderNos);
+        groupSales.attributeOrders(other, no, orderNos);
+        groupSales.attributeOrders("nosuchcode", no, orderNos);
+        assertThat(buyer("GET", "/group-sales/" + code + "/purchases").body()).contains("\"total\":0");
+        long item = System.nanoTime();
+        publish(orderPaid(no + "A", no, item, "2", "49.98"));
+        publish(orderPaid(no + "B", no, item + 1, "1", "24.99"));
+        publish(orderPaid(no + "X", no + "X", item + 2, "1", "24.99")); // 不是从群选下的
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        groupStats(admin, base, id, 0).get("sales").asString().equals("74.97"));
+        var stats = groupStats(admin, base, id, 0);
+        assertThat(stats.get("opens").asInt()).isEqualTo(1);
+        assertThat(stats.get("orders").asInt()).isEqualTo(1);
+        assertThat(groupStats(admin, base, id, 1).get("orders").asInt()).isZero();
+        assertThat(buyer("GET", "/group-sales/" + code + "/purchases").body())
+                .contains("\"total\":1")
+                .contains("\"seq\":1")
+                .contains("\"quantity\":\"2\"")
+                .doesNotContain("userId");
+        assertThat(buyer("GET", "/group-sales/" + other + "/purchases").body()).contains("\"total\":0");
+
+        // 退一件：金额减掉、记录里数量变 1；全部退完：不再计入
+        publish(refunded(no + "A", no, item, "1", "24.99"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        groupStats(admin, base, id, 0).get("sales").asString().equals("49.98"));
+        assertThat(buyer("GET", "/group-sales/" + code + "/purchases").body()).doesNotContain("\"quantity\":\"2\"");
+        publish(refunded(no + "A", no, item, "1", "24.99"));
+        publish(refunded(no + "B", no, item + 1, "1", "24.99"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> groupStats(admin, base, id, 0).get("orders").asInt() == 0);
+        assertThat(buyer("GET", "/group-sales/" + code + "/purchases").body()).contains("\"total\":0");
+        assertThat(admin.ok("GET", base, null).toString()).contains("Storage picks");
+
+        // 提前结束：页面还能看，不能再下单、不能再改
+        admin.ok("POST", base + "/" + id + "/end", "{\"version\":" + (version + 1) + "}");
+        assertThat(buyer("GET", "/group-sales/" + code).body()).contains("\"open\":false");
+        assertThat(admin.send("PUT", base + "/" + id, "{\"version\":" + (version + 2) + "," + fields + "}")
+                        .body())
+                .contains("GRW_GROUP_SALE_ENDED");
+    }
+
+    static tools.jackson.databind.JsonNode groupStats(
+            AftersaleFlowIntegrationTest.AdminClient admin, String base, String id, int channel) throws Exception {
+        return admin.ok("GET", base + "/" + id, null)
+                .get("channels")
+                .get(channel)
+                .get("stats");
+    }
+
+    HttpResponse<String> buyer(String method, String path) throws Exception {
+        return http.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/buyer/v1" + path))
+                        .method(method, HttpRequest.BodyPublishers.noBody())
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** 小程序不带网页的防跨站令牌；这里先取令牌再提交，等同浏览器。 */
+    int postOpen(String code) throws Exception {
+        String token = UUID.randomUUID().toString();
+        return http.send(
+                        HttpRequest.newBuilder(URI.create(
+                                        "http://localhost:" + port + "/api/buyer/v1/group-sales/" + code + "/opens"))
+                                .header("Cookie", "XSRF-TOKEN=" + token)
+                                .header("X-XSRF-TOKEN", token)
+                                .POST(HttpRequest.BodyPublishers.noBody())
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString())
+                .statusCode();
+    }
+
+    static OrderPaid orderPaid(String orderNo, String parentNo, long itemId, String qty, String amount) {
+        Money pay = Money.usd(amount);
+        Money zero = Money.usd("0.00");
+        return new OrderPaid(
+                DomainEvent.newEventId(),
+                orderNo,
+                Instant.now(),
+                parentNo,
+                1,
+                42L,
+                1L,
+                FulfillmentType.PHYSICAL,
+                "PAY" + orderNo,
+                "ch",
+                pay,
+                Instant.now(),
+                List.of(),
+                List.of(new OrderLineBrief(
+                        orderNo,
+                        itemId,
+                        "GOODS",
+                        null,
+                        1L,
+                        1L,
+                        "Storage box",
+                        null,
+                        Quantity.of(qty),
+                        Money.usd("24.99"),
+                        pay,
+                        Map.of())),
+                pay,
+                zero,
+                zero,
+                zero,
+                zero,
+                false,
+                false,
+                false,
+                1,
+                false,
+                null,
+                "vsmall.2c");
+    }
+
+    static AftersaleRefunded refunded(String orderNo, String parentNo, long itemId, String qty, String amount) {
+        Money total = Money.usd(amount);
+        Money zero = Money.usd("0.00");
+        String no = "AS" + UUID.randomUUID();
+        return new AftersaleRefunded(
+                DomainEvent.newEventId(),
+                no,
+                Instant.now(),
+                no,
+                orderNo,
+                parentNo,
+                42L,
+                1L,
+                "R" + no,
+                total,
+                zero,
+                zero,
+                List.of(),
+                zero,
+                zero,
+                zero,
+                "BUYER",
+                true,
+                List.of(new RefundedItem(itemId, 1L, 1L, "GOODS", Quantity.of(qty), total, true, List.of())),
+                List.of(),
+                null,
+                null,
+                false,
+                null,
+                false,
+                "vsmall.2c");
     }
 
     // ---------------------------------------------------------------- 工具

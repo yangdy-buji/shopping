@@ -7,6 +7,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
+import com.yuanyuan.growth.api.GroupSaleApi;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutSource;
@@ -27,6 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,18 +48,23 @@ import org.springframework.web.bind.annotation.RestController;
 @BuyerOnly
 class CheckoutController {
 
+    private static final Logger log = LoggerFactory.getLogger(CheckoutController.class);
+
     private final CheckoutApi checkout;
     private final CheckoutPageAssembler pages;
     private final TradeWeb web;
     private final FunnelRecorder funnel;
     private final com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer;
+    private final GroupSaleApi groupSales;
 
     CheckoutController(
             CheckoutApi checkout,
             CheckoutPageAssembler pages,
             TradeWeb web,
             FunnelRecorder funnel,
-            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer) {
+            com.yuanyuan.web.buyer.auth.WechatPayer wechatPayer,
+            GroupSaleApi groupSales) {
+        this.groupSales = groupSales;
         this.wechatPayer = wechatPayer;
         this.checkout = checkout;
         this.pages = pages;
@@ -174,11 +182,24 @@ class CheckoutController {
             // 漏斗 order_submitted 由 OrderCreated 监听器记；OrderCreated 不带支付方式，这里按父单号记下（平台 SPI K2）
             if (placed != null) {
                 funnel.paymentMethod(placed.parentOrderNo(), paymentMethod(req, placed.payAmount()));
+                attributeGroupSale(req.groupSaleCode(), placed);
             }
             return OrderResponses.SubmitResponse.of(placed);
         } catch (BizException e) {
             checkoutError(http, e);
             throw web.withPage(e, userId);
+        }
+    }
+
+    /** 从群选页来的订单归到群（cn-#168）；只影响统计，失败不影响下单。 */
+    private void attributeGroupSale(String code, CheckoutApi.SubmitOrderView placed) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        try {
+            groupSales.attributeOrders(code.strip(), placed.parentOrderNo(), placed.orderNos());
+        } catch (RuntimeException e) {
+            log.warn("group sale attribution failed: {}", e.getClass().getSimpleName());
         }
     }
 

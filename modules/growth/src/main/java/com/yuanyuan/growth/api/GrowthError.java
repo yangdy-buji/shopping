@@ -48,6 +48,17 @@ public enum GrowthError implements ErrorCode {
     GRW_COUPON_TEMPLATE_INVALID(
             ErrorCategory.BUSINESS_RULE, "Choose an active code coupon that each customer can use once."),
     GRW_BIO_ENTRY_NOT_FOUND(ErrorCategory.NOT_FOUND, "The link was not found."),
+    GRW_GROUP_SALE_NOT_FOUND(ErrorCategory.NOT_FOUND, "This group pick was not found."),
+    /** 已结束的群选不能再改（cn-#168）。 */
+    GRW_GROUP_SALE_ENDED(ErrorCategory.CONFLICT, "This group pick has ended."),
+    GRW_GROUP_SALE_CHANGED(ErrorCategory.CONFLICT, "Someone else changed this group pick. Reload and try again."),
+    /** 发布条件不满足：3–8 件在售商品、卡片图、将来的截止时间、至少一个群。 */
+    GRW_GROUP_SALE_NOT_READY(
+            ErrorCategory.BUSINESS_RULE,
+            "To publish, add 3 to 8 products on sale, a card image, a future end time and at least one group."),
+    GRW_GROUP_SALE_CHANNEL_TAKEN(ErrorCategory.CONFLICT, "This group is already added."),
+    /** 小程序没配置，或微信没返回小程序码。 */
+    GRW_GROUP_SALE_QR_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The mini program code is not available right now."),
     /** 模板出图服务不可用（买家站内网地址或签名密钥未配置、渲染失败）。 */
     GRW_RENDER_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "Image templates are not available right now.");
 

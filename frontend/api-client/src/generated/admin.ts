@@ -4425,6 +4425,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/group-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 群选列表（最近 200 期，带合计） */
+        get: operations["groupSaleList"];
+        put?: never;
+        /** 新建群选（草稿） */
+        post: operations["groupSaleCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/card-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发卡片图上传地址（浏览器直传，PUT 时带相同 Content-Type） */
+        post: operations["groupSaleCardUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/{saleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一期群选（商品现价、各群的打开与下单） */
+        get: operations["groupSaleGet"];
+        /** 改群选（已结束的不能改） */
+        put: operations["groupSaleUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/{saleId}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 加一个微信群（生成分享码） */
+        post: operations["groupSaleAddChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/{saleId}/channels/{channelId}/qr-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某个群的小程序码：用手机扫开页面后转发到这个群（envVersion：release / trial / develop） */
+        get: operations["groupSaleQrCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/{saleId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提前结束群选（不能恢复） */
+        post: operations["groupSaleEnd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/group-sales/{saleId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布群选（条件不满足 GRW_GROUP_SALE_NOT_READY） */
+        post: operations["groupSalePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/performance": {
         parameters: {
             query?: never;
@@ -14591,6 +14712,74 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        GrwGroupSale: {
+            cardImageUrl?: string;
+            cardStale?: boolean;
+            channels?: components["schemas"]["GrwGroupSaleChannel"][];
+            /** Format: date-time */
+            endsAt?: string;
+            items?: components["schemas"]["GrwGroupSaleItem"][];
+            messageText?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            saleId?: string;
+            status?: string;
+            title?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        GrwGroupSaleChannel: {
+            channelId?: string;
+            code?: string;
+            name?: string;
+            stats?: components["schemas"]["GrwGroupSaleStats"];
+        };
+        GrwGroupSaleChannelRequest: {
+            name?: string;
+        };
+        GrwGroupSaleItem: {
+            available?: boolean;
+            imageUrl?: string;
+            price?: string;
+            priceVaries?: boolean;
+            productId?: string;
+            title?: string;
+        };
+        GrwGroupSaleQrCode: {
+            imageBase64?: string;
+        };
+        GrwGroupSaleStats: {
+            currency?: string;
+            /** Format: int64 */
+            opens?: number;
+            /** Format: int64 */
+            orders?: number;
+            sales?: string;
+        };
+        GrwGroupSaleSummary: {
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: int32 */
+            itemCount?: number;
+            saleId?: string;
+            stats?: components["schemas"]["GrwGroupSaleStats"];
+            status?: string;
+            title?: string;
+        };
+        GrwGroupSaleUploadRequest: {
+            contentType?: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+        };
+        GrwGroupSaleUploadTicket: {
+            contentType?: string;
+            publicUrl?: string;
+            putUrl?: string;
+        };
+        GrwGroupSaleVersionRequest: {
+            /** Format: int32 */
+            version?: number;
+        };
         GrwIssue: {
             code?: string;
             detail?: string;
@@ -14791,6 +14980,16 @@ export interface components {
             /** Format: date-time */
             startAt?: string;
             status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        GrwSaveGroupSaleRequest: {
+            cardImageUrl?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            messageText?: string;
+            productIds?: string[];
+            title?: string;
             /** Format: int32 */
             version?: number;
         };
@@ -27613,6 +27812,235 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GrwCampaign"];
+                };
+            };
+        };
+    };
+    groupSaleList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSaleSummary"][];
+                };
+            };
+        };
+    };
+    groupSaleCreate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwSaveGroupSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
+                };
+            };
+        };
+    };
+    groupSaleCardUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwGroupSaleUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSaleUploadTicket"];
+                };
+            };
+        };
+    };
+    groupSaleGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
+                };
+            };
+        };
+    };
+    groupSaleUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwSaveGroupSaleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
+                };
+            };
+        };
+    };
+    groupSaleAddChannel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwGroupSaleChannelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
+                };
+            };
+        };
+    };
+    groupSaleQrCode: {
+        parameters: {
+            query?: {
+                envVersion?: string;
+            };
+            header?: never;
+            path: {
+                saleId: string;
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSaleQrCode"];
+                };
+            };
+        };
+    };
+    groupSaleEnd: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwGroupSaleVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
+                };
+            };
+        };
+    };
+    groupSalePublish: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                saleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwGroupSaleVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwGroupSale"];
                 };
             };
         };

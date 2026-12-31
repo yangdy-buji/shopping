@@ -125,6 +125,8 @@ export const MENU: MenuNode[] = [
         { key: "growth-performance", label: t("帖子效果"), path: "/growth/posts/performance", permission: "growth:read" },
         { key: "growth-accounts", label: t("社媒账号"), path: "/growth/accounts", permission: "growth:read" },
         { key: "growth-campaigns", label: t("引流活动"), path: "/growth/campaigns", permission: "growth:read" },
+        // 中国站微信群群选（cn-#168）
+        { key: "growth-group-sales", label: t("群选活动"), path: "/growth/group-sales", permission: "growth:read" },
         // 平台 SPI 计划 G1（变更 platform-spi #700–#719）：公共素材库（来源与授权范围）与内容红线检查
         { key: "agent-assets", label: t("素材库"), path: "/agent/assets", permission: "agent:asset" },
         { key: "help-pages", label: t("帮助中心与政策页"), path: "/cms/help", permission: "cms:page" },
