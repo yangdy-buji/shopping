@@ -9,6 +9,7 @@ import {
   Input,
   InputNumber,
   List,
+  Radio,
   Select,
   Space,
   Tag,
@@ -52,11 +53,22 @@ export type OfferFormValues = VirtualConfigValues & {
   returnDays?: number;
   buyerPaysReturnShipping?: boolean;
   qualityHours?: number | null;
+  exemptReason?: ExemptReason | null;
   giftOnly?: boolean;
   titleSuffix?: string;
   publishIntent?: boolean;
   publishNow?: boolean;
 };
+
+type ExemptReason = NonNullable<NonNullable<SaveOfferRequest["returnPolicy"]>["exemptReason"]>;
+
+/** 只有生鲜（美国站不显示理由，按有没有填时限）才带质量问题时限。 */
+function returnPolicyOf(v: OfferFormValues): SaveOfferRequest["returnPolicy"] {
+  const base = { buyerPaysReturnShipping: !!v.buyerPaysReturnShipping, policyVersion: "form" };
+  if (v.returnable) return { returnable: true, returnDays: v.returnDays ?? 30, ...base };
+  const reason = v.exemptReason ?? undefined;
+  return { returnable: false, returnDays: 0, ...base, exemptReason: reason, qualityHours: !reason || reason === "PERISHABLE" ? (v.qualityHours ?? undefined) : undefined };
+}
 
 export function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferRequest>): SaveOfferRequest {
   return {
@@ -65,7 +77,7 @@ export function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferReque
     deliveryModes: v.deliveryModes?.length ? v.deliveryModes : undefined,
     handlingDays: v.handlingDays,
     warrantyTermsId: v.warrantyTermsId,
-    returnPolicy: { returnable: v.returnable, returnDays: v.returnable ? (v.returnDays ?? 30) : 0, buyerPaysReturnShipping: !!v.buyerPaysReturnShipping, policyVersion: "form", qualityHours: v.returnable ? undefined : (v.qualityHours ?? undefined) },
+    returnPolicy: returnPolicyOf(v),
     giftOnly: !!v.giftOnly,
     titleSuffix: v.titleSuffix,
     publishIntent: !!v.publishIntent,
@@ -73,6 +85,54 @@ export function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferReque
     fulfillmentConfig: toFulfillmentConfig(v.fulfillmentType, v),
     ...extra,
   };
+}
+
+/** 中国站：是否支持七天无理由由发品人按商品选，不预选；不支持只能选法定理由（cn-#167，与后端 ReturnExemptReason 一致）。 */
+function ChinaReturnFields() {
+  return (
+    <>
+      <Form.Item label={t("7 天无理由退货")} name="returnable" rules={[{ required: true, message: t("请选择是否支持 7 天无理由退货") }]} extra={t("商品页和结算页按这里显示。网购商品依法应当支持，只有下列几类可以不支持")}>
+        <Radio.Group options={[{ value: true, label: t("支持") }, { value: false, label: t("不支持") }]} />
+      </Form.Item>
+      <Form.Item noStyle dependencies={["returnable", "exemptReason", "fulfillmentType"]}>
+        {({ getFieldValue }) => {
+          const returnable = getFieldValue("returnable") as boolean | undefined;
+          if (returnable === undefined) return null;
+          if (returnable)
+            return (
+              <>
+                <Form.Item label={t("退货天数")} name="returnDays" rules={[{ required: true }]} extra={t("从签收次日起算，不少于 7 天")}>
+                  <InputNumber min={7} max={365} precision={0} />
+                </Form.Item>
+                <Form.Item name="buyerPaysReturnShipping" valuePropName="checked">
+                  <Checkbox>{t("买家承担退货运费")}</Checkbox>
+                </Form.Item>
+              </>
+            );
+          return (
+            <>
+              <Form.Item label={t("不支持的理由")} name="exemptReason" rules={[{ required: getFieldValue("fulfillmentType") === "PHYSICAL" }]} extra={t("商品有质量问题时，买家仍可申请售后")}>
+                <Select
+                  aria-label={t("不支持的理由")}
+                  options={[
+                    { value: "CUSTOM_MADE", label: t("定制商品（按买家要求制作，如刻字、定做尺寸）") },
+                    { value: "PERISHABLE", label: t("鲜活易腐商品（如果蔬、鲜花）") },
+                    { value: "DIGITAL", label: t("数字化商品（在线下载，或已拆封的音像制品、软件）") },
+                    { value: "PERIODICAL", label: t("报纸、期刊") },
+                  ]}
+                />
+              </Form.Item>
+              {getFieldValue("exemptReason") === "PERISHABLE" && (
+                <Form.Item label={t("质量问题申请时限（小时）")} name="qualityHours" rules={[{ required: true }]} extra={t("一般填 {{hours}}。签收或自提后在这个时限内可凭照片申请仅退款，不用寄回", { hours: DEFAULT_QUALITY_HOURS })}>
+                  <InputNumber min={1} max={720} precision={0} />
+                </Form.Item>
+              )}
+            </>
+          );
+        }}
+      </Form.Item>
+    </>
+  );
 }
 
 /** offer 经营信息表单（新建与编辑共用）。 */
@@ -96,27 +156,20 @@ export function OfferFields({ bound, warranties }: { bound: boolean; warranties:
       <Form.Item label={t("保修条款")} name="warrantyTermsId">
         <Select allowClear aria-label={t("保修条款")} options={warranties.map((w) => ({ value: w.termsId!, label: t("{{name}}（{{durationDays}} 天）", { name: w.name, durationDays: w.durationDays }) }))} />
       </Form.Item>
-      <Space>
-        <Form.Item name="returnable" valuePropName="checked">
-          <Checkbox>{t("可退货")}</Checkbox>
-        </Form.Item>
-        <Form.Item label={t("退货天数")} name="returnDays">
-          <InputNumber min={0} max={365} />
-        </Form.Item>
-        <Form.Item name="buyerPaysReturnShipping" valuePropName="checked">
-          <Checkbox>{t("买家承担退货运费")}</Checkbox>
-        </Form.Item>
-      </Space>
-      {chinaSite && (
-        <Form.Item noStyle shouldUpdate={(a, b) => a.returnable !== b.returnable}>
-          {({ getFieldValue }) =>
-            !getFieldValue("returnable") && (
-              <Form.Item label={t("生鲜：质量问题申请时限（小时）")} name="qualityHours" extra={t("生鲜必填，一般填 {{hours}}。签收或自提后在这个时限内可凭照片申请仅退款，不用寄回；其他商品留空", { hours: DEFAULT_QUALITY_HOURS })}>
-                <InputNumber min={1} max={720} precision={0} />
-              </Form.Item>
-            )
-          }
-        </Form.Item>
+      {chinaSite ? (
+        <ChinaReturnFields />
+      ) : (
+        <Space>
+          <Form.Item name="returnable" valuePropName="checked">
+            <Checkbox>{t("可退货")}</Checkbox>
+          </Form.Item>
+          <Form.Item label={t("退货天数")} name="returnDays">
+            <InputNumber min={0} max={365} />
+          </Form.Item>
+          <Form.Item name="buyerPaysReturnShipping" valuePropName="checked">
+            <Checkbox>{t("买家承担退货运费")}</Checkbox>
+          </Form.Item>
+        </Space>
       )}
       <Form.Item label={t("附加说明")} name="titleSuffix">
         <Input />
@@ -205,6 +258,7 @@ export function Capabilities({ offer, onSaved }: { offer: OfferDetail; onSaved: 
 
 export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: () => void; onSaved: () => void }) {
   const { message } = App.useApp();
+  const chinaSite = useChinaSite();
   const fail = useFail();
   const offer = useQuery({ queryKey: ["offer", offerId], queryFn: () => offerApi.get(offerId) });
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: offerApi.warranties });
@@ -237,9 +291,10 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
               handlingDays: o.handlingDays,
               warrantyTermsId: o.warrantyTermsId,
               returnable: o.returnPolicy?.returnable ?? true,
-              returnDays: o.returnPolicy?.returnDays,
+              returnDays: o.returnPolicy?.returnDays || (chinaSite ? 7 : o.returnPolicy?.returnDays),
               buyerPaysReturnShipping: o.returnPolicy?.buyerPaysReturnShipping,
-              qualityHours: o.returnPolicy?.qualityHours,
+              qualityHours: o.returnPolicy?.qualityHours ?? (chinaSite ? DEFAULT_QUALITY_HOURS : undefined),
+              exemptReason: o.returnPolicy?.exemptReason ?? (o.returnPolicy?.qualityHours ? "PERISHABLE" : undefined),
               giftOnly: o.giftOnly,
               titleSuffix: o.titleSuffix,
               publishIntent: o.publishIntent,
@@ -271,6 +326,7 @@ export function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; on
 
 /** 新建商品：先匹配产品库（GTIN / 品牌 + 型号 / 关键词），命中则只填经营信息；未命中提交新产品，待审核期间以草稿保存。 */
 export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const chinaSite = useChinaSite();
   const { message } = App.useApp();
   const fail = useFail();
   const [matches, setMatches] = useState<MatchItem[]>();
@@ -345,8 +401,8 @@ export function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSa
             layout="vertical"
             initialValues={{
               fulfillmentType: "PHYSICAL",
-              returnable: true,
-              returnDays: 30,
+              // 中国站不预选，发品人必须自己选（cn-#167）
+              ...(chinaSite ? { returnDays: 7, buyerPaysReturnShipping: true, qualityHours: DEFAULT_QUALITY_HOURS } : { returnable: true, returnDays: 30 }),
               publishIntent: !target.productId,
               ...fromFulfillmentConfig(undefined),
             }}

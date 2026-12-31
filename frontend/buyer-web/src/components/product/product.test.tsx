@@ -296,6 +296,11 @@ describe("BuyBox", () => {
     expect(screen.getByTestId("availability").textContent).toBe("Discontinued");
     expect(screen.getByRole("button", { name: "No longer available" })).toBeTruthy();
     expect(screen.getByText("Not returnable")).toBeTruthy();
+    // 写了法定理由的，把理由写出来（cn-#167）
+    rerender(
+      <BuyBox page={pageFixture({ availability: "DISCONTINUED" })} offer={offerFixture({ returnPolicy: { returnable: false, returnDays: 0, buyerPaysReturnShipping: false, exemptReason: "CUSTOM_MADE" } })} />,
+    );
+    expect(screen.getByText("Custom-made items can't be returned")).toBeTruthy();
     // 生鲜写明多少小时内可以凭照片申请退款（cn-#145）
     rerender(
       <BuyBox page={pageFixture({ availability: "DISCONTINUED" })} offer={offerFixture({ returnPolicy: { returnable: false, returnDays: 0, buyerPaysReturnShipping: false, qualityHours: 48 } })} />,

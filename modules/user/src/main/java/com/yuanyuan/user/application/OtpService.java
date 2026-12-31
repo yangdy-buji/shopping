@@ -18,6 +18,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +29,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class OtpService {
+
+    private static final Logger log = LoggerFactory.getLogger(OtpService.class);
 
     static final Duration COOLDOWN = Duration.ofSeconds(60);
     static final Duration TTL = Duration.ofMinutes(10);
@@ -68,6 +72,28 @@ class OtpService {
     /** @param challengeToken 风控 CHALLENGE 时的人机验证令牌（变更 iteration-4 #300） */
     long send(String email, String purpose, String ip, String deviceId, long recipientId, String challengeToken) {
         return send(Target.email(email), purpose, ip, deviceId, recipientId, challengeToken, false);
+    }
+
+    /**
+     * 邮箱验证码，应答与账号是否存在无关（iteration-5 #1079）：限次与挑战照做，{@code deliver} 为 false 时不发邮件；
+     * 要发的在后台发，应答时间也不泄露。发不出去只记日志并解除冷却。
+     */
+    long sendQuietly(String email, String purpose, String ip, String challengeToken, boolean deliver) {
+        Target to = Target.email(email);
+        Prepared p = prepare(to, purpose, ip, null, 0, challengeToken, false);
+        if (deliver) {
+            Thread.ofVirtual().name("otp-mail-" + p.id()).start(() -> {
+                try {
+                    if (!deliver(to, 0, p)) {
+                        log.warn("login code not delivered: challenge={}", p.id());
+                    }
+                } catch (RuntimeException e) {
+                    limiter.reset("otp:cd:" + to.hash());
+                    log.warn("login code not delivered: challenge={}", p.id(), e);
+                }
+            });
+        }
+        return p.id();
     }
 
     /** 短信验证码（cn-#27）；phone 为已规范化的 E.164。 */
@@ -127,6 +153,35 @@ class OtpService {
             long recipientId,
             String challengeToken,
             boolean humanVerified) {
+        Prepared p = prepare(to, purpose, ip, deviceId, recipientId, challengeToken, humanVerified);
+        // 明确发不出去就如实告诉买家，不返回“已发送”（非功能与安全基线 §4：提示改用 Google / Apple 登录；变更 iteration-5 #302）。
+        // 验证码 10 分钟过期，不重投，买家重新获取。结果与账号是否存在无关，不泄露注册状态
+        if (!deliver(to, recipientId, p)) {
+            throw AuthService.PURPOSE_LOGIN.equals(purpose) && !to.isSms()
+                    ? new BizException(
+                            UserError.AUTH_OTP_SEND_FAILED,
+                            MessageText.variant(UserError.AUTH_OTP_SEND_FAILED, "login"))
+                    : new BizException(UserError.AUTH_OTP_SEND_FAILED);
+        }
+        return p.id();
+    }
+
+    private record Prepared(long id, String code) {
+        @Override
+        public String toString() {
+            return "Prepared[" + id + "]";
+        }
+    }
+
+    /** 限次并建挑战，不发送。 */
+    private Prepared prepare(
+            Target to,
+            String purpose,
+            String ip,
+            String deviceId,
+            long recipientId,
+            String challengeToken,
+            boolean humanVerified) {
         String target = to.hash();
         // 迭代 2：IP / 设备 / 邮箱频率与黑名单经风控判定（SEND_OTP），替代迭代 1 的 IP 限流（默认阈值相同）；
         // 短信不传邮箱，按手机号哈希计游客维度（RiskService.velocityHash，cn-#27）
@@ -173,20 +228,24 @@ class OtpService {
         row.codeHash = codeHash(row.id, code);
         challenges.updateById(row);
 
+        return new Prepared(row.id, code);
+    }
+
+    /** @return false 表示明确发不出去；这次不占冷却：否则按提示重试只会拿到“请稍候” */
+    private boolean deliver(Target to, long recipientId, Prepared p) {
         NotificationSendApi.SendResult sent = notifications.sendNow(new NotificationSendApi.SendNowCommand(
-                "otp-" + row.id, "AUTH_OTP", to.channel(), "BUYER", recipientId, to.address(), Map.of("code", code)));
-        // 明确发不出去就如实告诉买家，不返回“已发送”（非功能与安全基线 §4：提示改用 Google / Apple 登录；变更 iteration-5 #302）。
-        // 验证码 10 分钟过期，不重投，买家重新获取。结果与账号是否存在无关，不泄露注册状态
+                "otp-" + p.id(),
+                "AUTH_OTP",
+                to.channel(),
+                "BUYER",
+                recipientId,
+                to.address(),
+                Map.of("code", p.code())));
         if (sent != null && "FAILED".equals(sent.status())) {
-            // 这次没发出去，不占冷却：否则买家按提示重试只会拿到“请稍候”
-            limiter.reset("otp:cd:" + target);
-            throw AuthService.PURPOSE_LOGIN.equals(purpose) && !to.isSms()
-                    ? new BizException(
-                            UserError.AUTH_OTP_SEND_FAILED,
-                            MessageText.variant(UserError.AUTH_OTP_SEND_FAILED, "login"))
-                    : new BizException(UserError.AUTH_OTP_SEND_FAILED);
+            limiter.reset("otp:cd:" + to.hash());
+            return false;
         }
-        return row.id;
+        return true;
     }
 
     /** 校验并消费挑战；失败计次，用尽或过期后须重新发送。 */

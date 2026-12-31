@@ -198,7 +198,9 @@ public record ListingDocument(
         }
     }
 
-    public record ReturnPolicy(Boolean returnable, Integer returnDays, Boolean buyerPaysReturnShipping) {}
+    /** @param exemptReason 中国站不支持七天无理由的法定理由（ReturnExemptReason 的编码，cn-#167） */
+    public record ReturnPolicy(
+            Boolean returnable, Integer returnDays, Boolean buyerPaysReturnShipping, String exemptReason) {}
 
     /** @param mode INCLUDED / OPTIONAL */
     /** 搭配服务：没写时为空列表，用 {@link #serviceOptionsDeclared()} 区分“没写”（不动已有绑定）与“写了空列表”（清空）。 */

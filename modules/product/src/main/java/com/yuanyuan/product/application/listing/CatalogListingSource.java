@@ -2,6 +2,8 @@ package com.yuanyuan.product.application.listing;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
+import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
@@ -118,8 +120,16 @@ class CatalogListingSource implements ListingCatalogSource {
                 flags,
                 netContent,
                 attrs,
-                // 与 CatalogListingConverter.returnPolicy 同一解析：解析不出默认即视为没有（变更 iteration-5 #793）
-                support.read(c.defaultReturnPolicy, com.yuanyuan.product.api.ReturnPolicy.class) != null);
+                hasDefaultReturnPolicy(c));
+    }
+
+    /**
+     * 与 CatalogListingConverter.returnPolicy 同一解析：解析不出默认即视为没有（变更 iteration-5 #793）。中国站是否支持七天无理由由
+     * 发品人按商品写明，类目默认只对生鲜有效（时限只在类目上，cn-#167）。
+     */
+    private boolean hasDefaultReturnPolicy(CategoryRow c) {
+        ReturnPolicy def = support.read(c.defaultReturnPolicy, ReturnPolicy.class);
+        return def != null && (!SiteContext.chinaSite() || def.qualityHours() != null);
     }
 
     /** 类目模板：按 category_attribute.sort，只含未删除的属性与可选值。 */

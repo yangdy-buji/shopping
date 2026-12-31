@@ -9,7 +9,7 @@ import { Button, Form, Modal } from "../ui/async";
 import { money, PageTitle, Thumb, useSubmit } from "../ui/common";
 import { ImageUpload } from "../ui/ImageUpload";
 import { PriceModal, StockModal } from "../ui/OfferModals";
-import { defaultTerms, TermsFields, type Terms } from "../ui/TermsFields";
+import { cleanTerms, TermsFields, termsOf, type Terms } from "../ui/TermsFields";
 import { OfferStatusTags, useOfferBatch } from "./OffersPage";
 
 type Offer = S["SellerOfferDetailJson"];
@@ -78,8 +78,8 @@ function TermsForm({ offer }: { offer: Offer }) {
   return (
     <Form<{ sellerSku?: string; terms: Terms }>
       layout="vertical"
-      initialValues={{ sellerSku: offer.sellerSku, terms: { ...(offer.terms?.returnable == null ? defaultTerms(china) : {}), ...offer.terms } }}
-      onFinish={(v: { sellerSku?: string; terms: Terms }) => submit(() => sellerApi.updateOffer(offer.offerId!, { ...v, version: offer.version }), t("已保存，只影响之后的订单"))}
+      initialValues={{ sellerSku: offer.sellerSku, terms: termsOf(offer.terms, china) }}
+      onFinish={(v: { sellerSku?: string; terms: Terms }) => submit(() => sellerApi.updateOffer(offer.offerId!, { ...v, terms: cleanTerms(v.terms), version: offer.version }), t("已保存，只影响之后的订单"))}
     >
       <Form.Item name="sellerSku" label={t("商家货号")} extra={t("你自己仓里用的编号，买家看不到")}>
         <Input maxLength={64} style={{ maxWidth: 320 }} />

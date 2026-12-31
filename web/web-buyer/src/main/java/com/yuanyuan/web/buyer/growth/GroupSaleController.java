@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 微信群群选页（cn-#167，小程序用）：不用登录就能看。下单走现有结算（BUY_NOW 多行），提交时带 {@code groupSaleCode} 归到群。
+ * 微信群群选页（cn-#168，小程序用）：不用登录就能看。下单走现有结算（BUY_NOW 多行），提交时带 {@code groupSaleCode} 归到群。
  * 购买记录不含昵称、头像等买家身份。
  */
 @Tag(name = "buyer-group-sale")

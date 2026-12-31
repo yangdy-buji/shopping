@@ -79,7 +79,7 @@ public class PublicRateLimiter {
             "web.rate.pickup-scan.per-subject",
             20);
 
-    /** 群选页计打开次数（/group-sales/{code}/opens，cn-#167）：只按 IP，手机网络多人共用出口，放宽。 */
+    /** 群选页计打开次数（/group-sales/{code}/opens，cn-#168）：只按 IP，手机网络多人共用出口，放宽。 */
     public static final Scene GROUP_SALE_OPEN = new Scene(
             "group-sale-open",
             Duration.ofMinutes(1),

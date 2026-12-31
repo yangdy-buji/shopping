@@ -55,7 +55,7 @@
 - **渠道券码**：`ChannelCouponService`（`ChannelCouponApi`）：模板须 CODE 分发、每人限 1、ACTIVE（缺省活动的 coupon_rule_id）；每个变体经 `PromotionAdminApi.generateCodes`（批次号 `grw-<变体 id base36>`，PUBLIC，`growth.coupon.prefix` + 6 位，`growth.coupon.max-redemptions` 200）生成一个码，回读码与码 id，写进变体文案（只在草稿）。开关 `growth.channel-coupon`。
 - 测试：app `GrowthLinkageIntegrationTest`；buyer-web `src/app/bio/bio-page.test.tsx`、Playwright `e2e/bio.spec.ts`；admin-web `PostPerformancePage.test.tsx`、`BioPage.test.tsx`、`PostEditorLinkage.test.tsx`。
 
-## 微信群群选（cn-#167，中国站）
+## 微信群群选（cn-#168，中国站）
 - `GroupSaleService`（`GroupSaleApi` 买家侧、`GroupSaleAdminApi` 后台）、`GroupSaleOrderListener`（消费者 `growth.group-sale`，订阅 trade 的 `OrderPaid`、aftersale 的 `AftersaleRefunded`）、`GroupSaleRepository`；表 grw_group_sale、_channel、_order、_order_line（V202612229999）。不受 `growth.enabled` 控制。
 - 价格、在售、库存现查（`ProductFacts`），不落库；`card_snapshot` 只用来判断卡片图上的价格是否过期。截止时间读时判定，没有定时任务。
 - 归因由 web-buyer 提交订单后调 `attributeOrders`（请求里的 `groupSaleCode`），失败只记日志。不存买家身份；购买记录只列商品、数量、时间。

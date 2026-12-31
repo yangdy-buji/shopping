@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 取小程序码（cn-#167）：{@code wxa/getwxacodeunlimit}，凭据用 {@code cgi-bin/stable_token}（与登录、发货信息上传互不作废）。
+ * 取小程序码（cn-#168）：{@code wxa/getwxacodeunlimit}，凭据用 {@code cgi-bin/stable_token}（与登录、发货信息上传互不作废）。
  * 用的是小程序登录同一组 AppID 与密钥。调用很少（运营点开才取），凭据不缓存。日志只记 errcode。
  */
 @Component

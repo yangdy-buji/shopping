@@ -415,7 +415,7 @@
             "description": "OK"
           }
         },
-        "summary": "发登录验证码（邮箱有没有账号，返回都一样）",
+        "summary": "发登录验证码（邮箱有没有账号，返回都一样；没有账号的不发邮件）",
         "tags": [
           "seller-auth"
         ]
@@ -3871,7 +3871,20 @@
           "buyerPaysReturnShipping": {
             "type": "boolean"
           },
+          "exemptReason": {
+            "type": "string",
+            "enum": [
+              "CUSTOM_MADE",
+              "PERISHABLE",
+              "DIGITAL",
+              "PERIODICAL"
+            ]
+          },
           "handlingDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "qualityHours": {
             "type": "integer",
             "format": "int32"
           },

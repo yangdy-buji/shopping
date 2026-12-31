@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 群选（cn-#167）的表读写：grw_group_sale、_channel、_order、_order_line。时间一律 UTC。 */
+/** 群选（cn-#168）的表读写：grw_group_sale、_channel、_order、_order_line。时间一律 UTC。 */
 @Repository
 public class GroupSaleRepository {
 

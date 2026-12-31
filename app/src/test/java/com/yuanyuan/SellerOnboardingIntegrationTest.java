@@ -137,7 +137,7 @@ class SellerOnboardingIntegrationTest extends SellerHttpTestBase {
         int version = moved.get("version").asInt();
         ok(owner.send("PUT", clerkPath, staff("Clerk", "WAREHOUSE", false, version)));
         error(clerkBrowser.get(SELLER + "/auth/session"), 401, "COMMON_UNAUTHENTICATED");
-        error(tryLogin(new Browser(), clerkEmail), 403, "MERCHANT_NO_ACCOUNT");
+        noCodeMailed(clerkEmail);
         ok(owner.send("PUT", clerkPath, staff("Clerk", "WAREHOUSE", true, version + 1)));
         error(clerkBrowser.get(SELLER + "/auth/session"), 401, "COMMON_UNAUTHENTICATED");
 
@@ -201,8 +201,8 @@ class SellerOnboardingIntegrationTest extends SellerHttpTestBase {
         ok(status(id, "CLOSED"));
         String again = invite("Again", email);
         assertThat(again).isNotEqualTo(id);
-        // 没登记的邮箱照样发码，只有输对验证码的本人知道没有账号
-        error(tryLogin(new Browser(), email("nobody")), 403, "MERCHANT_NO_ACCOUNT");
+        // 没登记的邮箱应答一样，但不发邮件：接口开放到公网后不能被拿来给任意邮箱发信
+        noCodeMailed(email("nobody"));
         // 自营商家不在这里管理
         error(admin.get(ADMIN + "/1"), 404, "COMMON_NOT_FOUND");
         error(

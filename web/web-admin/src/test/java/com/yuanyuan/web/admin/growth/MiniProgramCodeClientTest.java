@@ -14,7 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 小程序码（cn-#167）：请求内容、微信以 200 返回 errcode、取不到凭据、没配置。 */
+/** 小程序码（cn-#168）：请求内容、微信以 200 返回 errcode、取不到凭据、没配置。 */
 class MiniProgramCodeClientTest {
 
     HttpServer server;

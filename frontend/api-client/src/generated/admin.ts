@@ -17840,6 +17840,8 @@ export interface components {
         };
         ReturnPolicy: {
             buyerPaysReturnShipping?: boolean;
+            /** @enum {string} */
+            exemptReason?: "CUSTOM_MADE" | "PERISHABLE" | "DIGITAL" | "PERIODICAL";
             policyVersion?: string;
             /** Format: int32 */
             qualityHours?: number;

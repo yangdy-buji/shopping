@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 微信群群选（cn-#167；页面「营销与导购 → 群选活动」）。查看 growth:read，其余 growth:edit（写审计 growth:group-sale:*）。
+ * 微信群群选（cn-#168；页面「营销与导购 → 群选活动」）。查看 growth:read，其余 growth:edit（写审计 growth:group-sale:*）。
  * 卡片图由后台页面在浏览器里拼好后直传对象存储，这里只签发上传地址。
  */
 @Tag(name = "admin-growth-group-sale")

@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 微信群“群选”（cn-#167）。不受引流总开关 growth.enabled 控制（那是社媒帖子的开关）。
+ * 微信群“群选”（cn-#168）。不受引流总开关 growth.enabled 控制（那是社媒帖子的开关）。
  *
  * <p>价格、在售与库存每次现查（{@link ProductFacts}），库里只存商品 id。截止时间读时判定，没有定时任务。
  */

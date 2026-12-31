@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.AttributeType;
 import com.yuanyuan.product.api.CatalogAdminApi.AttributeValueView;
 import com.yuanyuan.product.api.CatalogAdminApi.AttributeView;
@@ -101,6 +102,11 @@ public class CategoryService {
         ProductSupport.require(
                 cmd.defaultReturnPolicy() == null || cmd.defaultReturnPolicy().qualityHoursValid(),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.qualityHours"));
+        ProductSupport.require(
+                cmd.defaultReturnPolicy() == null
+                        || !SiteContext.chinaSite()
+                        || cmd.defaultReturnPolicy().meetsChinaMinDays(),
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.returnDaysMin"));
         LocalDateTime now = support.now();
         CategoryRow parent = null;
         if (cmd.parentId() != 0) {

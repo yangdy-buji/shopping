@@ -1,4 +1,4 @@
--- 归属：growth。中国站微信群“群选”（cn-#167）：一期挑几件在售商品，做成小程序页与分享卡片发到微信群。只加表。
+-- 归属：growth。中国站微信群“群选”（cn-#168）：一期挑几件在售商品，做成小程序页与分享卡片发到微信群。只加表。
 --   grw_group_sale：一期群选；到 ends_at 即视为结束（读时判定，不靠定时任务）。商品价格不存，页面一律取现价；
 --                   card_snapshot 只记生成卡片图时的商品与价格，用来提示“价格变了，要重新生成卡片图”。
 --   grw_group_sale_channel：一个微信群一条，各有分享码，按码统计打开与下单。
@@ -18,7 +18,7 @@ CREATE TABLE grw_group_sale (
   created_at      DATETIME(3)    NOT NULL,
   updated_at      DATETIME(3)    NOT NULL,
   PRIMARY KEY (id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '微信群群选（cn-#167）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '微信群群选（cn-#168）';
 
 CREATE TABLE grw_group_sale_channel (
   id          BIGINT       NOT NULL COMMENT '雪花 id',
@@ -30,7 +30,7 @@ CREATE TABLE grw_group_sale_channel (
   PRIMARY KEY (id),
   UNIQUE KEY uk_grw_group_channel_code (code),
   UNIQUE KEY uk_grw_group_channel_name (sale_id, name)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '群选的微信群（cn-#167）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '群选的微信群（cn-#168）';
 
 CREATE TABLE grw_group_sale_order (
   order_no         VARCHAR(32)    NOT NULL COMMENT '子单号',
@@ -45,7 +45,7 @@ CREATE TABLE grw_group_sale_order (
   PRIMARY KEY (order_no),
   KEY idx_grw_group_order_sale (sale_id, channel_id),
   KEY idx_grw_group_order_channel (channel_id, paid_at)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '从群选下的子单（cn-#167）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '从群选下的子单（cn-#168）';
 
 CREATE TABLE grw_group_sale_order_line (
   item_id            BIGINT         NOT NULL COMMENT '订单行 id',
@@ -55,4 +55,4 @@ CREATE TABLE grw_group_sale_order_line (
   refunded_quantity  DECIMAL(18,3)  NOT NULL DEFAULT 0,
   PRIMARY KEY (item_id),
   KEY idx_grw_group_line_order (order_no)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '群选子单的商品行（cn-#167）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '群选子单的商品行（cn-#168）';

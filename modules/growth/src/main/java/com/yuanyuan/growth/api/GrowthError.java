@@ -49,7 +49,7 @@ public enum GrowthError implements ErrorCode {
             ErrorCategory.BUSINESS_RULE, "Choose an active code coupon that each customer can use once."),
     GRW_BIO_ENTRY_NOT_FOUND(ErrorCategory.NOT_FOUND, "The link was not found."),
     GRW_GROUP_SALE_NOT_FOUND(ErrorCategory.NOT_FOUND, "This group pick was not found."),
-    /** 已结束的群选不能再改（cn-#167）。 */
+    /** 已结束的群选不能再改（cn-#168）。 */
     GRW_GROUP_SALE_ENDED(ErrorCategory.CONFLICT, "This group pick has ended."),
     GRW_GROUP_SALE_CHANGED(ErrorCategory.CONFLICT, "Someone else changed this group pick. Reload and try again."),
     /** 发布条件不满足：3–8 件在售商品、卡片图、将来的截止时间、至少一个群。 */

@@ -4,7 +4,7 @@ import com.yuanyuan.common.Money;
 import java.time.Instant;
 import java.util.List;
 
-/** 微信群“群选”的后台管理（cn-#167）：新建、改、发布、结束，按群加分享码、看各群的打开与下单。 */
+/** 微信群“群选”的后台管理（cn-#168）：新建、改、发布、结束，按群加分享码、看各群的打开与下单。 */
 public interface GroupSaleAdminApi {
 
     int MIN_ITEMS = 3;

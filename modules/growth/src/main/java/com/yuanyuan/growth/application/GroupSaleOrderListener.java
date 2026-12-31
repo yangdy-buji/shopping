@@ -11,7 +11,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 群选订单的付款与退款（cn-#167）：只处理已归到群的子单，其余直接返回、不登记消费。测试单不算。
+ * 群选订单的付款与退款（cn-#168）：只处理已归到群的子单，其余直接返回、不登记消费。测试单不算。
  * 归因在提交订单返回后写入；应付为 0 的订单可能先付款后归因，这时不计入统计。
  */
 @Component

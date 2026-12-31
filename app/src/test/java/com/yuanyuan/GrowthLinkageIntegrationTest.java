@@ -132,7 +132,7 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>{@code channelCouponCreatedOnce}：重复生成只一个码、写进文案；码总次数 200、模板每人限 1；同一买家第二次兑换被营销拒绝；兑换归到帖子；
  *   <li>{@code bioShowsPublishedInstagramLinkAndHidesUnavailable}：Instagram 变体人工登记发布后 bio 页置顶它的短链（公开接口 s-maxage=300），
  *       过期与商品不可售的条目不显示，开关关闭为空；
- *   <li>{@code groupSaleFlowCountsPaidOrdersPerGroup}（cn-#167）：微信群群选从新建到发布，按群统计打开、付款与退款。
+ *   <li>{@code groupSaleFlowCountsPaidOrdersPerGroup}（cn-#168）：微信群群选从新建到发布，按群统计打开、付款与退款。
  * </ul>
  */
 @SpringBootTest(
@@ -817,7 +817,7 @@ class GrowthLinkageIntegrationTest {
         assertThat(bio.entries(null).entries()).isEmpty();
     }
 
-    // ---------------------------------------------------------------- 微信群群选（cn-#167）
+    // ---------------------------------------------------------------- 微信群群选（cn-#168）
 
     /** 后台新建到发布、按群分享码的买家页、付款后进购买记录与统计、部分与全额退款后更新；不是从群选下的订单不受影响。 */
     @Test

@@ -7,7 +7,7 @@ import { currencyPrefix } from "../../site";
 import { groupSaleApi, groupSaleStatus, groupSaleStatusColor, type GroupSaleSummary } from "./groupSaleApi";
 import { time } from "./labels";
 
-/** 营销与导购 / 群选活动（cn-#167）：每期挑几件在售商品，做成小程序卡片发到微信群。 */
+/** 营销与导购 / 群选活动（cn-#168）：每期挑几件在售商品，做成小程序卡片发到微信群。 */
 export function GroupSalesPage() {
   const nav = useNavigate();
   const { data: session } = useStaffSession();

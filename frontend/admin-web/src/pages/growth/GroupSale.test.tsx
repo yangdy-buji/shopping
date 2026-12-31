@@ -32,7 +32,7 @@ const upload = { method: "POST", path: `${base}/card-uploads`, body: { putUrl: "
 let saleId = "77";
 vi.mock("react-router", async (orig) => ({ ...(await orig<typeof import("react-router")>()), useParams: () => ({ saleId }) }));
 
-describe("群选活动（cn-#167）", () => {
+describe("群选活动（cn-#168）", () => {
   beforeEach(() => {
     calls.length = 0;
     saleId = "77";

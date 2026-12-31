@@ -9,7 +9,7 @@ import { useChinaSite } from "../session";
 import { Button, Form, Modal } from "../ui/async";
 import { PageTitle, required, requiredValue, Thumb, useSubmit } from "../ui/common";
 import { ImageUpload } from "../ui/ImageUpload";
-import { defaultTerms, TermsFields, type Terms } from "../ui/TermsFields";
+import { cleanTerms, defaultTerms, TermsFields, type Terms } from "../ui/TermsFields";
 
 type Match = S["SellerProductMatchJson"];
 type Attr = S["SellerAttrJson"];
@@ -22,6 +22,7 @@ export function NewProductPage() {
   const [keyword, setKeyword] = useState("");
   const [selling, setSelling] = useState<Match>();
   const [creating, setCreating] = useState(false);
+  const china = useChinaSite();
   const gtin = /^\d{8,14}$/.test(keyword) ? keyword : undefined;
   const q = useQuery({
     queryKey: ["match", keyword],
@@ -66,21 +67,20 @@ export function NewProductPage() {
           </Button>
         </Card>
       )}
-      {creating && <NewProductForm />}
-      {selling && <SellModal match={selling} onClose={() => setSelling(undefined)} />}
+      {creating && <NewProductForm china={china} />}
+      {selling && <SellModal china={china} match={selling} onClose={() => setSelling(undefined)} />}
     </>
   );
 }
 
-function SellModal({ match, onClose }: { match: Match; onClose: () => void }) {
+function SellModal({ china, match, onClose }: { china: boolean; match: Match; onClose: () => void }) {
   const [form] = Form.useForm<{ sellerSku: string; terms: Terms }>();
   const submit = useSubmit();
   const navigate = useNavigate();
-  const china = useChinaSite();
   const save = async () => {
     const v = await form.validateFields().catch(() => undefined);
     if (!v) return;
-    const r = await submit(() => sellerApi.createOffer({ productId: match.productId, ...v }), t("已加入你的商品，接着设置售价和库存"));
+    const r = await submit(() => sellerApi.createOffer({ productId: match.productId, ...v, terms: cleanTerms(v.terms) }), t("已加入你的商品，接着设置售价和库存"));
     if (r) navigate(`/products/${r.value.offerId}`);
   };
   return (
@@ -132,9 +132,8 @@ export function combinations(attrs: Attr[], chosen: Record<string, string[] | un
 }
 const comboKey = (o: Option[]) => o.map((x) => x.valueId).join("-") || "single";
 
-function NewProductForm() {
+function NewProductForm({ china }: { china: boolean }) {
   const [form] = Form.useForm<ProductForm>();
-  const china = useChinaSite();
   const navigate = useNavigate();
   const submit = useSubmit();
   // 同一份内容重试用同一个键：网络超时后再点一次不会提交两份
@@ -165,7 +164,7 @@ function NewProductForm() {
         return [a.inputType === "NUMBER" ? { attributeId: a.attributeId, number: raw as string } : { attributeId: a.attributeId, text: raw as string }];
       }),
       variants: rows.map((options) => ({ options, ...v.variants?.[comboKey(options)] })),
-      terms: v.terms,
+      terms: cleanTerms(v.terms),
     };
     const text = JSON.stringify(body);
     if (lastSubmit.current?.body !== text) lastSubmit.current = { body: text, key: newIdempotencyKey() };

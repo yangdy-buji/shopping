@@ -10,6 +10,7 @@ import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.ReturnExemptReason;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
@@ -167,6 +168,24 @@ class OfferDomainTest {
                         ReturnPolicy.class);
         assertThat(old).isEqualTo(new ReturnPolicy(true, 30, false, "v1"));
         assertThat(old.qualityHours()).isNull();
+        assertThat(old.exemptReason()).isNull();
+    }
+
+    /** 中国站的无理由退货规则（cn-#167）：不支持要有法定理由，生鲜时限等同鲜活易腐，可退的不带理由。 */
+    @Test
+    void refusingReturnsNeedsALegalReason() {
+        ReturnPolicy bare = new ReturnPolicy(false, 0, false, "v1");
+        assertThat(bare.exemptionStated()).isFalse();
+        assertThat(new ReturnPolicy(false, 0, false, "v1", null, ReturnExemptReason.CUSTOM_MADE).exemptionStated())
+                .isTrue();
+        assertThat(new ReturnPolicy(false, 0, false, "v1", 48)
+                        .withNormalizedReason()
+                        .exemptReason())
+                .isEqualTo(ReturnExemptReason.PERISHABLE);
+        assertThat(new ReturnPolicy(true, 7, false, "v1", null, ReturnExemptReason.DIGITAL).withNormalizedReason())
+                .isEqualTo(new ReturnPolicy(true, 7, false, "v1"));
+        assertThat(new ReturnPolicy(true, 6, false, "v1").meetsChinaMinDays()).isFalse();
+        assertThat(bare.meetsChinaMinDays()).isTrue();
     }
 
     /** 价内含税站点（中国站 cn-#37）：税码没配税率阻断上架；配了或不是价内含税站点（null）不阻断。 */

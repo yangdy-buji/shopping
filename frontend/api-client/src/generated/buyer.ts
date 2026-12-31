@@ -5579,6 +5579,8 @@ export interface components {
         };
         Returns: {
             buyerPaysReturnShipping?: boolean;
+            /** @enum {string} */
+            exemptReason?: "CUSTOM_MADE" | "PERISHABLE" | "DIGITAL" | "PERIODICAL";
             /** Format: int32 */
             qualityHours?: number;
             /** Format: int32 */

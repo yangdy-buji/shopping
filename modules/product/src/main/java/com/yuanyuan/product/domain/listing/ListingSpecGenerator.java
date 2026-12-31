@@ -3,6 +3,7 @@ package com.yuanyuan.product.domain.listing;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.product.api.ListingProtocolApi;
 import com.yuanyuan.product.api.ListingProtocolApi.FieldDoc;
 import com.yuanyuan.product.domain.listing.ListingCatalog.Attribute;
@@ -49,6 +50,9 @@ public final class ListingSpecGenerator {
         if (!c.hasDefaultReturnPolicy()) {
             // 只在没有默认时追加：有默认的类目 ETag 不变（变更 iteration-5 #793）
             sb.append("|noDefaultReturnPolicy");
+        }
+        if (SiteContext.chinaSite()) {
+            sb.append("|cnReturnPolicy"); // 中国站的退货政策字段多了法定理由（cn-#167）
         }
         for (Attribute a : c.attributes()) {
             sb.append('|')
@@ -180,8 +184,13 @@ public final class ListingSpecGenerator {
         y.append("  fulfillmentType: PHYSICAL\n");
         y.append("  deliveryModes: [PLATFORM]\n");
         if (!c.hasDefaultReturnPolicy()) {
-            y.append("  returnPolicy: { returnable: <true | false>, returnDays: <1-365>, buyerPaysReturnShipping:"
-                    + " <true | false> }   # REQUIRED: this category has no default return policy\n");
+            y.append(
+                    SiteContext.chinaSite()
+                            ? "  returnPolicy: { returnable: <true | false>, returnDays: <7-365>, buyerPaysReturnShipping:"
+                                    + " <true | false> }   # REQUIRED: ask the merchant. If returnable is false, write"
+                                    + " exemptReason: <CUSTOM_MADE | PERISHABLE | DIGITAL | PERIODICAL>, no returnDays\n"
+                            : "  returnPolicy: { returnable: <true | false>, returnDays: <1-365>, buyerPaysReturnShipping:"
+                                    + " <true | false> }   # REQUIRED: this category has no default return policy\n");
         }
         y.append("publish: false\n");
         y.append("---\n");
@@ -314,6 +323,11 @@ public final class ListingSpecGenerator {
     /** offer 的 required 片段（缺省与类目没有默认退货政策时；放在常量里，字符串里的花括号不算进方法长度）。 */
     private static final String OFFER_REQUIRED = "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\"]";
 
+    private static final String RETURN_POLICY_LAST_FIELD = "\"buyerPaysReturnShipping\":{\"type\":\"boolean\"}";
+
+    private static final String EXEMPT_REASON =
+            "\"exemptReason\":{\"enum\":[\"CUSTOM_MADE\",\"PERISHABLE\",\"DIGITAL\",\"PERIODICAL\"]}";
+
     private static final String OFFER_REQUIRED_WITH_RETURN_POLICY =
             "\"offer\":{\"type\":\"object\",\"required\":[\"fulfillmentType\",\"returnPolicy\"]";
 
@@ -405,6 +419,10 @@ public final class ListingSpecGenerator {
     private static String offerRequiredFor(Category c, String schema) {
         if (!c.hasDefaultReturnPolicy()) {
             schema = schema.replace(OFFER_REQUIRED, OFFER_REQUIRED_WITH_RETURN_POLICY);
+        }
+        if (SiteContext.chinaSite()) {
+            schema = schema.replace(
+                    RETURN_POLICY_LAST_FIELD + "}}", RETURN_POLICY_LAST_FIELD + "," + EXEMPT_REASON + "}}");
         }
         return schema;
     }

@@ -11,6 +11,9 @@ public interface SellerAccountApi {
     /** 邮箱验证码通过后调用：首次登录即激活。没有可用账号：{@link MerchantError#MERCHANT_NO_ACCOUNT}。 */
     StaffSession login(String verifiedEmail);
 
+    /** 邮箱有没有能登录的账号（已邀请或已激活、商家未关闭）：决定要不要真的发验证码邮件，不能告诉请求方。 */
+    boolean canSignIn(String email);
+
     /** 每个请求复核：员工停用、会话代次变了或商家已关闭时为空；权限按当前角色与商家状态重新计算。 */
     Optional<StaffSession> session(long staffId, int sessionEpoch);
 

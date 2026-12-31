@@ -191,7 +191,7 @@ class CheckoutController {
         }
     }
 
-    /** 从群选页来的订单归到群（cn-#167）；只影响统计，失败不影响下单。 */
+    /** 从群选页来的订单归到群（cn-#168）；只影响统计，失败不影响下单。 */
     private void attributeGroupSale(String code, CheckoutApi.SubmitOrderView placed) {
         if (code == null || code.isBlank()) {
             return;

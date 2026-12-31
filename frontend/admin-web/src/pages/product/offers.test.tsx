@@ -127,7 +127,7 @@ describe("商品管理", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("status=ON_SHELF"))).toBe(true));
   });
 
-  it("中国站：取消可退货后填生鲜的质量问题时限（cn-#145）", async () => {
+  it("中国站：不支持 7 天无理由要选法定理由，鲜活易腐再填质量问题时限（cn-#145、cn-#167）", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", siteCountry: "CN", permissions: [] } },
       { method: "PUT", path: "/api/admin/v1/offers/501", body: { offerId: "501", version: 3, issues: [], onShelf: false } },
@@ -137,13 +137,20 @@ describe("商品管理", () => {
     );
     renderPage(<OffersPage />);
     fireEvent.click((await screen.findAllByRole("button", { name: /编\s*辑/ }))[0]);
-    const returnable = await screen.findByRole("checkbox", { name: "可退货" });
-    expect(screen.queryByLabelText("生鲜：质量问题申请时限（小时）")).toBeNull();
-    fireEvent.click(returnable);
-    fireEvent.change(await screen.findByLabelText("生鲜：质量问题申请时限（小时）"), { target: { value: "48" } });
-    fireEvent.click(within(await lastDialog()).getByRole("button", { name: /^保\s*存$/ }));
+    const no = await screen.findByRole("radio", { name: "不支持" });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "支持" }).checked).toBe(true);
+    expect(screen.queryByLabelText("质量问题申请时限（小时）")).toBeNull();
+    fireEvent.click(no);
+    const save = within(await lastDialog()).getByRole("button", { name: /^保\s*存$/ });
+    await screen.findByLabelText("不支持的理由");
+    fireEvent.click(save);
+    await waitFor(() => expect(document.querySelector(".ant-form-item-explain-error")).toBeTruthy());
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+    await pick("不支持的理由", "鲜活易腐商品（如果蔬、鲜花）");
+    fireEvent.change(await screen.findByLabelText("质量问题申请时限（小时）"), { target: { value: "24" } });
+    fireEvent.click(save);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ returnPolicy: { returnable: false, returnDays: 0, qualityHours: 48 } });
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ returnPolicy: { returnable: false, returnDays: 0, exemptReason: "PERISHABLE", qualityHours: 24 } });
   });
 
   it("编辑抽屉关闭保护：没改直接关；改过字段后关闭先确认，继续编辑保留、放弃才关（外部 review 2026-12-19）", async () => {
