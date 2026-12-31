@@ -1,6 +1,8 @@
 package com.yuanyuan.inventory.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.cache.InProcessCacheInvalidation;
@@ -9,8 +11,10 @@ import com.yuanyuan.inventory.api.StockApi.PreviewLine;
 import com.yuanyuan.inventory.api.StockApi.PreviewSourcingQuery;
 import com.yuanyuan.inventory.api.StockApi.PreviewSourcingResult;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 /** 预演缓存键保留行顺序：结果按位置对应请求行，顺序不同的请求不能共用一条缓存（iteration-4 #280）。 */
@@ -91,5 +95,36 @@ class PreviewCacheTest {
         b.onEvictMessage("x:7");
         assertThat(b.size()).isEqualTo(1);
         assertThat(PreviewCache.encode(1L, List.of(7L, 8L))).isEqualTo("1:7,8");
+    }
+
+    /** 缺货结果只缓存 10 秒，补库存后很快恢复可配送；能配送的结果仍缓存 5 分钟（iteration-5 #1078）。 */
+    @Test
+    void undeliverableResultExpiresQuickly() {
+        Instant start = Instant.parse("2026-12-31T04:01:53Z");
+        AtomicReference<Instant> now = new AtomicReference<>(start);
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(i -> now.get());
+        PreviewCache cache = new PreviewCache(clock);
+        PreviewSourcingQuery soldOut =
+                new PreviewSourcingQuery(1L, "310000", List.of(new PreviewLine(1L, Quantity.ONE, null)));
+        PreviewSourcingQuery inStock =
+                new PreviewSourcingQuery(1L, "310000", List.of(new PreviewLine(2L, Quantity.ONE, null)));
+        cache.put(
+                soldOut,
+                PreviewCache.key(soldOut),
+                new PreviewSourcingResult(
+                        List.of(new PreviewAllocation(1L, null, false)), List.of(), false, false, false));
+        cache.put(
+                inStock,
+                PreviewCache.key(inStock),
+                new PreviewSourcingResult(List.of(new PreviewAllocation(2L, 1L, true)), List.of(), true, false, false));
+
+        now.set(start.plusSeconds(9));
+        assertThat(cache.get(PreviewCache.key(soldOut))).isNotNull();
+        now.set(start.plusSeconds(10));
+        assertThat(cache.get(PreviewCache.key(soldOut))).isNull();
+        assertThat(cache.get(PreviewCache.key(inStock))).isNotNull();
+        now.set(start.plusSeconds(300));
+        assertThat(cache.get(PreviewCache.key(inStock))).isNull();
     }
 }

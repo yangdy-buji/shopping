@@ -25,6 +25,9 @@ import org.springframework.stereotype.Component;
  * 买家立即重新确认时预演按当前库存重算。本实例先清，再经 {@link LocalCacheInvalidation}（Redis pub/sub）广播给其他实例（iteration-4 #333）；
  * 广播丢失时其他实例的条目最多陈旧 5 分钟。
  *
+ * <p>有行分不到仓（缺货）的结果只缓存 10 秒：补库存、取消订单、供应商同步都会让它变成可配送，长缓存会让买家补货后仍看到
+ * “无法配送”（iteration-5 #1078）。
+ *
  * <p>行不排序：{@code PreviewSourcingResult.allocations} 与请求行按位置一一对应（交易按位置把预演仓对应回计价行），
  * 换了顺序的同一组行若命中同一条缓存，会把仓对应到错误的行（交易缺陷修复 iteration-4 #280）。
  */
@@ -32,6 +35,7 @@ import org.springframework.stereotype.Component;
 class PreviewCache {
 
     static final Duration TTL = Duration.ofMinutes(5);
+    static final Duration UNDELIVERABLE_TTL = Duration.ofSeconds(10);
     static final int MAX_ENTRIES = 20_000;
 
     /** @param offers 请求中出现的 offer（行与赠品的主商品），失效时按它匹配 */
@@ -135,7 +139,8 @@ class PreviewCache {
                 offers.add(l.parentOfferId());
             }
         });
-        entries.put(key, new Entry(result, now.plus(TTL), query.sellerId(), Set.copyOf(offers)));
+        Duration ttl = result.allDeliverable() ? TTL : UNDELIVERABLE_TTL;
+        entries.put(key, new Entry(result, now.plus(ttl), query.sellerId(), Set.copyOf(offers)));
     }
 
     /** 清掉该卖家含任一给定 offer 的条目（只清本实例）；返回清掉的条数。 */
