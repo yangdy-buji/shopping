@@ -73,6 +73,16 @@ class SellerAccountService implements SellerAccountApi {
     }
 
     @Override
+    public boolean canSignIn(String email) {
+        SellerStaffRow r = staff.selectOne(new QueryWrapper<SellerStaffRow>().eq("login_email", email(email)));
+        if (r == null || DISABLED.equals(r.status)) {
+            return false;
+        }
+        SellerRow seller = sellers.selectById(r.sellerId);
+        return seller != null && !SellerStatus.CLOSED.equals(seller.status);
+    }
+
+    @Override
     public Optional<StaffSession> session(long staffId, int sessionEpoch) {
         SellerStaffRow r = staff.selectById(staffId);
         if (r == null || !ACTIVE.equals(r.status) || r.sessionEpoch != sessionEpoch) {

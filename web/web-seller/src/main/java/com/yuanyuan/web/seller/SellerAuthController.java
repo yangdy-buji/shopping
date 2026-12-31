@@ -74,11 +74,12 @@ class SellerAuthController {
             String siteCountry,
             String siteBusinessZone) {}
 
-    @Operation(operationId = "sellerSendCode", summary = "发登录验证码（邮箱有没有账号，返回都一样）")
+    @Operation(operationId = "sellerSendCode", summary = "发登录验证码（邮箱有没有账号，返回都一样；没有账号的不发邮件）")
     @PublicEndpoint
     @PostMapping("/code")
     SellerCodeResponse code(@RequestBody SellerCodeRequest req, HttpServletRequest http) {
-        SendOtpResult r = codes.sendSellerCode(req.email(), http.getRemoteAddr(), req.challengeToken());
+        SendOtpResult r = codes.sendSellerCode(
+                req.email(), http.getRemoteAddr(), req.challengeToken(), accounts.canSignIn(req.email()));
         return new SellerCodeResponse(String.valueOf(r.challengeId()), r.cooldownSeconds());
     }
 

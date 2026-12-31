@@ -149,7 +149,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发登录验证码（邮箱有没有账号，返回都一样） */
+        /** 发登录验证码（邮箱有没有账号，返回都一样；没有账号的不发邮件） */
         post: operations["sellerSendCode"];
         delete?: never;
         options?: never;

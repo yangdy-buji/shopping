@@ -21,8 +21,8 @@ class LoginCodeService implements LoginCodeApi {
     }
 
     @Override
-    public SendOtpResult sendSellerCode(String email, String ip, String challengeToken) {
-        long id = otp.send(normalize(email), PURPOSE_SELLER, ip, null, 0, challengeToken);
+    public SendOtpResult sendSellerCode(String email, String ip, String challengeToken, boolean registered) {
+        long id = otp.sendQuietly(normalize(email), PURPOSE_SELLER, ip, challengeToken, registered);
         return new SendOtpResult(id, (int) OtpService.COOLDOWN.toSeconds());
     }
 

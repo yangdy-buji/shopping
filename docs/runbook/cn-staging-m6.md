@@ -120,6 +120,26 @@ compose 项目 `shop-cn-staging`，env 文件 `deploy/env/cn-staging.env`，后�
 
 收到申请邮件后：把手机号加进名单，再人工回信。没有手机号的账号不能下单。测试账号、小程序联调账号要下单也得先加进名单；整链演示脚本用随机手机号注册，跑之前先关掉开关。部署脚本只在这几个参数从没被改过时写初始值，不会覆盖后台的改动。
 
+### 1.6 商家后台域名 seller.vsshop.cn（iteration-5 #1079）
+
+用户 2026-12-31 同意：商家后台用 `seller.vsshop.cn` 对外开放，给联营和入驻商家登录。
+
+- **先后**：先部署含 #1079 的版本（没有账号的邮箱不再发验证码邮件），再开外网入口。
+- **入口**：mw-gateway 内网入口 `seller.vsshop.cn` → `http://192.168.31.30:9013`，HTTPS 开，证书 `*.vsshop.cn`，**外网访问开**（与 `www.vsshop.cn` 同一做法，1.2 节）。公网解析由 `*.vsshop.cn` 泛解析覆盖，不用加记录；备案随 `vsshop.cn`，不用另办。`admin.vsshop.cn` 的入口不动，仍只开内网。
+- **9013 只有商家后台**：放行 `/api/seller/` 与商家后台网页，其他 `/api/*` 一律 404，带路径护栏（`legacy.conf.template`）。
+- **登录防护**：只有被邀请的邮箱收得到验证码；验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一次、每天 30 次，同一 IP 每小时 20 次；停用员工、改角色、关闭商家立即生效。
+- **先只开内网核对，再开外网**：内网网关对没配置的子域名会转到管理后台，所以必须明确指向 9013；内网打开的网页标题是 Seller Center、`/api/admin/v1/auth/config` 返回 404 之后，才打开外网访问。
+- **来源 IP**：`GATEWAY_REALIP_FROM` 让按 IP 的限次用真实来源。部署后从公网访问一次带标记的路径，在商城网关访问日志里核对记下的地址就是访问者的公网地址。
+- **验证**（应依次为 200、401、404、404）：
+
+  ```bash
+  for p in / /api/seller/v1/auth/session /api/admin/v1/auth/config /api/buyer/v1/catalog/home; do
+    curl -s -o /dev/null -w "%{http_code} $p\n" --resolve seller.vsshop.cn:443:8.136.107.173 "https://seller.vsshop.cn$p"
+  done
+  ```
+
+- **停用**：在 mw-gateway 关掉该入口的外网访问，内网仍可用。
+
 ## 2. 部署
 
 ```bash
