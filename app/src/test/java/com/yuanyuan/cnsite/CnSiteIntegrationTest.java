@@ -5852,7 +5852,7 @@ class CnSiteIntegrationTest {
 
     /** 已登记的提醒事件数（事件发布登记表，含已完成）。 */
     private long shipAlerts(String deliveryNo) {
-        return jdbc.sql("SELECT COUNT(*) FROM event_publication WHERE event_type LIKE '%ShipDeadlineAlert'"
+        return jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE event_type LIKE '%ShipDeadlineAlert'"
                         + " AND serialized_event LIKE :no")
                 .param("no", "%\"" + deliveryNo + "\"%")
                 .query(Long.class)
