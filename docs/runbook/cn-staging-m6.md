@@ -206,5 +206,7 @@ DEPLOY_ENV=cn-staging scripts/deploy-dev-local.sh
    ```
 
    `MAIL_USERNAME`、`MAIL_PASSWORD` 放 `cn-staging.secrets`。
+   **发信读超时要加长**：m6 连 SES 的首个应答要 5.5–7 秒（2026-12-31 实测，原因未查明），超过程序缺省的 5 秒，邮件会全部超时失败。`SHOP_SITE_ENV_FILE` 指向的文件里要有 `SPRING_MAIL_PROPERTIES_MAIL_SMTP_TIMEOUT=15000`（2027-01-01 已加），改后要重新部署，只重启容器不生效。单独写脚本发测试邮件不走这个超时，验证要以网站自己发出的邮件为准。
+
 5. 重新部署后，造一张快到期的测试发货单，确认收件邮箱收到且正文没有买家个人信息。
 6. **回退**：删掉上面几行和两个凭证，重新部署，邮件回到 Mailpit。
