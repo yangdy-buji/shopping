@@ -10514,6 +10514,45 @@
           }
         }
       },
+      "GroupSalePickupStore": {
+        "type": "object",
+        "properties": {
+          "businessHours": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "storeId": {
+            "type": "string"
+          }
+        }
+      },
       "GroupSalePurchase": {
         "type": "object",
         "properties": {
@@ -10568,6 +10607,12 @@
           "code": {
             "type": "string"
           },
+          "deliveryModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "endsAt": {
             "type": "string",
             "format": "date-time"
@@ -10580,6 +10625,9 @@
           },
           "open": {
             "type": "boolean"
+          },
+          "pickupStore": {
+            "$ref": "#/components/schemas/GroupSalePickupStore"
           },
           "title": {
             "type": "string"

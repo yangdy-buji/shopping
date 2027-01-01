@@ -876,6 +876,11 @@ class GrowthLinkageIntegrationTest {
                 "{\"version\":0," + fields
                         + ",\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\"}");
         assertThat(saved.get("cardStale").asBoolean()).isFalse();
+        // 没传配送方式：两种都开放
+        assertThat(saved.get("deliveryModes").toString()).isEqualTo("[\"EXPRESS\",\"PICKUP\"]");
+        assertThat(admin.send("PUT", base + "/" + id, "{\"version\":1," + fields + ",\"deliveryModes\":[]}")
+                        .statusCode())
+                .isEqualTo(400);
         // 旧版本号：冲突
         assertThat(admin.send("PUT", base + "/" + id, "{\"version\":0," + fields + "}")
                         .body())
@@ -966,10 +971,71 @@ class GrowthLinkageIntegrationTest {
         assertThat(buyer("GET", "/group-sales/" + code + "/purchases").body()).contains("\"total\":0");
         assertThat(admin.ok("GET", base, null).toString()).contains("Storage picks");
 
+        // 只开放自提：页面返回，选快递的结算被拒；没传时不变；码无效不拦
+        groupSales.requireDeliveryMode(code, GroupSaleApi.EXPRESS);
+        version = admin.ok(
+                        "PUT",
+                        base + "/" + id,
+                        "{\"version\":" + (version + 1) + "," + fields
+                                + ",\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\""
+                                + ",\"deliveryModes\":[\"PICKUP\"]}")
+                .get("version")
+                .asInt();
+        assertThat(buyer("GET", "/group-sales/" + code).body()).contains("\"deliveryModes\":[\"PICKUP\"]");
+        groupSales.requireDeliveryMode(code, GroupSaleApi.PICKUP);
+        groupSales.requireDeliveryMode("nosuchcode", GroupSaleApi.EXPRESS);
+        assertThatThrownBy(() -> groupSales.requireDeliveryMode(code, GroupSaleApi.EXPRESS))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(GrowthError.GRW_GROUP_SALE_PICKUP_ONLY.code()));
+
+        // 一期只放一件也能发布；只开快递时选自提被拒
+        var single = admin.ok(
+                "POST",
+                base,
+                "{\"title\":\"One pick\",\"endsAt\":\"" + endsAt + "\",\"productIds\":[\"" + pids.get(1)
+                        + "\"],\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\""
+                        + ",\"deliveryModes\":[\"EXPRESS\"]}");
+        String singleId = single.get("saleId").asString();
+        String singleCode = admin.ok("POST", base + "/" + singleId + "/channels", "{\"name\":\"Regulars\"}")
+                .get("channels")
+                .get(0)
+                .get("code")
+                .asString();
+        // 草稿不拦
+        groupSales.requireDeliveryMode(singleCode, GroupSaleApi.PICKUP);
+        admin.ok("POST", base + "/" + singleId + "/publish", "{\"version\":0}");
+        assertThat(buyer("GET", "/group-sales/" + singleCode).body())
+                .contains("\"deliveryModes\":[\"EXPRESS\"]")
+                .doesNotContain("\"pickupStore\":{");
+        assertThatThrownBy(() -> groupSales.requireDeliveryMode(singleCode, GroupSaleApi.PICKUP))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(GrowthError.GRW_GROUP_SALE_EXPRESS_ONLY.code()));
+
+        // 同一个群里其他没截止的群选商品自动接在后面；配送方式比这期少的、没货的不带
+        assertThat(buyer("GET", "/group-sales/" + singleCode).body())
+                .doesNotContain("\"productId\":\"" + pids.get(0) + "\"");
+        version = admin.ok(
+                        "PUT",
+                        base + "/" + id,
+                        "{\"version\":" + version + "," + fields
+                                + ",\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\""
+                                + ",\"deliveryModes\":[\"EXPRESS\",\"PICKUP\"]}")
+                .get("version")
+                .asInt();
+        STOCK.put(pids.get(2), BigDecimal.ZERO);
+        String more = buyer("GET", "/group-sales/" + singleCode).body();
+        assertThat(more)
+                .containsOnlyOnce("\"productId\":\"" + pids.get(1) + "\"")
+                .contains("\"productId\":\"" + pids.get(0) + "\"")
+                .doesNotContain("\"productId\":\"" + pids.get(2) + "\"");
+        assertThat(more.indexOf("\"" + pids.get(1) + "\"")).isLessThan(more.indexOf("\"" + pids.get(0) + "\""));
+
         // 提前结束：页面还能看，不能再下单、不能再改
-        admin.ok("POST", base + "/" + id + "/end", "{\"version\":" + (version + 1) + "}");
+        admin.ok("POST", base + "/" + id + "/end", "{\"version\":" + version + "}");
         assertThat(buyer("GET", "/group-sales/" + code).body()).contains("\"open\":false");
-        assertThat(admin.send("PUT", base + "/" + id, "{\"version\":" + (version + 2) + "," + fields + "}")
+        assertThat(admin.send("PUT", base + "/" + id, "{\"version\":" + (version + 1) + "," + fields + "}")
                         .body())
                 .contains("GRW_GROUP_SALE_ENDED");
     }

@@ -28,7 +28,8 @@ public class GroupSaleRepository {
             LocalDateTime endsAt,
             String status,
             LocalDateTime publishedAt,
-            int version) {}
+            int version,
+            String deliveryModes) {}
 
     public record ChannelRow(long id, long saleId, String code, String name, long openCount) {}
 
@@ -41,14 +42,14 @@ public class GroupSaleRepository {
 
     private static final String SALE_COLS =
             "id, title, message_text, CAST(product_ids AS CHAR) AS product_ids_json, card_image_url, card_snapshot,"
-                    + " ends_at, status, published_at, version";
+                    + " ends_at, status, published_at, version, delivery_modes";
 
     private static final String CHANNEL_COLS = "id, sale_id, code, name, open_count";
 
     public void insertSale(SaleRow r, long createdBy, LocalDateTime now) {
         jdbc.sql("INSERT INTO grw_group_sale (id, title, message_text, product_ids, card_image_url, card_snapshot,"
-                        + " ends_at, status, created_by, version, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)")
+                        + " ends_at, status, created_by, version, created_at, updated_at, delivery_modes)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)")
                 .params(
                         r.id(),
                         r.title(),
@@ -60,14 +61,15 @@ public class GroupSaleRepository {
                         r.status(),
                         createdBy,
                         now,
-                        now)
+                        now,
+                        r.deliveryModes())
                 .update();
     }
 
     /** 已结束的不更新。 */
     public int updateSale(SaleRow r, LocalDateTime now) {
         return jdbc.sql("UPDATE grw_group_sale SET title = ?, message_text = ?, product_ids = ?, card_image_url = ?,"
-                        + " card_snapshot = ?, ends_at = ?, version = version + 1, updated_at = ?"
+                        + " card_snapshot = ?, ends_at = ?, delivery_modes = ?, version = version + 1, updated_at = ?"
                         + " WHERE id = ? AND version = ? AND status <> 'ENDED'")
                 .params(
                         r.title(),
@@ -76,6 +78,7 @@ public class GroupSaleRepository {
                         r.cardImageUrl(),
                         r.cardSnapshot(),
                         r.endsAt(),
+                        r.deliveryModes(),
                         now,
                         r.id(),
                         r.version())
@@ -106,6 +109,16 @@ public class GroupSaleRepository {
     public List<SaleRow> listSales(int limit) {
         return jdbc.sql("SELECT " + SALE_COLS + " FROM grw_group_sale ORDER BY id DESC LIMIT ?")
                 .param(limit)
+                .query(SaleRow.class)
+                .list();
+    }
+
+    /** 同名的群里其他还能下单的群选，最近发布的在前。 */
+    public List<SaleRow> otherOpenSales(String groupName, long exceptSaleId, LocalDateTime now, int limit) {
+        return jdbc.sql("SELECT " + SALE_COLS + " FROM grw_group_sale WHERE status = 'PUBLISHED' AND ends_at > ?"
+                        + " AND id <> ? AND id IN (SELECT sale_id FROM grw_group_sale_channel WHERE name = ?)"
+                        + " ORDER BY published_at DESC, id DESC LIMIT ?")
+                .params(now, exceptSaleId, groupName, limit)
                 .query(SaleRow.class)
                 .list();
     }

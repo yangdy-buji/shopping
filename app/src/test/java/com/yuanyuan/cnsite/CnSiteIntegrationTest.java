@@ -4508,6 +4508,10 @@ class CnSiteIntegrationTest {
                 assertThat(g.deliveryEstimate()).isNull();
             });
             assertThat(picked.price().freight().isZero()).isTrue();
+            // 群选提交前按会话现在的选择检查配送方式（cn-#169）；别人的会话、不存在的会话为空
+            assertThat(checkout.fulfillMode(user, picked.sid())).contains("PICKUP");
+            assertThat(checkout.fulfillMode(user + 1, picked.sid())).isEmpty();
+            assertThat(checkout.fulfillMode(user, "nosuchsid")).isEmpty();
             assertThat(picked.warnings())
                     .extracting(com.yuanyuan.pricing.core.PriceWarning::code)
                     .contains("PICKUP_CONTACT_REQUIRED")
@@ -4516,6 +4520,7 @@ class CnSiteIntegrationTest {
             // 切回快递与原来一样
             var back = act.apply(picked, new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("DELIVERY", null));
             assertThat(back.groups().getFirst().shippingMethod()).isEqualTo("STANDARD");
+            assertThat(checkout.fulfillMode(user, back.sid())).contains("DELIVERY");
             assertThat(back.groups().getFirst().groupKey())
                     .isEqualTo(delivery.groups().getFirst().groupKey());
 

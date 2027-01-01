@@ -39320,6 +39320,12 @@
               "$ref": "#/components/schemas/GrwGroupSaleChannel"
             }
           },
+          "deliveryModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "endsAt": {
             "type": "string",
             "format": "date-time"
@@ -40036,6 +40042,12 @@
         "properties": {
           "cardImageUrl": {
             "type": "string"
+          },
+          "deliveryModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "endsAt": {
             "type": "string",

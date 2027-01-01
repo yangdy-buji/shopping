@@ -160,6 +160,7 @@ class CheckoutController {
             @PathVariable String sid, @RequestBody TradeRequests.SubmitRequest req, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         try {
+            requireGroupSaleMode(req.groupSaleCode(), userId, sid);
             CheckoutApi.SubmitOrderView placed = checkout.submit(new CheckoutApi.SubmitOrderCommand(
                     userId,
                     sid,
@@ -189,6 +190,19 @@ class CheckoutController {
             checkoutError(http, e);
             throw web.withPage(e, userId);
         }
+    }
+
+    /** 从群选页来的单按卖家开放的配送方式检查（cn-#169）；会话已提交过的不查，照常返回第一次的结果。 */
+    private void requireGroupSaleMode(String code, long userId, String sid) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        checkout.fulfillMode(userId, sid)
+                .ifPresent(mode -> groupSales.requireDeliveryMode(
+                        code.strip(),
+                        CheckoutAction.SetFulfillMode.PICKUP.equals(mode)
+                                ? GroupSaleApi.PICKUP
+                                : GroupSaleApi.EXPRESS));
     }
 
     /** 从群选页来的订单归到群（cn-#168）；只影响统计，失败不影响下单。 */

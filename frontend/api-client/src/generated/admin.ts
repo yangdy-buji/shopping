@@ -14716,6 +14716,7 @@ export interface components {
             cardImageUrl?: string;
             cardStale?: boolean;
             channels?: components["schemas"]["GrwGroupSaleChannel"][];
+            deliveryModes?: string[];
             /** Format: date-time */
             endsAt?: string;
             items?: components["schemas"]["GrwGroupSaleItem"][];
@@ -14985,6 +14986,7 @@ export interface components {
         };
         GrwSaveGroupSaleRequest: {
             cardImageUrl?: string;
+            deliveryModes?: string[];
             /** Format: date-time */
             endsAt?: string;
             messageText?: string;

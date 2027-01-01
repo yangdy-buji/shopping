@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 结算：结算会话 + 操作列表 + 提交（交易“服务接口”CheckoutApi；专题“结算页与购物车组件化协议”§3–§5、§8）。调用方 web-buyer，
@@ -64,6 +65,9 @@ public interface CheckoutApi {
 
     /** 会话里有没有平台入驻商家的商品；有的话只能用能把货款给到商家的支付方式（iteration-5 #1071）。 */
     boolean marketplace(long userId, String sid);
+
+    /** 会话现在选的配送方式：PICKUP 自提、DELIVERY 快递；会话不存在（过期或已提交）或没有要配送的商品时为空。只读，不重算。 */
+    Optional<String> fulfillMode(long userId, String sid);
 
     /**
      * PayPal 订单（落单前建好、待买家批准）。

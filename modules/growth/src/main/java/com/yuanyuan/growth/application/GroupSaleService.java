@@ -43,8 +43,12 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
     static final String PUBLISHED = "PUBLISHED";
     static final String ENDED = "ENDED";
 
+    private static final List<String> ALL_MODES = List.of(EXPRESS, PICKUP);
+
     private static final int LIST_LIMIT = 200;
     private static final int MAX_RECORDS = 50;
+    private static final int MAX_MORE_SALES = 10;
+    private static final int MAX_MORE_ITEMS = 12;
     /** 去掉容易看错的 0、o、1、l、i。 */
     private static final String CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -73,14 +77,45 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
 
     @Override
     public GroupSalePage page(String code) {
-        SaleRow s = saleOf(channel(code));
+        ChannelRow c = channel(code);
+        SaleRow s = saleOf(c);
+        boolean open = PUBLISHED.equals(status(s));
+        List<GroupSaleItem> items = new ArrayList<>(items(GrowthJson.longs(s.productIdsJson())));
+        if (open) {
+            items.addAll(fromOtherSales(c, s));
+        }
         return new GroupSalePage(
-                code,
-                s.title(),
-                PostViews.instant(s.endsAt()),
-                PUBLISHED.equals(status(s)),
-                s.cardImageUrl(),
-                items(GrowthJson.longs(s.productIdsJson())));
+                code, s.title(), PostViews.instant(s.endsAt()), open, s.cardImageUrl(), List.copyOf(items), modes(s));
+    }
+
+    /** 同一个群（按群名）里其他没截止的群选商品，只要有货的；配送方式比这期少的不带，免得一起下单时选不了。 */
+    private List<GroupSaleItem> fromOtherSales(ChannelRow c, SaleRow s) {
+        List<Long> own = GrowthJson.longs(s.productIdsJson());
+        List<Long> more = repo.otherOpenSales(c.name(), s.id(), now(), MAX_MORE_SALES).stream()
+                .filter(o -> modes(o).containsAll(modes(s)))
+                .flatMap(o -> GrowthJson.longs(o.productIdsJson()).stream())
+                .distinct()
+                .filter(id -> !own.contains(id))
+                .limit(MAX_MORE_ITEMS)
+                .toList();
+        return more.isEmpty()
+                ? List.of()
+                : items(more).stream().filter(GroupSaleItem::available).toList();
+    }
+
+    @Override
+    public void requireDeliveryMode(String code, String mode) {
+        List<String> allowed = repo.findChannel(code)
+                .flatMap(c -> repo.findSale(c.saleId()))
+                .filter(s -> !DRAFT.equals(s.status()))
+                .map(GroupSaleService::modes)
+                .orElse(ALL_MODES);
+        if (!allowed.contains(mode)) {
+            throw new BizException(
+                    allowed.contains(PICKUP)
+                            ? GrowthError.GRW_GROUP_SALE_PICKUP_ONLY
+                            : GrowthError.GRW_GROUP_SALE_EXPRESS_ONLY);
+        }
     }
 
     @Override
@@ -181,7 +216,8 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
                 channelStats(List.of(saleId)).stream()
                         .map(c -> new GroupSaleChannel(
                                 c.row().id(), c.row().code(), c.row().name(), c.stats()))
-                        .toList());
+                        .toList(),
+                modes(s));
     }
 
     @Override
@@ -313,7 +349,23 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
                 PostViews.utc(cmd.endsAt()),
                 old == null ? DRAFT : old.status(),
                 old == null ? null : old.publishedAt(),
-                version);
+                version,
+                deliveryModes(cmd.deliveryModes(), old));
+    }
+
+    /** 没传：新建为全部开放，修改时不变。按固定顺序存，逗号分隔。 */
+    private static String deliveryModes(List<String> wanted, SaleRow old) {
+        if (wanted == null) {
+            return old == null ? String.join(",", ALL_MODES) : old.deliveryModes();
+        }
+        if (wanted.isEmpty() || !ALL_MODES.containsAll(wanted)) {
+            throw new BizException(GrowthError.GRW_INVALID);
+        }
+        return String.join(",", ALL_MODES.stream().filter(wanted::contains).toList());
+    }
+
+    private static List<String> modes(SaleRow s) {
+        return List.of(s.deliveryModes().split(","));
     }
 
     /** 只收本站对象存储商品图前缀下的地址，防止把外部图片当卡片图发出去。 */
@@ -380,16 +432,14 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
         return v == null ? null : Money.of(v, SiteContext.currency());
     }
 
+    /** 卡片图上只有主推（第一件）的图和价格。 */
     private static String snapshot(List<GroupSaleItem> items) {
-        StringBuilder b = new StringBuilder();
-        for (GroupSaleItem i : items) {
-            b.append(i.productId())
-                    .append('=')
-                    .append(i.price() == null ? "" : i.price().amount().toPlainString())
-                    .append(i.priceVaries() ? "+" : "")
-                    .append(';');
+        if (items.isEmpty()) {
+            return "";
         }
-        return b.toString();
+        GroupSaleItem i = items.getFirst();
+        return i.productId() + "="
+                + (i.price() == null ? "" : i.price().amount().toPlainString()) + (i.priceVaries() ? "+" : "");
     }
 
     private SaleRow sale(long id) {

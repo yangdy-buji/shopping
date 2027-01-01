@@ -4595,6 +4595,20 @@ export interface components {
             amount?: string;
             currency?: string;
         };
+        GroupSalePickupStore: {
+            businessHours?: {
+                [key: string]: string[];
+            };
+            city?: string;
+            district?: string;
+            latitude?: string;
+            line1?: string;
+            longitude?: string;
+            name?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            storeId?: string;
+        };
         GroupSalePurchase: {
             items?: components["schemas"]["GroupSalePurchasedItem"][];
             /** Format: date-time */
@@ -4614,10 +4628,12 @@ export interface components {
         GroupSaleResponse: {
             cardImageUrl?: string;
             code?: string;
+            deliveryModes?: string[];
             /** Format: date-time */
             endsAt?: string;
             items?: components["schemas"]["GroupSaleItemResponse"][];
             open?: boolean;
+            pickupStore?: components["schemas"]["GroupSalePickupStore"];
             title?: string;
         };
         HelpArticle: {
