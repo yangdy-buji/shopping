@@ -12,6 +12,8 @@ import { useTranslations } from "next-intl";
 
 export const EMPTY_ADDRESS: AddressDto = { receiverName: "", phone: "", country: "US", region: "", city: "", line1: "", line2: "", postalCode: "" };
 
+const NO_LOCATION = { longitude: undefined, latitude: undefined };
+
 /** 新地址的空白表单：国家取站点国家（中国站 CN，cn-#43）。 */
 export function emptyAddress(country: string): AddressDto {
   return country === "CN"
@@ -56,7 +58,8 @@ export function AddressForm({ initial, ariaLabel, defaultToggle, onSave, onCance
   const china = isChinaAddress(address);
 
   function set<K extends keyof AddressDto>(k: K, v: string) {
-    setAddress((a) => ({ ...a, [k]: v }));
+    // 地址变了，原来标的地图位置就不对了（cn-#170）；改收货人、手机号不影响
+    setAddress((a) => ({ ...a, ...(k === "line1" ? NO_LOCATION : {}), [k]: v }));
     setVerify(null);
   }
 
@@ -118,7 +121,7 @@ export function AddressForm({ initial, ariaLabel, defaultToggle, onSave, onCance
             value={{ regionCode: address.regionCode ?? "", region: address.region ?? "", city: address.city ?? "", district: address.district ?? "" }}
             error={fieldErrors.regionCode ?? fieldErrors.region}
             onChange={(v) => {
-              setAddress((a) => ({ ...a, ...v }));
+              setAddress((a) => ({ ...a, ...NO_LOCATION, ...v }));
               setVerify(null);
             }}
           />

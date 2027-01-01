@@ -59,7 +59,9 @@ public interface PrivacyRequestApi {
             String region,
             String postalCode,
             String country,
-            boolean isDefault) {}
+            boolean isDefault,
+            String longitude,
+            String latitude) {}
 
     record ExportConsent(String purpose, String status, String source, String textVersion, Instant createdAt) {}
 

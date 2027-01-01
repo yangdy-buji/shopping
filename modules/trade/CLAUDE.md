@@ -323,12 +323,13 @@
 
 ## 到店自提的结算与落单（变更 cn-#144，迁移 V202612229941、9942）
 - 会话 `CheckoutSession.PickupChoice`（按卖家，切回快递 active = false 但保留）；动作 `SET_FULFILL_MODE`、`SET_PICKUP_CONTACT`；能不能自提只由 `SplitStep.pickup` 判定（展示与提交同一份，`TradePricingFacts.Pickup`），门店来自履约 `PickupApi`
-- 选了自提：所有选仓预演与 `sourceAndLock` 都带 `facts.pickupWarehouse()`，不换仓；分组键带 `|SM=PICKUP`，`shippingMethod` = PICKUP，不查运费模板、不进运费券。新增选仓调用时要一并带上
+- 选了自提：所有选仓预演与 `sourceAndLock` 都带 `facts.storeWarehouse()`，不换仓；分组键带 `|SM=PICKUP`，`shippingMethod` = PICKUP，不查运费模板、不进运费券。新增选仓调用时要一并带上
 - 收货快照 = 取货人 + 门店地址，`normalizedHash` 为空（门店地址不能算作同一买家）；`CheckoutResult.shipTo` 此时是门店地址，web-buyer 不当收货地址展示
 - 测试：中国站整链 `CnSiteIntegrationTest#pickupCheckoutLocksTheStoreWarehouseAndNeedsAContact`
 - 自提单取消前先查履约发货单，已交货直接拒绝（`OrderCancelService`）；签收事件可能先于出库事件到达，`OrderProgressMapper.markShipped` 按签收时间封顶自动完成时间
 - 截单、逾期只限买家的 CANCEL_AFTER_PAY（`OrderActionContext.pickupCancelLock`，来自 `PickupApi.orders`），客服与系统取消不受限；逾期未取结案的子单文案与时间线见 `OrderViews.uncollected`，`OrderCompleted.completeType` 为 UNCOLLECTED（cn-#148、#149）
 - 只能自提的商品（生鲜）：`TradePricingFacts.pickupOnlyLines` → 警告 PICKUP_ONLY（cn-#147）
+- 同城即时配送（cn-#170）：能不能送只由 `InstantEligibility` 判定（`TradePricingFacts.Instant`，门店、距离、配送费来自履约 `InstantApi`），会话只存选没选（`Input.instant`），门店每次按地址重选；与自提共用“从门店出货”的处理（`SplitPlanner.fromStore`、`facts.storeMethod()` / `storeWarehouse()`），配送费在 `OrderPromotionStep.instantFee` 写入、不进营销运费。落单 `ship_mode = INSTANT`、`instant_snapshot`，不写 `pickup_store_id`
 
 ## 多商家打底（变更 iteration-5 #1063）
 - 依赖追加 merchant（只用 `MerchantApi.getSeller`）：`OrderPlacementService` 把商家合作模式快照到 `trade_order.cooperation_mode`，`OrderPaid.cooperationMode` 带给结算

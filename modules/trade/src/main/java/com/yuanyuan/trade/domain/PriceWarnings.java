@@ -31,6 +31,9 @@ public final class PriceWarnings {
      */
     public static final String PICKUP_ONLY = "PICKUP_ONLY";
 
+    /** 买家选了同城即时配送但这一单不能送（cn-#170）；变体为 {@code TradePricingFacts.Instant} 与 {@code InstantApi} 的原因码。 */
+    public static final String INSTANT_UNAVAILABLE = "INSTANT_UNAVAILABLE";
+
     public static final String V_NO_STORE = "NO_STORE";
     /** 结算页补充：自提没有取货人姓名或手机号。 */
     public static final String PICKUP_CONTACT_REQUIRED = "PICKUP_CONTACT_REQUIRED";
@@ -61,6 +64,7 @@ public final class PriceWarnings {
             ATTR_REQUIRED,
             PICKUP_UNAVAILABLE,
             PICKUP_ONLY,
+            INSTANT_UNAVAILABLE,
             PICKUP_CONTACT_REQUIRED,
             SERVICE_NOT_AVAILABLE,
             SLOT_REQUIRED,

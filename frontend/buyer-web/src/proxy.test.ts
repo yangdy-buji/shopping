@@ -1,7 +1,7 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetCategoryCache } from "./lib/category-route";
-import { buildPaymentCsp, challengeCspSources, cspImgSources, paymentProviders, proxy } from "./proxy";
+import { buildPaymentCsp, challengeCspSources, cspImgSources, paymentProviders, permissionsPolicy, proxy } from "./proxy";
 
 function run(path: string) {
   return proxy(new NextRequest(new URL(path, "https://shop.example.com"))) as NextResponse;
@@ -147,6 +147,12 @@ describe("proxy 安全响应头", () => {
     expect(h.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(h.get("Permissions-Policy")).toContain("camera=()");
     expect(h.get("Permissions-Policy")).toContain('payment=(self "https://js.stripe.com")');
+  });
+
+  it("只有中国站结算页放开本站定位（即时配送标地址，cn-#170）", () => {
+    expect(permissionsPolicy("/checkout/abc", "zh-CN")).toContain("geolocation=(self)");
+    expect(permissionsPolicy("/", "zh-CN")).toContain("geolocation=()");
+    expect(permissionsPolicy("/checkout/abc", "en-US")).toContain("geolocation=()");
   });
 
   it("个性化页面不缓存，公开页面不加 no-store", () => {

@@ -3552,8 +3552,10 @@ export interface components {
             city?: string;
             country?: string;
             district?: string;
+            latitude?: string;
             line1?: string;
             line2?: string;
+            longitude?: string;
             phone?: string;
             postalCode?: string;
             receiverName?: string;
@@ -4357,8 +4359,10 @@ export interface components {
             city?: string;
             country?: string;
             isDefault?: boolean;
+            latitude?: string;
             line1?: string;
             line2?: string;
+            longitude?: string;
             phone?: string;
             postalCode?: string;
             receiverName?: string;

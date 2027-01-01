@@ -713,7 +713,7 @@ public class OrderPlacementService {
                         e.getKey(),
                         shipTo,
                         e.getValue(),
-                        ctx.facts().pickupWarehouse()));
+                        ctx.facts().storeWarehouse()));
             } catch (StockShortageException ex) {
                 // 主商品所有仓合计不足：转为交易错误码（details.lines 带各行可分配量，前端提示改数量），整单回滚
                 throw new BizException(

@@ -388,7 +388,7 @@ export function CheckoutView({ sid }: { sid: string }) {
         )}
         {/* 缺地址的提示已在地址区与付款按钮旁显示，页首不再重复（cn-trial 走查 #10：同一句出现三次） */}
         <Messages messages={messagesFor(page, null).filter((m) => !(m.code === "ADDRESS_REQUIRED" && page.components?.["address"]))} />
-        <FulfillModeSection component={page.components?.["fulfillMode"]} apply={apply} />
+        <FulfillModeSection component={page.components?.["fulfillMode"]} address={page.components?.["address"]} apply={apply} />
         {/* 自提不要收货地址 */}
         {!pickup && <AddressSection component={page.components?.["address"]} apply={apply} />}
         {groups.map((g, i) => (

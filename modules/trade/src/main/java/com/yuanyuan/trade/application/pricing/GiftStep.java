@@ -204,7 +204,7 @@ public class GiftStep implements PriceStep {
                     zip,
                     lines,
                     t.shipTo() == null ? null : t.shipTo().regionCode(),
-                    facts.pickupWarehouse()));
+                    facts.storeWarehouse()));
             r.warehouses().forEach(w -> facts.warehouses.putIfAbsent(w.id(), w));
             // 只取赠品行的预演仓；商品行沿用 SPLIT 的预演（运费与分组已据此算出）
             List<PriceLine> giftLines = new ArrayList<>();
@@ -232,7 +232,7 @@ public class GiftStep implements PriceStep {
                 out.add(g);
                 continue;
             }
-            if (SplitPlanner.PICKUP.equals(g.shippingMethod())) {
+            if (SplitPlanner.fromStore(g.shippingMethod())) {
                 out.add(g);
                 continue;
             }

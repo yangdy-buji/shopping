@@ -9,6 +9,7 @@ import com.yuanyuan.user.api.BuyerApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -44,11 +45,14 @@ class AddressController {
             String line2,
             String postalCode,
             String district,
-            String regionCode) {
+            String regionCode,
+            String longitude,
+            String latitude) {
 
         /**
          * 中国站（设计 §5.5，变更 cn-#24）：regionCode 为区县级行政区划代码（取自 {@code GET /geo/regions}），省市区名称由服务端按代码补齐；
-         * 美国站 district / regionCode 不填。country 缺省为站点国家。
+         * 美国站 district / regionCode 不填。
+         * longitude / latitude：买家标的地图位置（gcj02 十进制字符串，选填、成对，cn-#170），同城即时配送按它算距离；编辑时不传即清除。country 缺省为站点国家。
          */
         BuyerApi.Address toDomain() {
             return new BuyerApi.Address(
@@ -61,7 +65,9 @@ class AddressController {
                     line2,
                     postalCode,
                     district,
-                    regionCode);
+                    regionCode,
+                    decimal(longitude),
+                    decimal(latitude));
         }
 
         static AddressDto of(BuyerApi.Address a) {
@@ -77,7 +83,21 @@ class AddressController {
                             a.line2(),
                             a.postalCode(),
                             a.district(),
-                            a.regionCode());
+                            a.regionCode(),
+                            a.longitude() == null ? null : a.longitude().toPlainString(),
+                            a.latitude() == null ? null : a.latitude().toPlainString());
+        }
+
+        /** 不是数字按没选位置处理成越界值，由用户模块统一报 location 字段错误。 */
+        private static BigDecimal decimal(String v) {
+            if (v == null || v.isBlank()) {
+                return null;
+            }
+            try {
+                return new BigDecimal(v.trim());
+            } catch (NumberFormatException e) {
+                return BigDecimal.ZERO;
+            }
         }
     }
 

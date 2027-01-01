@@ -290,25 +290,54 @@ final class CheckoutViews {
                 pickupOnly);
     }
 
-    /** 自提操作：能自提或已选了自提（可切回快递）时可切换；有只能自提的商品时没有快递可选；选了自提可改取货人。 */
-    static void pickupActions(TradePricingFacts.Pickup p, boolean pickupOnly, List<ActionPermission> actions) {
-        if (p == null) {
+    static CheckoutApi.InstantView instant(TradePricingFacts.Instant i) {
+        if (i == null) {
+            return null;
+        }
+        var s = i.store();
+        return new CheckoutApi.InstantView(
+                i.selected(),
+                i.reason(),
+                i.lineKeys(),
+                s == null ? null : s.name(),
+                s == null ? null : s.distanceMeters(),
+                s == null ? null : s.fee(),
+                s == null ? null : s.minAmount(),
+                s == null ? null : s.readyAt());
+    }
+
+    /**
+     * 换配送方式：现在能选的都列出；选中的已不能用时仍可换成别的。有只能自提的商品时没有快递、即时配送可选；选了自提可改取货人。
+     * 自提与即时配送都没有可用门店时没有这个操作。
+     */
+    static void fulfillModeActions(
+            TradePricingFacts.Pickup p,
+            TradePricingFacts.Instant i,
+            boolean pickupOnly,
+            List<ActionPermission> actions) {
+        if (p == null && i == null) {
             return;
         }
         List<String> options = new ArrayList<>();
         if (!pickupOnly) {
             options.add("DELIVERY");
         }
-        if (p.reason() == null) {
+        boolean pickupOk = p != null && p.reason() == null;
+        if (pickupOk) {
             options.add("PICKUP");
         }
+        boolean instantOk = i != null && i.reason() == null;
+        if (instantOk) {
+            options.add("INSTANT");
+        }
+        boolean selected = p != null && p.selected() || i != null && i.selected();
         actions.add(new ActionPermission(
                 "SET_FULFILL_MODE",
                 "fulfillMode",
-                !options.isEmpty() && (p.selected() || p.reason() == null),
-                p.reason(),
+                !options.isEmpty() && (selected || pickupOk || instantOk),
+                pickupOk || instantOk ? null : p != null ? p.reason() : i.reason(),
                 Map.of("options", List.copyOf(options))));
-        if (p.selected()) {
+        if (p != null && p.selected()) {
             actions.add(new ActionPermission("SET_PICKUP_CONTACT", "pickupContact", true, null, Map.of()));
         }
     }

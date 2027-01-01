@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.user.api.BuyerApi.Address;
+import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 /** 中国地址格式与标准化哈希（中国站设计 §5.5，变更 cn-#24）；美国地址哈希口径不变。 */
@@ -30,6 +31,17 @@ class ChinaAddressRulesTest {
         assertThat(ChinaAddressRules.validRegionCode("330106")).isTrue();
         assertThat(ChinaAddressRules.validRegionCode("33010")).isFalse();
         assertThat(ChinaAddressRules.validRegionCode(null)).isFalse();
+    }
+
+    @Test
+    void locationIsOptionalPairedAndInsideChina() {
+        BigDecimal lng = new BigDecimal("119.978");
+        BigDecimal lat = new BigDecimal("30.247");
+        assertThat(ChinaAddressRules.validLocation(null, null)).isTrue();
+        assertThat(ChinaAddressRules.validLocation(lng, lat)).isTrue();
+        assertThat(ChinaAddressRules.validLocation(lat, lng)).isFalse();
+        assertThat(ChinaAddressRules.validLocation(lng, null)).isFalse();
+        assertThat(ChinaAddressRules.validLocation(null, lat)).isFalse();
     }
 
     @Test

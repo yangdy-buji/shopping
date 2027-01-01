@@ -1682,6 +1682,14 @@
       "contactName": "取货人",
       "contactPhone": "取货人手机号",
       "phoneInvalid": "请填写有效的手机号",
+      "instant": "即时配送",
+      "instantFee": "配送费 <money></money>，距门店约 {km} 公里",
+      "instantReadyAt": "现在付款，预计 {time} 从门店送出",
+      "instantMin": "满 <money></money> 起送",
+      "locate": "我就在收货地址，标上位置",
+      "locateHint": "只在你点击后取一次位置，存到这个收货地址，用来算距离和给骑手导航。",
+      "locateInaccurate": "定位不够准，请用手机打开再试，或选其他方式。",
+      "locateFailed": "没能取到位置。请允许浏览器使用定位后再试，或选其他方式。",
       "contactHint": "交货时可能要核对这个手机号的后 4 位。"
     },
     "checkoutView": {

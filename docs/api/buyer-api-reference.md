@@ -1155,8 +1155,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -1184,8 +1186,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -1206,8 +1210,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -1234,8 +1240,10 @@ string[]
   city?: string
   country?: string
   district?: string
+  latitude?: string
   line1?: string
   line2?: string
+  longitude?: string
   phone?: string
   postalCode?: string
   receiverName?: string
@@ -1258,8 +1266,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -1295,8 +1305,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -1317,8 +1329,10 @@ string[]
     city?: string
     country?: string
     district?: string
+    latitude?: string
     line1?: string
     line2?: string
+    longitude?: string
     phone?: string
     postalCode?: string
     receiverName?: string
@@ -6713,8 +6727,10 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
       city?: string
       country?: string
       isDefault?: boolean
+      latitude?: string
       line1?: string
       line2?: string
+      longitude?: string
       phone?: string
       postalCode?: string
       receiverName?: string
