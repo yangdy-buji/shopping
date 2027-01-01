@@ -626,6 +626,7 @@ class RiskIntegrationTest {
 
     @Test
     void sendOtpGoesThroughRiskWithIteration1Limit() throws Exception {
+        awaitFreshHourWindow();
         Browser b = new Browser("198.51.100.20");
         for (int i = 1; i <= 20; i++) {
             HttpResponse<String> r =
@@ -658,6 +659,18 @@ class RiskIntegrationTest {
                 new Browser("198.51.100.21").post("/api/buyer/v1/auth/otp/send", "{\"email\":\"bot@ThrowAway.test\"}");
         assertThat(blocked.statusCode()).isEqualTo(403);
         assertThat(body(blocked).get("code").asString()).isEqualTo("RISK_BLOCKED");
+    }
+
+    /**
+     * 每小时限频是按整点对齐的固定窗口：离整点不到 30 秒时等过整点再测，免得 21 次请求落在两个窗口里、第 21 次没被限住。
+     * 每晚全量 02:30 开始，后端测试正好跨过整点（2026-12-31 的失败，issue #815）。
+     */
+    private static void awaitFreshHourWindow() throws InterruptedException {
+        long hour = 3_600_000L;
+        long left = hour - System.currentTimeMillis() % hour;
+        if (left < 30_000L) {
+            Thread.sleep(left + 200L);
+        }
     }
 
     /** 来源 IP 只信任已知代理（迭代 4 #120，自查 U-02）：伪造的左侧 X-Forwarded-For 与 Forwarded 不改变识别的 IP。 */
