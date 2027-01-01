@@ -222,6 +222,8 @@ test.describe("管理后台写操作", () => {
     await modal.getByLabel("名称").fill(name);
     await modal.getByLabel("门槛1").fill("9000.00");
     await modal.getByLabel("优惠1").fill("1.00");
+    // 适用范围缺省“全场通用”，选“指定商品或类目”后才出现圈品项（cn-#139）
+    await modal.getByText("指定商品或类目").click();
     // 按标签圈品收在折叠的“高级”里；可多选输入框，回车确认一个标签
     await modal.getByText("高级：按标签圈品").click();
     await modal.getByLabel("圈品标签").fill("plat.e2e_none");
