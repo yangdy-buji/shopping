@@ -58,6 +58,8 @@ public enum GrowthError implements ErrorCode {
             "To publish, add 1 to 8 products on sale, a card image, a future end time and at least one group."),
     /** 卖家这期只开放一种配送方式，结算选了别的（cn-#169）。 */
     GRW_GROUP_SALE_EXPRESS_ONLY(ErrorCategory.BUSINESS_RULE, "These picks are delivered only. Switch to delivery."),
+    GRW_GROUP_SALE_MODE_UNAVAILABLE(
+            ErrorCategory.BUSINESS_RULE, "These picks can't be delivered this way. Choose another delivery method."),
     GRW_GROUP_SALE_PICKUP_ONLY(
             ErrorCategory.BUSINESS_RULE, "These picks are for store pickup only. Switch to store pickup."),
     GRW_GROUP_SALE_CHANNEL_TAKEN(ErrorCategory.CONFLICT, "This group is already added."),

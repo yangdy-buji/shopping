@@ -23,6 +23,9 @@ public interface InstantDeskApi {
     /** 重叫骑手：上一次已结束的换单号再叫；还在等骑手的先撤回，撤回成功后自动再叫（可能有违约金）。结果不明的要先 {@link #confirmNoRider}。 */
     void redial(DeskCommand cmd);
 
+    /** 不叫骑手了（门店自己送）：还没叫到的停止再叫，已叫到的撤回（可能有违约金）；之后可以 {@link #recordDelivered} 或重叫。 */
+    void stopRider(DeskCommand cmd);
+
     /** 叫骑手结果不明，或服务商不肯撤回时，门店向服务商核实确实没有骑手；之后可以重叫或退款。reason 必填。 */
     void confirmNoRider(DeskCommand cmd, String reason);
 

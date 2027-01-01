@@ -2144,6 +2144,37 @@
         "HOLD": "订单有售后或争议在处理，暂时不能取货。",
         "NOT_READY": "包裹还没备好。"
       }
+    },
+    "instantPanel": {
+      "section": "同城即时配送",
+      "canceling": "已申请取消。正在撤回骑手，撤回后全额原路退款；骑手已取货的不能取消。",
+      "expectedReady": "门店正在备货，预计 {time} 备好，备好后叫骑手送货。",
+      "delayed": "附近骑手较少，门店正在想办法。你可以继续等，也可以取消订单，全额退款。",
+      "from": "由 {store} 发货",
+      "fromDistance": "由 {store} 发货，距离约 {km} 公里",
+      "contactRider": "联系骑手",
+      "rider": "骑手 {name}",
+      "riderUnnamed": "骑手电话",
+      "noRiderPhone": "暂时没有骑手电话，请稍后再试。",
+      "title": {
+        "PREPARING": "备货中",
+        "FINDING_RIDER": "正在叫骑手",
+        "RIDER_ASSIGNED": "骑手已接单",
+        "RIDER_AT_STORE": "骑手已到店",
+        "DELIVERING": "配送中",
+        "DELIVERY_FAILED": "配送没有成功",
+        "DELIVERED": "已送达"
+      },
+      "note": {
+        "PREPARING": "门店正在备货，备好后叫骑手送货。",
+        "FINDING_RIDER": "已备好，正在叫骑手。",
+        "RIDER_ASSIGNED": "骑手正去门店取货。",
+        "RIDER_AT_STORE": "骑手已到门店，正在取货。",
+        "DELIVERING": "骑手正在送货，请保持电话畅通。",
+        "DELIVERY_FAILED": "骑手没能送到，门店会联系你。也可以直接申请售后。",
+        "DELIVERED": "已送达。",
+        "CANCELED": "已取消。"
+      }
     }
   },
   "ui": {

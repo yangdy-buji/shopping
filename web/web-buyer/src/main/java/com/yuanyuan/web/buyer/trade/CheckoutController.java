@@ -202,7 +202,9 @@ class CheckoutController {
                         code.strip(),
                         CheckoutAction.SetFulfillMode.PICKUP.equals(mode)
                                 ? GroupSaleApi.PICKUP
-                                : GroupSaleApi.EXPRESS));
+                                : CheckoutAction.SetFulfillMode.INSTANT.equals(mode)
+                                        ? GroupSaleApi.INSTANT
+                                        : GroupSaleApi.EXPRESS));
     }
 
     /** 从群选页来的订单归到群（cn-#168）；只影响统计，失败不影响下单。 */

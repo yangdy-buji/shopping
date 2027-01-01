@@ -2144,6 +2144,37 @@
         "HOLD": "This order has an open return or dispute.",
         "NOT_READY": "The package isn''t ready yet."
       }
+    },
+    "instantPanel": {
+      "section": "Instant delivery",
+      "canceling": "Cancellation requested. We're recalling the rider, then you'll get a full refund. If the rider already has your order, it can't be canceled.",
+      "expectedReady": "The store is preparing your order. It should be ready by {time}, then a rider will bring it to you.",
+      "delayed": "Few riders are available nearby and the store is working on it. You can keep waiting, or cancel for a full refund.",
+      "from": "From {store}",
+      "fromDistance": "From {store}, about {km} km away",
+      "contactRider": "Contact rider",
+      "rider": "Rider {name}",
+      "riderUnnamed": "Rider's phone",
+      "noRiderPhone": "The rider's phone isn't available yet. Please try again later.",
+      "title": {
+        "PREPARING": "Preparing",
+        "FINDING_RIDER": "Finding a rider",
+        "RIDER_ASSIGNED": "Rider assigned",
+        "RIDER_AT_STORE": "Rider at the store",
+        "DELIVERING": "Out for delivery",
+        "DELIVERY_FAILED": "Delivery unsuccessful",
+        "DELIVERED": "Delivered"
+      },
+      "note": {
+        "PREPARING": "The store is preparing your order, then a rider will bring it to you.",
+        "FINDING_RIDER": "Your order is ready. We're finding a rider.",
+        "RIDER_ASSIGNED": "The rider is on the way to the store.",
+        "RIDER_AT_STORE": "The rider is at the store picking up your order.",
+        "DELIVERING": "The rider is on the way. Please keep your phone on.",
+        "DELIVERY_FAILED": "The rider couldn't deliver your order. The store will contact you. You can also request a refund.",
+        "DELIVERED": "Delivered.",
+        "CANCELED": "Canceled."
+      }
     }
   },
   "ui": {

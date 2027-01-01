@@ -14,6 +14,8 @@ export type OrderPage = S["OrderPageResponse"];
 export type OrderCard = S["OrderCardResponse"];
 export type OrderDetail = S["OrderDetailResponse"];
 export type PickupInfo = S["PickupInfoResponse"];
+export type InstantInfo = S["InstantInfoResponse"];
+export type InstantRider = S["InstantRiderResponse"];
 export type PickupCode = S["PickupCodeResponse"];
 export type ScannedPickup = S["ScannedPickupResponse"];
 export type PaymentResult = S["PaymentResultResponse"];
@@ -175,6 +177,7 @@ export const tradeApi = {
   /** 确认收货（中国站，C4-1a，cn-#40）：返回最新详情。 */
   /** 门店自提（cn-#144）：取货码、扫包裹标签查看与确认取走。 */
   pickupCode: (orderNo: string) => request<PickupCode>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/pickup-code`),
+  orderRider: (orderNo: string) => request<InstantRider>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/rider`),
   scanPickup: (token: string) => request<ScannedPickup>(`${BUYER}/pickups/${encodeURIComponent(token)}`),
   confirmPickup: (token: string) => request<ScannedPickup>(`${BUYER}/pickups/${encodeURIComponent(token)}/confirm`, { method: "POST", body: {} }),
   confirmReceipt: (orderNo: string) =>

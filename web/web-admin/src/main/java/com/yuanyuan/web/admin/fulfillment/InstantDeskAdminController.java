@@ -186,6 +186,14 @@ class InstantDeskAdminController {
         record(http, "fulfillment:instant:redial", deliveryNo, Map.of());
     }
 
+    @Operation(summary = "不叫骑手了（门店自己送）：停止再叫，已叫到的撤回（可能有违约金）")
+    @RequirePermission(Permissions.FULFILLMENT_PICKUP)
+    @PostMapping("/{deliveryNo}/stop-rider")
+    void instantStopRider(@PathVariable String deliveryNo, HttpServletRequest http) {
+        desk.stopRider(command(deliveryNo, http));
+        record(http, "fulfillment:instant:stop-rider", deliveryNo, Map.of());
+    }
+
     @Operation(summary = "已向配送公司核实没有骑手：之后可以重叫或退款；原因必填")
     @RequirePermission(Permissions.FULFILLMENT_PICKUP)
     @PostMapping("/{deliveryNo}/confirm-no-rider")

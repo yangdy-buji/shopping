@@ -388,6 +388,24 @@ class InstantRidersTest {
         verify(progress).deliverUntracked(eq(d), any());
     }
 
+    @Test
+    void storeStopsCallingToDeliverItself() {
+        store.call(io);
+        desk.stopRider(cmd); // 还没叫到：马上停
+        assertThat(io.riderStatus).isEqualTo("FAILED");
+        desk.stopRider(cmd); // 重复点没有影响
+        desk.redial(cmd);
+        act();
+        push("ACCEPTED", 1, null);
+        desk.stopRider(cmd); // 已有骑手：先撤回，成功后不再自动叫
+        when(couriers.cancel(any())).thenReturn(new Cancelled(Cancelled.Result.CANCELLED, null, null));
+        act();
+        assertThat(io.dispatchNo).isEqualTo("D1-2");
+        assertThat(io.riderStatus).isEqualTo("CANCELLED");
+        desk.recordDelivered(cmd, "自己送的");
+        verify(progress).deliverUntracked(eq(d), any());
+    }
+
     private void accepted() {
         store.call(io);
         act();

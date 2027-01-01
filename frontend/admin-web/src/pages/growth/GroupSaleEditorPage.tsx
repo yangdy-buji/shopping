@@ -190,13 +190,14 @@ export function GroupSaleEditorPage() {
               <Form.Item
                 name="deliveryModes"
                 label={t("配送方式")}
-                extra={t("两种都选时由买家自己挑，页面先选好到店自提。自提要门店有库存。")}
+                extra={t("多选时由买家自己挑，页面先选好到店自提。自提和即时配送要门店有库存；即时配送还要门店开着，并且买家在配送范围内。")}
                 rules={[{ required: true, type: "array", min: 1, message: t("请至少选一种配送方式") }]}
               >
                 <Checkbox.Group
                   options={[
                     { value: "PICKUP", label: t("到店自提") },
                     { value: "EXPRESS", label: t("快递") },
+                    { value: "INSTANT", label: t("即时配送") },
                   ]}
                 />
               </Form.Item>

@@ -51,61 +51,6 @@ public record OrderDetailView(
         Long pickupStoreId,
         boolean instant) {
 
-    public OrderDetailView(
-            String orderNo,
-            String parentOrderNo,
-            long sellerId,
-            OrderStatus status,
-            String statusText,
-            String subText,
-            List<TimelineEntry> timeline,
-            ReceiverSnapshot receiver,
-            List<LineView> lines,
-            PriceBreakdownView price,
-            List<PackageBrief> packages,
-            String paymentMethodBrief,
-            Instant payDeadline,
-            Instant createdAt,
-            Instant paidAt,
-            CloseReason closeReason,
-            List<ActionView> actions,
-            Map<String, String> orderExtAttrs,
-            Money refundedAmount,
-            boolean cancelRequested,
-            boolean returningToSender,
-            String bizCode,
-            int parentOrderCount,
-            Money parentPayAmount,
-            Long pickupStoreId) {
-        this(
-                orderNo,
-                parentOrderNo,
-                sellerId,
-                status,
-                statusText,
-                subText,
-                timeline,
-                receiver,
-                lines,
-                price,
-                packages,
-                paymentMethodBrief,
-                payDeadline,
-                createdAt,
-                paidAt,
-                closeReason,
-                actions,
-                orderExtAttrs,
-                refundedAmount,
-                cancelRequested,
-                returningToSender,
-                bizCode,
-                parentOrderCount,
-                parentPayAmount,
-                pickupStoreId,
-                false);
-    }
-
     public record TimelineEntry(String label, Instant at) {}
 
     public record PackageBrief(String packageNo, String carrier, String trackingNo, String latestEvent) {}

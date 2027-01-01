@@ -93,7 +93,8 @@ class CsSidebarAssemblerTest {
                 "self.vsmall.2c",
                 1,
                 null,
-                null);
+                null,
+                false);
     }
 
     static CaseSummaryView summary() {

@@ -23,6 +23,7 @@ export const instantApi = {
   },
   ready: (no: string | undefined, packageCount: number) => post<void>(no, "ready", { packageCount }),
   redial: (no: string | undefined) => post<void>(no, "redial"),
+  stopRider: (no: string | undefined) => post<void>(no, "stop-rider"),
   confirmNoRider: (no: string | undefined, reason: string) => post<void>(no, "confirm-no-rider", { reason }),
   undeliverable: (no: string | undefined, unsellableItemIds: string[], reason: string) =>
     post<void>(no, "undeliverable", { unsellableItemIds, reason }),
@@ -47,7 +48,7 @@ export const RIDER_LABELS: Record<string, string> = {
 
 /** 要店员处理的原因，以及该怎么做。 */
 export const ATTENTION_LABELS: Record<string, { title: string; hint: string }> = {
-  NO_RIDER: { title: t("一直没人接单"), hint: t("可以继续等、重叫、自己送，或整单退款。") },
+  NO_RIDER: { title: t("一直没人接单"), hint: t("可以继续等、重叫，或整单退款。想自己送先点“不叫骑手了”。") },
   CALL_FAILED: { title: t("没叫到骑手"), hint: t("处理好原因后重叫，或自己送、整单退款。") },
   CALL_UNKNOWN: {
     title: t("不确定有没有叫到骑手"),
@@ -74,6 +75,7 @@ export const RIDER_REASON_LABELS: Record<string, string> = {
   TOO_LATE: t("骑手已取货，撤不回"),
   TOO_EXPENSIVE: t("报价超过单次上限"),
   NO_RIDER_CONFIRMED: t("门店已核实没有骑手"),
+  STOPPED_BY_STORE: t("门店改为自己送"),
   REQUEST_INVALID: t("配送公司不接受这一单"),
   OTHER: t("其他原因"),
 };

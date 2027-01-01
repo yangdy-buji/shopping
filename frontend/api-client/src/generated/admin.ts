@@ -3823,6 +3823,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/stop-rider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 不叫骑手了（门店自己送）：停止再叫，已叫到的撤回（可能有违约金） */
+        post: operations["instantStopRider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/instant/{deliveryNo}/undeliverable": {
         parameters: {
             query?: never;
@@ -27070,6 +27087,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["InstantRiderView"];
                 };
+            };
+        };
+    };
+    instantStopRider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

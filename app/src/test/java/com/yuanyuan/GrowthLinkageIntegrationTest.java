@@ -989,6 +989,26 @@ class GrowthLinkageIntegrationTest {
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(GrowthError.GRW_GROUP_SALE_PICKUP_ONLY.code()));
 
+        // 卖家勾了即时配送才放行；开着几种时提示改选其他方式（cn-#170）
+        assertThatThrownBy(() -> groupSales.requireDeliveryMode(code, GroupSaleApi.INSTANT))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(GrowthError.GRW_GROUP_SALE_PICKUP_ONLY.code()));
+        version = admin.ok(
+                        "PUT",
+                        base + "/" + id,
+                        "{\"version\":" + version + "," + fields
+                                + ",\"cardImageUrl\":\"https://static.example.test/product/2026/12/card.jpg\""
+                                + ",\"deliveryModes\":[\"INSTANT\",\"PICKUP\"]}")
+                .get("version")
+                .asInt();
+        assertThat(buyer("GET", "/group-sales/" + code).body()).contains("\"deliveryModes\":[\"PICKUP\",\"INSTANT\"]");
+        groupSales.requireDeliveryMode(code, GroupSaleApi.INSTANT);
+        assertThatThrownBy(() -> groupSales.requireDeliveryMode(code, GroupSaleApi.EXPRESS))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(GrowthError.GRW_GROUP_SALE_MODE_UNAVAILABLE.code()));
+
         // 一期只放一件也能发布；只开快递时选自提被拒
         var single = admin.ok(
                 "POST",

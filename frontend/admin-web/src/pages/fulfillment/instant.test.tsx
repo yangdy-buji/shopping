@@ -56,6 +56,14 @@ describe("即时配送（cn-#170）", () => {
     await waitFor(() => expect(sent("redial")).toBeTruthy());
   });
 
+  it("门店想自己送：先停止叫骑手", async () => {
+    serve(stores, list(waiting), done("stop-rider"));
+    renderPage(<InstantDeskPage />, "/?tab=WAITING");
+    fireEvent.click(await button("不叫骑手了"));
+    fireEvent.click(await button("不叫了"));
+    await waitFor(() => expect(sent("stop-rider")).toBeTruthy());
+  });
+
   it("结果不明时只能先核实，原因必填", async () => {
     serve(stores, list({ ...waiting, riderStatus: "UNKNOWN", attention: "CALL_UNKNOWN" }), done("confirm-no-rider"));
     renderPage(<InstantDeskPage />, "/?tab=WAITING");

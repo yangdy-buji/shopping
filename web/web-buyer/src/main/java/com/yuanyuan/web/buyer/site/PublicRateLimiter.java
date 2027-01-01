@@ -79,6 +79,15 @@ public class PublicRateLimiter {
             "web.rate.pickup-scan.per-subject",
             20);
 
+    /** 查骑手电话（/orders/{orderNo}/rider，cn-#170）：每次都向配送公司现查，每 IP、每账号每分钟。 */
+    public static final Scene ORDER_RIDER = new Scene(
+            "order-rider",
+            Duration.ofMinutes(1),
+            "web.rate.order-rider.per-ip",
+            120,
+            "web.rate.order-rider.per-subject",
+            10);
+
     /** 群选页计打开次数（/group-sales/{code}/opens，cn-#168）：只按 IP，手机网络多人共用出口，放宽。 */
     public static final Scene GROUP_SALE_OPEN = new Scene(
             "group-sale-open",

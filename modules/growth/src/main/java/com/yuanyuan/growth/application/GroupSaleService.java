@@ -43,7 +43,9 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
     static final String PUBLISHED = "PUBLISHED";
     static final String ENDED = "ENDED";
 
-    private static final List<String> ALL_MODES = List.of(EXPRESS, PICKUP);
+    private static final List<String> ALL_MODES = List.of(EXPRESS, PICKUP, INSTANT);
+    /** 新建时没传配送方式；即时配送要卖家自己勾（cn-#170）。 */
+    private static final List<String> DEFAULT_MODES = List.of(EXPRESS, PICKUP);
 
     private static final int LIST_LIMIT = 200;
     private static final int MAX_RECORDS = 50;
@@ -112,9 +114,11 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
                 .orElse(ALL_MODES);
         if (!allowed.contains(mode)) {
             throw new BizException(
-                    allowed.contains(PICKUP)
+                    allowed.equals(List.of(PICKUP))
                             ? GrowthError.GRW_GROUP_SALE_PICKUP_ONLY
-                            : GrowthError.GRW_GROUP_SALE_EXPRESS_ONLY);
+                            : allowed.equals(List.of(EXPRESS))
+                                    ? GrowthError.GRW_GROUP_SALE_EXPRESS_ONLY
+                                    : GrowthError.GRW_GROUP_SALE_MODE_UNAVAILABLE);
         }
     }
 
@@ -353,10 +357,10 @@ class GroupSaleService implements GroupSaleApi, GroupSaleAdminApi {
                 deliveryModes(cmd.deliveryModes(), old));
     }
 
-    /** 没传：新建为全部开放，修改时不变。按固定顺序存，逗号分隔。 */
+    /** 没传：新建为快递与自提，修改时不变。按固定顺序存，逗号分隔。 */
     private static String deliveryModes(List<String> wanted, SaleRow old) {
         if (wanted == null) {
-            return old == null ? String.join(",", ALL_MODES) : old.deliveryModes();
+            return old == null ? String.join(",", DEFAULT_MODES) : old.deliveryModes();
         }
         if (wanted.isEmpty() || !ALL_MODES.containsAll(wanted)) {
             throw new BizException(GrowthError.GRW_INVALID);

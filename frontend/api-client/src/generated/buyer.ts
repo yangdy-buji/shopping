@@ -2736,6 +2736,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/rider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 骑手姓名、电话与位置：骑手接单后到送达前有；没有时 found = false。买家点“联系骑手”时才调，不要轮询 */
+        get: operations["orderRider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/source-survey": {
         parameters: {
             query?: never;
@@ -4695,6 +4712,25 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        InstantInfoResponse: {
+            canceling?: boolean;
+            delayed?: boolean;
+            /** Format: int32 */
+            distanceMeters?: number;
+            /** Format: date-time */
+            expectedReadyAt?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            stage?: string;
+            storeName?: string;
+        };
+        InstantRiderResponse: {
+            found?: boolean;
+            latitude?: string;
+            longitude?: string;
+            name?: string;
+            phone?: string;
+        };
         InvitationSetting: {
             optedOut?: boolean;
         };
@@ -4967,6 +5003,7 @@ export interface components {
             closeReason?: string;
             /** Format: date-time */
             createdAt?: string;
+            instant?: components["schemas"]["InstantInfoResponse"];
             lines?: components["schemas"]["LineResponse"][];
             orderNo?: string;
             /** Format: date-time */
@@ -10161,6 +10198,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RebuyResponse"];
+                };
+            };
+        };
+    };
+    orderRider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InstantRiderResponse"];
                 };
             };
         };

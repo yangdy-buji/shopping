@@ -6152,6 +6152,13 @@ class CnSiteIntegrationTest {
                 .singleElement()
                 .asString()
                 .contains("\"orderCode\":\"" + no + "-1\"", "119.978", "30.283", "SFTC");
+        var mine = applicationContext.getBean(com.yuanyuan.fulfillment.api.BuyerInstantApi.class);
+        assertThat(buyerOrders.detail(user, order).instant()).isTrue();
+        assertThat(mine.info(user, order)).satisfies(i -> {
+            assertThat(i.stage()).isEqualTo(com.yuanyuan.fulfillment.api.BuyerInstantApi.Stage.FINDING_RIDER);
+            assertThat(i.storeName()).isEqualTo("余杭店");
+        });
+        assertThat(mine.rider(user, order)).as("no rider before accepted").isNull();
         push.accept(no, "\"orderStatus\":300,\"intraCode\":\"SFTC\"");
         eventually(() -> assertThat(instantRow(no)).containsEntry("status", "SHIPPED"));
         eventually(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = :o")

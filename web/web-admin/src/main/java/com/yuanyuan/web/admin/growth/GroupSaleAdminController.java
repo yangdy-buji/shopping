@@ -105,7 +105,7 @@ class GroupSaleAdminController {
     /**
      * @param version 修改时必填
      * @param productIds 第一件是主推
-     * @param deliveryModes 开放的配送方式 EXPRESS / PICKUP，至少一种；不传时新建为全部开放、修改时不变
+     * @param deliveryModes 开放的配送方式 EXPRESS / PICKUP / INSTANT（同城即时配送），至少一种；不传时新建为前两种开放、修改时不变
      */
     record GrwSaveGroupSaleRequest(
             Integer version,

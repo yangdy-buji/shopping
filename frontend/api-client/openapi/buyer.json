@@ -5780,6 +5780,37 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/rider": {
+      "get": {
+        "operationId": "orderRider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstantRiderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "骑手姓名、电话与位置：骑手接单后到送达前有；没有时 found = false。买家点“联系骑手”时才调，不要轮询",
+        "tags": [
+          "buyer-instant"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/source-survey": {
       "get": {
         "operationId": "sourceSurveyStatus",
@@ -10796,6 +10827,55 @@
           }
         }
       },
+      "InstantInfoResponse": {
+        "type": "object",
+        "properties": {
+          "canceling": {
+            "type": "boolean"
+          },
+          "delayed": {
+            "type": "boolean"
+          },
+          "distanceMeters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expectedReadyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantRiderResponse": {
+        "type": "object",
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "latitude": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
       "InvitationSetting": {
         "type": "object",
         "properties": {
@@ -11576,6 +11656,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "instant": {
+            "$ref": "#/components/schemas/InstantInfoResponse"
           },
           "lines": {
             "type": "array",

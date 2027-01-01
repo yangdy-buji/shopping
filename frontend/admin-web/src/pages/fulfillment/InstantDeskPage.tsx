@@ -69,6 +69,14 @@ export function InstantDeskPage() {
     });
   };
 
+  const stopRider = (o: InstantOrder) =>
+    modal.confirm({
+      title: t("不叫骑手了 {{no}}", { no: o.orderNo }),
+      content: t("门店自己送时用。已叫到的骑手会撤回，骑手已接单时可能要付违约金。送到后请点“记已送到”。"),
+      okText: t("不叫了"),
+      onOk: () => run(() => instantApi.stopRider(o.deliveryNo), t("已停止叫骑手")),
+    });
+
   /** 点开才取完整信息（后端记审计），不留在列表里。 */
   const showContact = async (o: InstantOrder) => {
     try {
@@ -140,6 +148,11 @@ export function InstantDeskPage() {
             </Button>
           )}
           {noRider}
+          {!busy && !!o.riderStatus && !ENDED.includes(o.riderStatus) && (
+            <Button size="small" onClick={() => stopRider(o)}>
+              {t("不叫骑手了")}
+            </Button>
+          )}
           {(!o.riderStatus || ENDED.includes(o.riderStatus)) && (
             <Button size="small" onClick={() => open("delivered")}>
               {t("记已送到")}
@@ -170,7 +183,11 @@ export function InstantDeskPage() {
             <Tag color="red">{[a?.title ?? o.attention, reason].filter(Boolean).join("：")}</Tag>
           </Tooltip>
         )}
-        {a && tab === "ATTENTION" && <Typography.Text type="secondary">{a.hint}</Typography.Text>}
+        {a && tab === "ATTENTION" && (
+          <Typography.Text type="secondary" style={{ display: "block", maxWidth: 280, whiteSpace: "normal" }}>
+            {a.hint}
+          </Typography.Text>
+        )}
       </Space>
     );
   };

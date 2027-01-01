@@ -56,6 +56,9 @@ class OrderController {
     private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews;
     private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerPickupApi> pickups;
 
+    private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerInstantApi>
+            instants;
+
     OrderController(
             BuyerOrderApi orders,
             PaymentApi payment,
@@ -65,7 +68,9 @@ class OrderController {
             org.springframework.beans.factory.ObjectProvider<com.yuanyuan.product.api.CustomerReviewApi> reviews,
             org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerFulfillmentApi>
                     fulfillment,
-            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerPickupApi> pickups) {
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerPickupApi> pickups,
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.fulfillment.api.BuyerInstantApi> instants) {
+        this.instants = instants;
         this.pickups = pickups;
         this.reviews = reviews;
         this.fulfillment = fulfillment;
@@ -85,7 +90,16 @@ class OrderController {
                 aftersales.orderProgress(d.orderNo()),
                 aftersaleEntries(d),
                 pickupOf(userId, d),
+                instantOf(userId, d),
                 !orders.marketplace(userId, d.parentOrderNo()));
+    }
+
+    /** 即时配送的进度（cn-#170）；没付款与已关闭的不给。 */
+    private InstantResponses.InstantInfoResponse instantOf(long userId, OrderDetailView d) {
+        com.yuanyuan.fulfillment.api.BuyerInstantApi api = instants.getIfAvailable();
+        return !d.instant() || api == null || d.status() == OrderStatus.WAIT_PAY || d.status() == OrderStatus.CLOSED
+                ? null
+                : InstantResponses.InstantInfoResponse.of(api.info(userId, d.orderNo()));
     }
 
     private PickupResponses.PickupInfoResponse pickupOf(long userId, OrderDetailView d) {

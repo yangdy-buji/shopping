@@ -101,6 +101,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "fulfillment:pickup:confirm-expired": t("自提：到期确认退款"),
   "fulfillment:instant:ready": t("即时配送：已备好"),
   "fulfillment:instant:redial": t("即时配送：重叫骑手"),
+  "fulfillment:instant:stop-rider": t("即时配送：不叫骑手了"),
   "fulfillment:instant:confirm-no-rider": t("即时配送：核实没有骑手"),
   "fulfillment:instant:undeliverable": t("即时配送：整单退款"),
   "fulfillment:instant:record-delivered": t("即时配送：记已送到"),

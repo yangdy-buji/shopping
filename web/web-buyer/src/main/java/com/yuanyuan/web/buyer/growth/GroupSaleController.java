@@ -71,7 +71,7 @@ class GroupSaleController {
      * @param open 还能下单；false 时页面只展示
      * @param cardImageUrl 分享卡片图（5:4）
      * @param items 第一件是主推，其余为“一起带走”：先是这期选的，再是同一个群里其他没截止的群选商品
-     * @param deliveryModes 卖家开放的配送方式 EXPRESS 快递 / PICKUP 到店自提，至少一种；提交订单时按它检查
+     * @param deliveryModes 卖家开放的配送方式 EXPRESS 快递 / PICKUP 到店自提 / INSTANT 同城即时配送，至少一种；提交订单时按它检查
      * @param pickupStore 开放自提且现在有可自提的门店时返回；为空时不要显示自提。某件商品能不能自提以结算页为准
      */
     record GroupSaleResponse(

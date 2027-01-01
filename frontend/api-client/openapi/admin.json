@@ -9701,6 +9701,30 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/stop-rider": {
+      "post": {
+        "operationId": "instantStopRider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "不叫骑手了（门店自己送）：停止再叫，已叫到的撤回（可能有违约金）",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/instant/{deliveryNo}/undeliverable": {
       "post": {
         "operationId": "instantUndeliverable",
