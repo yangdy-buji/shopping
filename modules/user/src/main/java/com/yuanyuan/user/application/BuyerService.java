@@ -265,6 +265,9 @@ class BuyerService implements BuyerApi {
     public void deleteAddress(long userId, long addressId) {
         UserAddressRow row = owned(userId, addressId);
         row.deleted = true;
+        // 删除只打标记，地图位置不留（隐私政策承诺随地址一并删除；订单里有自己的快照）
+        row.longitude = null;
+        row.latitude = null;
         boolean wasDefault = Boolean.TRUE.equals(row.isDefault);
         row.isDefault = false;
         row.updatedAt = now();
