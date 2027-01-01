@@ -431,7 +431,8 @@ class CheckoutService implements CheckoutApi {
                 r.allowedActions(),
                 r.serviceOptions(),
                 r.slotPickers(),
-                r.pickup());
+                r.pickup(),
+                r.instant());
     }
 
     static BizException conflict(CheckoutResult latest) {
@@ -510,8 +511,7 @@ class CheckoutService implements CheckoutApi {
                 || r.groups().stream().noneMatch(CheckoutApi.SplitGroupView::needsShipping)) {
             return Optional.empty();
         }
-        return Optional.of(
-                r.pickupSelected() ? CheckoutAction.SetFulfillMode.PICKUP : CheckoutAction.SetFulfillMode.DELIVERY);
+        return Optional.of(r.selectedMode());
     }
 
     @Override

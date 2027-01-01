@@ -142,4 +142,11 @@ public final class OrderSnapshots {
             java.time.LocalTime windowStart,
             java.time.LocalTime windowEnd,
             String timeZone) {}
+
+    /**
+     * 同城即时配送的下单快照（cn-#170）：从哪家门店送、算配送费用的直线距离、答应买家的送出时间。收货位置在收货地址快照里。
+     *
+     * @param readyAt 下单时预计备好、可以叫骑手的时间
+     */
+    public record InstantDelivery(long storeId, String storeName, Integer distanceMeters, java.time.Instant readyAt) {}
 }

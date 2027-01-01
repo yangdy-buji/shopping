@@ -7531,10 +7531,16 @@
           "district": {
             "type": "string"
           },
+          "latitude": {
+            "type": "string"
+          },
           "line1": {
             "type": "string"
           },
           "line2": {
+            "type": "string"
+          },
+          "longitude": {
             "type": "string"
           },
           "phone": {
@@ -9857,10 +9863,16 @@
           "isDefault": {
             "type": "boolean"
           },
+          "latitude": {
+            "type": "string"
+          },
           "line1": {
             "type": "string"
           },
           "line2": {
+            "type": "string"
+          },
+          "longitude": {
             "type": "string"
           },
           "phone": {

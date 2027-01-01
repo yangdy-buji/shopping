@@ -300,7 +300,7 @@ final class CheckoutActionHandlers {
         }
     }
 
-    /** SET_FULFILL_MODE（FULL，cn-#144）：选自提须上次计算判定可自提；切回快递保留门店与取货人。 */
+    /** SET_FULFILL_MODE（FULL，cn-#144）：选自提、即时配送须上次计算判定可用；换成别的保留自提的门店与取货人。 */
     @Component
     static class SetFulfillMode implements CheckoutActionHandler<CheckoutAction.SetFulfillMode> {
         public Class<CheckoutAction.SetFulfillMode> actionType() {
@@ -319,11 +319,15 @@ final class CheckoutActionHandlers {
                         && ctx.last().pickup().pickupOnly()) {
                     throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupOnly"));
                 }
-                return Outcome.of(
-                        old == null
-                                ? in
-                                : in.withPickup(new CheckoutSession.PickupChoice(
-                                        false, old.sellerId(), old.storeId(), old.name(), old.phone())));
+                return Outcome.of(leavePickup(in).withInstant(false));
+            }
+            if (CheckoutAction.SetFulfillMode.INSTANT.equals(a.mode())) {
+                CheckoutApi.InstantView i =
+                        ctx.last() == null ? null : ctx.last().instant();
+                if (i == null || i.reason() != null) {
+                    throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "instantUnavailable"));
+                }
+                return Outcome.of(leavePickup(in).withInstant(true));
             }
             CheckoutApi.PickupView p = ctx.last() == null ? null : ctx.last().pickup();
             boolean known = p != null
@@ -340,11 +344,21 @@ final class CheckoutActionHandlers {
                             new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "pickupUnavailable")))
                     .sellerId();
             return Outcome.of(in.withPickup(new CheckoutSession.PickupChoice(
-                    true,
-                    seller,
-                    p.store().storeId(),
-                    old == null ? null : old.name(),
-                    old == null ? null : old.phone())));
+                            true,
+                            seller,
+                            p.store().storeId(),
+                            old == null ? null : old.name(),
+                            old == null ? null : old.phone()))
+                    .withInstant(false));
+        }
+
+        /** 不再自提，门店与取货人留着。 */
+        private static Input leavePickup(Input in) {
+            CheckoutSession.PickupChoice old = in.pickup();
+            return old == null
+                    ? in
+                    : in.withPickup(new CheckoutSession.PickupChoice(
+                            false, old.sellerId(), old.storeId(), old.name(), old.phone()));
         }
     }
 

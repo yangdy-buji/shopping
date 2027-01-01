@@ -28,6 +28,11 @@ import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
 const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search", "/delay-response", "/pickup"];
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")';
 
+/** 中国站结算页放开本站定位：买家点“标上位置”时给收货地址标地图位置（即时配送，cn-#170）；其他页面与美国站仍关闭。 */
+export function permissionsPolicy(path: string, locale: string = DEFAULT_LOCALE): string {
+  return locale === "zh-CN" && startsWithAny(path, ["/checkout"]) ? PERMISSIONS_POLICY.replace("geolocation=()", "geolocation=(self)") : PERMISSIONS_POLICY;
+}
+
 /**
  * 结算与支付页额外放行的图片源（商品图）：运行时环境变量 CSP_IMG_SRC（本机为 MinIO 端口，域名方式为 static.{base}；
  * docs/runbook/domains.md）。只接受空格分隔的 http(s) 源，其他字符一律丢弃，避免注入 CSP 指令。
@@ -236,7 +241,7 @@ function applyHeaders(response: NextResponse, path: string, csp?: string) {
   response.headers.set("Strict-Transport-Security", "max-age=31536000");
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", PERMISSIONS_POLICY);
+  response.headers.set("Permissions-Policy", permissionsPolicy(path));
   response.headers.set("Content-Security-Policy", csp ?? BASE_CSP);
   if (startsWithAny(path, NO_STORE_ROUTES)) {
     response.headers.set("Cache-Control", "no-store");

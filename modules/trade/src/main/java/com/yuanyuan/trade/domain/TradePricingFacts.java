@@ -59,11 +59,50 @@ public final class TradePricingFacts {
         public static final String STOCK_SHORT = "STOCK_SHORT";
     }
 
-    /** 买家选了自提且门店仍可用：只在它的发货点分配库存；否则为空，按规则链选仓。 */
-    public Long pickupWarehouse() {
-        return pickup != null && pickup.selected() && pickup.store() != null
+    /** 同城即时配送（cn-#170）：这一单能不能送、买家选没选；没有开通的门店时为空。SplitStep 写。 */
+    public Instant instant;
+
+    /**
+     * @param store 送货的门店（不能送时为最近的一家）；已没有可用门店时为空
+     * @param reason 不能即时配送的原因：{@link com.yuanyuan.fulfillment.api.InstantApi} 的常量或本类的；能送为空
+     * @param lineKeys 造成不能送的商品行（门店不够，或不支持即时配送）
+     */
+    public record Instant(
+            com.yuanyuan.fulfillment.api.InstantApi.InstantStore store,
+            boolean selected,
+            String reason,
+            List<String> lineKeys) {
+        public static final String STORE_UNAVAILABLE = "STORE_UNAVAILABLE";
+        public static final String NO_ADDRESS = "NO_ADDRESS";
+        public static final String MULTIPLE_SELLERS = "MULTIPLE_SELLERS";
+        public static final String SERVICE_ITEMS = "SERVICE_ITEMS";
+        /** 有商品带“不支持即时配送”标签 {@code plat.no_instant}。 */
+        public static final String ITEM_EXCLUDED = "ITEM_EXCLUDED";
+
+        public static final String STOCK_SHORT = "STOCK_SHORT";
+        /** 商品金额没到起送价。 */
+        public static final String BELOW_MINIMUM = "BELOW_MINIMUM";
+
+        public static final String TOO_HEAVY = "TOO_HEAVY";
+    }
+
+    /** 买家选的从门店出货的方式 PICKUP / INSTANT，且门店仍可用；快递为空。 */
+    public String storeMethod() {
+        if (pickup != null && pickup.selected() && pickup.store() != null) {
+            return SplitPlanner.PICKUP;
+        }
+        return instant != null && instant.selected() && instant.store() != null ? SplitPlanner.INSTANT : null;
+    }
+
+    /** 选了从门店出货：只在它的发货点分配库存；否则为空，按规则链选仓。 */
+    public Long storeWarehouse() {
+        String method = storeMethod();
+        if (method == null) {
+            return null;
+        }
+        return SplitPlanner.PICKUP.equals(method)
                 ? pickup.store().warehouseId()
-                : null;
+                : instant.store().warehouseId();
     }
 
     /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */

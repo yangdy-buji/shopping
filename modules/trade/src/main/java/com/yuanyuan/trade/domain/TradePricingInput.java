@@ -33,7 +33,38 @@ public record TradePricingInput(
         Long shippingCouponId,
         Map<String, List<Long>> servicesByLine,
         Set<String> slotLineKeys,
-        CheckoutSession.PickupChoice pickup) {
+        CheckoutSession.PickupChoice pickup,
+        InstantTarget instant) {
+
+    /** 即时配送之前的构造。 */
+    public TradePricingInput(
+            ReceiverSnapshot receiver,
+            Map<String, String> shippingByGroup,
+            String promoCode,
+            String deviceId,
+            String clientIp,
+            TaxReuse reusableTax,
+            CouponMode couponMode,
+            Long itemCouponId,
+            Long shippingCouponId,
+            Map<String, List<Long>> servicesByLine,
+            Set<String> slotLineKeys,
+            CheckoutSession.PickupChoice pickup) {
+        this(
+                receiver,
+                shippingByGroup,
+                promoCode,
+                deviceId,
+                clientIp,
+                reusableTax,
+                couponMode,
+                itemCouponId,
+                shippingCouponId,
+                servicesByLine,
+                slotLineKeys,
+                pickup,
+                null);
+    }
 
     /** 门店自提之前的构造。 */
     public TradePricingInput(
@@ -107,6 +138,16 @@ public record TradePricingInput(
     public static TradePricingInput empty() {
         return new TradePricingInput(null, Map.of(), null, null, null, null);
     }
+
+    /**
+     * 即时配送要送到哪（cn-#170）。单独带而不取 receiver：选了自提时 receiver 是门店，仍要告诉买家改成即时配送行不行。
+     *
+     * @param selected 买家选了即时配送
+     * @param address 有收货地址
+     * @param longitude 地址的地图位置（gcj02），没标为空
+     */
+    public record InstantTarget(
+            boolean selected, boolean address, java.math.BigDecimal longitude, java.math.BigDecimal latitude) {}
 
     /** @param inputDigest 收货地址 + 应税行金额 + 分组发货地的摘要 */
     public record TaxReuse(String inputDigest, TaxResult result) {}

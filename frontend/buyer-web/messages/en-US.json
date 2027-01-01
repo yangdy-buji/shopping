@@ -1682,6 +1682,14 @@
       "contactName": "Picked up by",
       "contactPhone": "Mobile number",
       "phoneInvalid": "Enter a valid mobile number",
+      "instant": "Local delivery",
+      "instantFee": "Delivery <money></money>, about {km} km from the store",
+      "instantReadyAt": "Order now, leaves the store around {time}",
+      "instantMin": "Minimum order <money></money>",
+      "locate": "I’m at this address. Mark it on the map",
+      "locateHint": "We read your location once, only after you tap, and save it to this address to work out the distance and guide the courier.",
+      "locateInaccurate": "Your location isn’t precise enough. Try on a phone, or choose another option.",
+      "locateFailed": "We couldn’t get your location. Allow location access and try again, or choose another option.",
       "contactHint": "The staff may ask for the last 4 digits of this number at pickup."
     },
     "checkoutView": {

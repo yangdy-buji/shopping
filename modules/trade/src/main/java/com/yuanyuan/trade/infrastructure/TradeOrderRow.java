@@ -35,6 +35,9 @@ public class TradeOrderRow {
     public String shipMode;
     public Long pickupStoreId;
     public String pickupStoreName;
+    /** 同城即时配送（cn-#170）：{@code OrderSnapshots.InstantDelivery}；其他配送方式为空。 */
+    public String instantSnapshot;
+
     public String shippingMethod;
     public String status;
     public String flowCode;

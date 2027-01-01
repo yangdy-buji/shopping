@@ -150,7 +150,8 @@ public class CheckoutPageAssembler {
                 r.allowedActions(),
                 r.serviceOptions(),
                 r.slotPickers(),
-                r.pickup());
+                r.pickup(),
+                r.instant());
     }
 
     /** 文案 key 按 Locale 解析（TRADE_SUBMIT_BLOCKED 的 details.reasonKey 等），缺 key 用 fallback。 */
@@ -236,38 +237,67 @@ public class CheckoutPageAssembler {
         }
 
         public boolean applies(CheckoutApi.CheckoutResult r, PageContext ctx) {
-            return r.pickup() != null;
+            return r.pickup() != null || r.instant() != null;
         }
 
+        /** 没有自提门店、只有即时配送时，自提相关的键不下发（pickupAvailable = false）。 */
         public List<PageView.Component> provide(CheckoutApi.CheckoutResult r, PageContext ctx) {
             CheckoutApi.PickupView p = r.pickup();
             Map<String, Object> d = new LinkedHashMap<>();
-            d.put("mode", p.selected() ? "PICKUP" : "DELIVERY");
-            d.put("pickupAvailable", p.reason() == null);
+            d.put("mode", r.selectedMode());
+            d.put("pickupAvailable", p != null && p.reason() == null);
+            if (p != null) {
+                pickup(d, p, ctx);
+            }
+            if (r.instant() != null) {
+                d.put("instant", instant(r.instant(), ctx));
+            }
+            List<PageView.ComponentAction> acts =
+                    new ArrayList<>(actions(r.allowedActions(), "fulfillMode", null, "SET_FULFILL_MODE"));
+            acts.addAll(actions(r.allowedActions(), "pickupContact", null, "SET_PICKUP_CONTACT"));
+            return List.of(component("fulfillMode", "fulfillMode", d, acts));
+        }
+
+        private void pickup(Map<String, Object> d, CheckoutApi.PickupView p, PageContext ctx) {
             d.put("pickupOnly", p.pickupOnly());
             d.put("reasonCode", p.reason());
             d.put(
                     "reason",
-                    p.reason() == null
-                            ? null
-                            : i18n.text(
-                                    (p.pickupOnly()
-                                                    ? "price.warning.PICKUP_ONLY."
-                                                    : "price.warning.PICKUP_UNAVAILABLE.")
-                                            + p.reason(),
-                                    List.of(),
-                                    null,
-                                    ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale())));
+                    reason(
+                            p.pickupOnly() ? "price.warning.PICKUP_ONLY." : "price.warning.PICKUP_UNAVAILABLE.",
+                            p.reason(),
+                            ctx));
             d.put("shortLineKeys", p.shortLineKeys());
             d.put("selfService", p.selfService());
             d.put("contactName", p.contactName());
             d.put("contactPhone", p.contactPhone());
             d.put("requiredTerms", p.selected() ? List.of(CheckoutApi.PICKUP_TERMS) : List.of());
             d.put("store", store(p.store()));
-            List<PageView.ComponentAction> acts =
-                    new ArrayList<>(actions(r.allowedActions(), "fulfillMode", null, "SET_FULFILL_MODE"));
-            acts.addAll(actions(r.allowedActions(), "pickupContact", null, "SET_PICKUP_CONTACT"));
-            return List.of(component("fulfillMode", "fulfillMode", d, acts));
+        }
+
+        /** 同城即时配送（cn-#170）：不能送也下发，页面置灰并写原因。 */
+        private Map<String, Object> instant(CheckoutApi.InstantView i, PageContext ctx) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("available", i.reason() == null);
+            m.put("reasonCode", i.reason());
+            m.put("reason", reason("price.warning.INSTANT_UNAVAILABLE.", i.reason(), ctx));
+            m.put("lineKeys", i.lineKeys());
+            m.put("storeName", i.storeName());
+            m.put("distanceMeters", i.distanceMeters());
+            m.put("fee", money(i.fee()));
+            m.put("minAmount", money(i.minAmount()));
+            m.put("readyAt", i.readyAt() == null ? null : i.readyAt().toString());
+            return m;
+        }
+
+        private String reason(String prefix, String code, PageContext ctx) {
+            return code == null
+                    ? null
+                    : i18n.text(
+                            prefix + code,
+                            List.of(),
+                            null,
+                            ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale()));
         }
 
         private static Map<String, Object> store(com.yuanyuan.fulfillment.api.PickupApi.PickupStore s) {

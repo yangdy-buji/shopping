@@ -231,6 +231,8 @@ class BuyerService implements BuyerApi {
         row.city = a.city();
         row.district = a.district();
         row.regionCode = a.regionCode();
+        row.longitude = a.longitude();
+        row.latitude = a.latitude();
         row.addressLine1 = a.line1();
         row.addressLine2 = a.line2();
         row.postalCode = a.postalCode();
@@ -384,6 +386,9 @@ class BuyerService implements BuyerApi {
         if (path == null || !path.leaf() || !path.enabled()) {
             fields.put("regionCode", text("user.address.cn.region", "Select a province, city and district."));
         }
+        if (!ChinaAddressRules.validLocation(a.longitude(), a.latitude())) {
+            fields.put("location", text("user.address.cn.location", "Pick the map location again."));
+        }
         if (!fields.isEmpty()) {
             throw invalid(fields);
         }
@@ -397,7 +402,9 @@ class BuyerService implements BuyerApi {
                 a.line2(),
                 blank(a.postalCode()) ? null : a.postalCode(),
                 path.district(),
-                path.code());
+                path.code(),
+                a.longitude(),
+                a.latitude());
     }
 
     /** 超过 user_address 列长时报字段错误（cn-#75）；不拦会在写库时报数据过长，返回 500。 */
@@ -493,7 +500,9 @@ class BuyerService implements BuyerApi {
                     blank(a.line2()) ? null : a.line2().trim(),
                     trim(a.postalCode()),
                     trim(a.district()),
-                    trim(a.regionCode()));
+                    trim(a.regionCode()),
+                    ChinaAddressRules.coordinate(a.longitude()),
+                    ChinaAddressRules.coordinate(a.latitude()));
         }
         // 美国地址：区县与区划代码一律为空
         return new Address(
@@ -540,7 +549,9 @@ class BuyerService implements BuyerApi {
                 r.addressLine2,
                 r.postalCode,
                 r.district,
-                r.regionCode);
+                r.regionCode,
+                r.longitude,
+                r.latitude);
     }
 
     private static AddressView view(UserAddressRow r) {

@@ -1,5 +1,7 @@
 package com.yuanyuan.user.domain;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.regex.Pattern;
 
 /**
@@ -45,5 +47,22 @@ public final class ChinaAddressRules {
 
     public static boolean validRegionCode(String regionCode) {
         return regionCode != null && REGION_CODE.matcher(regionCode).matches();
+    }
+
+    /** 坐标存 6 位小数（约 0.1 米），多余的位数没有意义。 */
+    public static BigDecimal coordinate(BigDecimal v) {
+        return v == null ? null : v.setScale(6, RoundingMode.HALF_UP);
+    }
+
+    /** 地图位置选填；填了须成对且落在中国范围内（经纬度填反也会被拦下）。与门店坐标同一口径。 */
+    public static boolean validLocation(BigDecimal longitude, BigDecimal latitude) {
+        if (longitude == null && latitude == null) {
+            return true;
+        }
+        return longitude != null && latitude != null && between(longitude, 73, 136) && between(latitude, 3, 54);
+    }
+
+    private static boolean between(BigDecimal v, int min, int max) {
+        return v.compareTo(BigDecimal.valueOf(min)) >= 0 && v.compareTo(BigDecimal.valueOf(max)) <= 0;
     }
 }

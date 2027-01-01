@@ -47,6 +47,7 @@ public class SplitStep implements PriceStep {
 
     private final SysConfig config;
     private final PickupApi pickups;
+    private final InstantEligibility instants;
     private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
 
     SplitStep(
@@ -54,7 +55,9 @@ public class SplitStep implements PriceStep {
             FulfillmentApi fulfillment,
             SysConfig config,
             com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions,
-            PickupApi pickups) {
+            PickupApi pickups,
+            InstantEligibility instants) {
+        this.instants = instants;
         this.pickups = pickups;
         this.extensions = extensions;
         this.stock = stock;
@@ -100,24 +103,29 @@ public class SplitStep implements PriceStep {
         } else if (facts.pickup != null && facts.pickup.selected() && facts.pickup.reason() != null) {
             ctx.warn(PriceWarnings.variant(PriceWarnings.PICKUP_UNAVAILABLE, null, facts.pickup.reason()));
         }
+        // 只能自提的商品不出现即时配送
+        facts.instant = facts.pickupOnlyLines.isEmpty() ? instants.check(ctx, physicalBySeller) : null;
+        if (facts.instant != null && facts.instant.selected() && facts.instant.reason() != null) {
+            ctx.warn(PriceWarnings.variant(PriceWarnings.INSTANT_UNAVAILABLE, null, facts.instant.reason()));
+        }
         String zip = ctx.shipTo() == null ? null : ctx.shipTo().zip();
         for (Map.Entry<Long, List<PriceLine>> e : physicalBySeller.entrySet()) {
             List<StockApi.PreviewLine> lines = new ArrayList<>();
             for (PriceLine l : e.getValue()) {
                 lines.add(previewLine(ctx, l));
             }
-            StockApi.PreviewSourcingResult r = stock.previewSourcing(new StockApi.PreviewSourcingQuery(
-                    e.getKey(), zip, lines, regionCode(ctx), facts.pickupWarehouse()));
+            StockApi.PreviewSourcingResult r = stock.previewSourcing(
+                    new StockApi.PreviewSourcingQuery(e.getKey(), zip, lines, regionCode(ctx), facts.storeWarehouse()));
             r.warehouses().forEach(w -> facts.warehouses.put(w.id(), w));
             facts.lowStock |= r.lowStock();
             // 预分配与请求行按位置一一对应，按行（lineKey）记录：同一 offer 出现在多行时可能分到不同仓（iteration-4 #280）
             recordPreview(facts, e.getValue(), r);
             for (PriceLine l : e.getValue()) {
                 // 只对 GOODS 行告警：赠品不可配送按“赠品送完即止”处理，不阻断主商品
-                // 自提缺货已由 PICKUP_UNAVAILABLE 说明，不再说“无法配送到此地址”
+                // 自提、即时配送缺货已由 PICKUP_UNAVAILABLE / INSTANT_UNAVAILABLE 说明，不再说“无法配送到此地址”
                 if (facts.previewWarehouse.get(l.lineKey()) == null
                         && l.itemType() == ItemType.GOODS
-                        && facts.pickupWarehouse() == null
+                        && facts.storeWarehouse() == null
                         && !facts.pickupOnlyLines.contains(l.lineKey())) {
                     ctx.warn(PriceWarnings.of(PriceWarnings.UNDELIVERABLE, l.lineKey()));
                 }
@@ -133,11 +141,11 @@ public class SplitStep implements PriceStep {
             boolean physical = g.fulfillmentType() == FulfillmentType.PHYSICAL;
             // 服务方配送的分组没有配送方式可选、不估算承运时效（日期由买家选的时段决定）
             boolean provider = g.lineKeys().stream().anyMatch(facts.providerDelivery::containsKey);
-            // 自提也一样：运费为 0，何时能取看门店的预计备好时间
-            boolean pickup = SplitPlanner.PICKUP.equals(g.shippingMethod());
+            // 从门店出货（自提、即时配送）也一样：何时能取、能送看门店的预计备好时间
+            boolean fromStore = SplitPlanner.fromStore(g.shippingMethod());
             facts.shippingOptions.put(
-                    g.groupKey(), physical && !provider && !pickup ? SplitPlanner.physicalMethods() : List.of());
-            if (!provider && !pickup) {
+                    g.groupKey(), physical && !provider && !fromStore ? SplitPlanner.physicalMethods() : List.of());
+            if (!provider && !fromStore) {
                 estimate(fulfillment, ctx, facts, g);
             }
         }
@@ -268,7 +276,7 @@ public class SplitStep implements PriceStep {
                     w == null ? null : w.state(),
                     facts.providerDelivery.containsKey(l.lineKey()),
                     l.itemType() != ItemType.GOODS ? null : com.yuanyuan.trade.domain.LineAttrs.splitTag(extensions, o),
-                    facts.pickupWarehouse() != null));
+                    facts.storeMethod()));
         }
         return splitLines;
     }

@@ -1,5 +1,6 @@
 package com.yuanyuan.user.api;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,9 @@ public interface BuyerApi {
     /**
      * 收货地址。美国站：region 为州代码，district / regionCode 为空。中国站（设计 §5.5，变更 cn-#6、cn-#24）：region 为省级名称、city 为
      * 地级名称、district 为区县名称，regionCode 为区县级 6 位行政区划代码（三级名称以 geo_region 为准）。原 8 参构造器保留。
+     *
+     * @param longitude 买家标的地图位置（gcj02，中国站选填，cn-#170）：同城即时配送按它算距离；每次保存以传入的为准，不传即清除
+     * @param latitude 同上，与经度成对
      */
     record Address(
             String receiverName,
@@ -53,7 +57,36 @@ public interface BuyerApi {
             String line2,
             String postalCode,
             String district,
-            String regionCode) {
+            String regionCode,
+            BigDecimal longitude,
+            BigDecimal latitude) {
+
+        /** 没有地图位置的地址。 */
+        public Address(
+                String receiverName,
+                String phone,
+                String country,
+                String region,
+                String city,
+                String line1,
+                String line2,
+                String postalCode,
+                String district,
+                String regionCode) {
+            this(
+                    receiverName,
+                    phone,
+                    country,
+                    region,
+                    city,
+                    line1,
+                    line2,
+                    postalCode,
+                    district,
+                    regionCode,
+                    null,
+                    null);
+        }
 
         /** 美国地址的形状：区县与区划代码为空。 */
         public Address(

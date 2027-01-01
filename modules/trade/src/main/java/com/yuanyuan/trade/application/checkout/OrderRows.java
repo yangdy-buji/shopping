@@ -14,6 +14,7 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.BuiltinFlow;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.OfferDisplay;
+import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.domain.SplitPlanner;
 import com.yuanyuan.trade.domain.TradePriceContext;
@@ -238,6 +239,12 @@ final class OrderRows {
             o.shipMode = "PICKUP";
             o.pickupStoreId = ctx.facts().pickup.store().storeId();
             o.pickupStoreName = ctx.facts().pickup.store().name();
+        }
+        if (SplitPlanner.INSTANT.equals(g.shippingMethod())) {
+            var i = ctx.facts().instant.store();
+            o.shipMode = SplitPlanner.INSTANT;
+            o.instantSnapshot = TradeJson.write(
+                    new OrderSnapshots.InstantDelivery(i.storeId(), i.name(), i.distanceMeters(), i.readyAt()));
         }
         boolean hasInstall = g.lineKeys().stream()
                 .map(k -> ctx.line(k).orElse(null))

@@ -874,6 +874,26 @@ class CnSiteIntegrationTest {
         BuyerApi.AddressSnapshot snapshot = buyers.addressForOrder(990_001L, saved.id());
         assertThat(snapshot.address().regionCode()).isEqualTo("330106");
         assertThat(snapshot.normalizedHash()).isNotBlank();
+
+        // 地图位置（cn-#170）：存 6 位小数；编辑时不带就清掉；只给一半或落在国外被拒
+        long located = addressAt(990_001L, "120.1234567", "30.25");
+        BuyerApi.Address at = buyers.addressForOrder(990_001L, located).address();
+        assertThat(at.longitude() + "," + at.latitude()).isEqualTo("120.123457,30.250000");
+        buyers.saveAddress(
+                990_001L,
+                new BuyerApi.SaveAddressCommand(
+                        located,
+                        new BuyerApi.Address(
+                                "王五", "13800975012", "CN", null, null, "文三路 9 号", null, null, null, "330106"),
+                        true,
+                        false,
+                        null));
+        assertThat(buyers.addressForOrder(990_001L, located).address().longitude())
+                .isNull();
+        assertThatThrownBy(() -> addressAt(990_001L, "120.1", null))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(String.valueOf(e.details())).contains("location"));
     }
 
     /** 手机号注册（§5.9 第 1 条，cn-#12、cn-#27、cn-#97）：短信经阿里云短信接入包发出；登录短信不发给未注册的手机号；邮箱验证码在中国站被拒。 */
@@ -4553,24 +4573,20 @@ class CnSiteIntegrationTest {
                     List.of(new com.yuanyuan.merchant.api.OpeningHours.Range(
                             java.time.LocalTime.of(9, 0), java.time.LocalTime.of(21, 0))));
         }
-        var store = merchants.saveStore(storeCommand(
+        var pickupSettings = new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
+                new com.yuanyuan.merchant.api.OpeningHours(week, java.util.Set.of()),
+                null,
+                storeWarehouse,
+                true,
+                true,
+                30,
                 null,
                 null,
-                "0571-3",
-                new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
-                        new com.yuanyuan.merchant.api.OpeningHours(week, java.util.Set.of()),
-                        null,
-                        storeWarehouse,
-                        true,
-                        true,
-                        30,
-                        null,
-                        null,
-                        null,
-                        new com.yuanyuan.merchant.api.MerchantApi.StorePlace(
-                                new java.math.BigDecimal("119.978"),
-                                new java.math.BigDecimal("30.247"),
-                                List.of("product/2026/12/9.jpg")))));
+                null,
+                new com.yuanyuan.merchant.api.MerchantApi.StorePlace(
+                        new java.math.BigDecimal("119.978"),
+                        new java.math.BigDecimal("30.247"),
+                        List.of("product/2026/12/9.jpg")));
 
         java.util.function.IntFunction<com.yuanyuan.trade.api.CheckoutApi.CheckoutResult> buy =
                 n -> checkout.createSession(new com.yuanyuan.trade.api.CheckoutApi.CreateSessionCommand(
@@ -4589,6 +4605,8 @@ class CnSiteIntegrationTest {
                         com.yuanyuan.trade.api.CheckoutApi.CheckoutResult>
                 act = (r, a) -> checkout.applyActions(new com.yuanyuan.trade.api.CheckoutApi.ApplyActionsCommand(
                 user, r.sid(), r.version(), List.of(a), 1, "dev-pickup", "127.0.0.1"));
+        var first = instantCheckoutChargesByDistance(user, merchants, pickupSettings, checkout, buy, act);
+        var store = merchants.saveStore(storeCommand(first.id(), first.version(), "0571-3", pickupSettings));
         var toPickup = new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("PICKUP", store.id());
 
         assertThat(buy.apply(1).pickup()).as("flag off").isNull();
@@ -4688,7 +4706,7 @@ class CnSiteIntegrationTest {
                     .isInstanceOfSatisfying(
                             com.yuanyuan.common.BizException.class,
                             e -> assertThat(e.code()).isIn("TRADE_SUBMIT_BLOCKED", "TRADE_PRICE_CHANGED"));
-            assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE user_id = :u")
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM trade_order WHERE user_id = :u AND ship_mode = 'PICKUP'")
                             .param("u", user)
                             .query(Long.class)
                             .single())
@@ -5853,6 +5871,177 @@ class CnSiteIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(gone ? 0L : 1L));
+    }
+
+    /**
+     * 同城即时配送结算与落单（cn-#170）：总开关关时不出现；地址没标位置、太远、没到起送价时写原因且不能选；选了以后收门店按距离定的配送费、
+     * 只在门店发货点锁库存；落单记门店与距离。测完门店即时配送关掉，订单取消、地址删除，不影响后面的自提检查。
+     */
+    private com.yuanyuan.merchant.api.MerchantApi.StoreView instantCheckoutChargesByDistance(
+            long user,
+            com.yuanyuan.merchant.api.MerchantApi merchants,
+            com.yuanyuan.merchant.api.MerchantApi.PickupSettings p,
+            com.yuanyuan.trade.api.CheckoutApi checkout,
+            java.util.function.IntFunction<com.yuanyuan.trade.api.CheckoutApi.CheckoutResult> buy,
+            java.util.function.BiFunction<
+                            com.yuanyuan.trade.api.CheckoutApi.CheckoutResult,
+                            com.yuanyuan.trade.api.CheckoutAction,
+                            com.yuanyuan.trade.api.CheckoutApi.CheckoutResult>
+                    act) {
+        // 全天营业，备货 1 分钟：不受跑测试的时刻影响
+        Map<java.time.DayOfWeek, List<com.yuanyuan.merchant.api.OpeningHours.Range>> allDay =
+                new java.util.EnumMap<>(java.time.DayOfWeek.class);
+        for (var d : java.time.DayOfWeek.values()) {
+            allDay.put(
+                    d,
+                    List.of(new com.yuanyuan.merchant.api.OpeningHours.Range(
+                            java.time.LocalTime.MIN, java.time.LocalTime.MAX)));
+        }
+        var open = new com.yuanyuan.merchant.api.MerchantApi.PickupSettings(
+                new com.yuanyuan.merchant.api.OpeningHours(allDay, java.util.Set.of()),
+                null,
+                p.warehouseId(),
+                true,
+                true,
+                30,
+                null,
+                null,
+                null,
+                p.place());
+        java.util.function.BiFunction<
+                        com.yuanyuan.merchant.api.MerchantApi.StoreView,
+                        com.yuanyuan.merchant.api.MerchantApi.InstantSettings,
+                        com.yuanyuan.merchant.api.MerchantApi.StoreView>
+                save = (old, i) -> {
+                    var c = storeCommand(
+                            old == null ? null : old.id(), old == null ? null : old.version(), "0571-3", open);
+                    return merchants.saveStore(new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(
+                            c.id(),
+                            c.sellerId(),
+                            c.name(),
+                            c.address(),
+                            c.city(),
+                            c.state(),
+                            c.zip(),
+                            c.timezone(),
+                            c.status(),
+                            c.expectedVersion(),
+                            c.district(),
+                            c.regionCode(),
+                            c.phone(),
+                            c.pickup(),
+                            i));
+                };
+        var tiers = List.of(
+                new com.yuanyuan.merchant.api.MerchantApi.InstantTier(3000, cny("5")),
+                new com.yuanyuan.merchant.api.MerchantApi.InstantTier(8000, cny("8")));
+        var store = save.apply(
+                null, new com.yuanyuan.merchant.api.MerchantApi.InstantSettings(true, tiers, cny("9999"), 1));
+        var toInstant = new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("INSTANT", null);
+
+        assertThat(buy.apply(1).instant()).as("flag off").isNull();
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'fulfillment.instant'")
+                .update();
+        featureFlags.invalidate();
+        List<Long> addresses = new java.util.ArrayList<>();
+        try {
+            assertThat(buy.apply(1).instant().reason()).isEqualTo("NO_ADDRESS");
+            addresses.add(addressAt(user, null, null));
+            var noPoint = buy.apply(1);
+            assertThat(noPoint.instant().reason()).isEqualTo("NO_LOCATION");
+            assertThatThrownBy(() -> act.apply(noPoint, toInstant))
+                    .isInstanceOfSatisfying(
+                            com.yuanyuan.common.BizException.class,
+                            e -> assertThat(e.code()).isEqualTo("CHECKOUT_ACTION_INVALID"));
+            addresses.add(addressAt(user, "120.200", "30.247"));
+            long far = addresses.getLast();
+            assertThat(buy.apply(1).instant().reason()).isEqualTo("OUT_OF_RANGE");
+            // 往北约 4 公里：第二档
+            addresses.add(addressAt(user, "119.978", "30.283"));
+            assertThat(buy.apply(1).instant().reason()).isEqualTo("BELOW_MINIMUM");
+            store = save.apply(store, new com.yuanyuan.merchant.api.MerchantApi.InstantSettings(true, tiers, null, 1));
+            assertThat(buy.apply(2).instant().reason()).isEqualTo("STOCK_SHORT");
+
+            var express = buy.apply(1);
+            assertThat(express.instant().selected()).isFalse();
+            assertThat(express.instant().distanceMeters()).isBetween(3900, 4100);
+            var chosen = act.apply(express, toInstant);
+            assertThat(chosen.groups()).singleElement().satisfies(g -> {
+                assertThat(g.shippingMethod()).isEqualTo("INSTANT");
+                assertThat(g.shippingMethodOptions()).isEmpty();
+            });
+            assertThat(chosen.price().freight()).isEqualTo(cny("8.00"));
+            assertThat(chosen.warnings()).noneMatch(com.yuanyuan.pricing.core.PriceWarning::blocking);
+            assertThat(checkout.fulfillMode(user, chosen.sid())).contains("INSTANT");
+
+            // 选好后换成太远的地址：阻断，不悄悄改成快递；切回快递照常
+            var moved = act.apply(chosen, new com.yuanyuan.trade.api.CheckoutAction.SetAddress(far, null));
+            assertThat(moved.instant().reason()).isEqualTo("OUT_OF_RANGE");
+            assertThat(moved.warnings()).anyMatch(w -> w.code().equals("INSTANT_UNAVAILABLE") && w.blocking());
+            assertThat(act.apply(moved, new com.yuanyuan.trade.api.CheckoutAction.SetFulfillMode("DELIVERY", null))
+                            .groups()
+                            .getFirst()
+                            .shippingMethod())
+                    .isEqualTo("STANDARD");
+
+            var ready = act.apply(buy.apply(1), toInstant);
+            var placed = checkout.submit(new com.yuanyuan.trade.api.CheckoutApi.SubmitOrderCommand(
+                    user,
+                    ready.sid(),
+                    ready.version(),
+                    ready.submitToken(),
+                    ready.price().payAmount(),
+                    List.of(),
+                    null,
+                    false,
+                    null,
+                    "dev-pickup",
+                    "127.0.0.1",
+                    null));
+            Map<String, Object> row = jdbc.sql("SELECT order_no, ship_mode, warehouse_id, pickup_store_id,"
+                            + " instant_snapshot, receiver_snapshot FROM trade_order WHERE parent_order_no = :p")
+                    .param("p", placed.parentOrderNo())
+                    .query()
+                    .singleRow();
+            assertThat(row)
+                    .containsEntry("ship_mode", "INSTANT")
+                    .containsEntry("warehouse_id", p.warehouseId())
+                    .containsEntry("pickup_store_id", null);
+            assertThat(String.valueOf(row.get("instant_snapshot"))).contains("余杭店", "distanceMeters");
+            assertThat(String.valueOf(row.get("receiver_snapshot"))).contains("30.283");
+            buyerOrders.cancel(user, String.valueOf(row.get("order_no")), null);
+        } finally {
+            jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.instant'")
+                    .update();
+            featureFlags.invalidate();
+        }
+        addresses.forEach(a -> buyers.deleteAddress(user, a));
+        return save.apply(store, com.yuanyuan.merchant.api.MerchantApi.InstantSettings.OFF);
+    }
+
+    /** 新建并设为默认地址；坐标为空表示没标地图位置。 */
+    private long addressAt(long user, String longitude, String latitude) {
+        return buyers.saveAddress(
+                        user,
+                        new BuyerApi.SaveAddressCommand(
+                                null,
+                                new BuyerApi.Address(
+                                        "王五",
+                                        "13800975012",
+                                        "CN",
+                                        null,
+                                        null,
+                                        "文一西路 2 号",
+                                        null,
+                                        null,
+                                        null,
+                                        "330110",
+                                        longitude == null ? null : new java.math.BigDecimal(longitude),
+                                        latitude == null ? null : new java.math.BigDecimal(latitude)),
+                                true,
+                                true,
+                                null))
+                .id();
     }
 
     private long pickupOffer(

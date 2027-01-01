@@ -35,9 +35,17 @@ public final class SplitPlanner {
     /** 到店自提（cn-#144）：不是运费模板的服务级别，由会话里的自提选择决定，不能经 SET_SHIPPING 选。 */
     public static final String PICKUP = "PICKUP";
 
+    /** 同城即时配送（cn-#170）：同自提，由会话选择决定，不能经 SET_SHIPPING 选。 */
+    public static final String INSTANT = "INSTANT";
+
     public static final List<String> PHYSICAL_METHODS = List.of(STANDARD, EXPEDITED);
 
     private SplitPlanner() {}
+
+    /** 从门店出货的配送方式（自提、即时配送）：不查运费模板、不按快递估算送达，也没有别的配送方式可选。 */
+    public static boolean fromStore(String shippingMethod) {
+        return PICKUP.equals(shippingMethod) || INSTANT.equals(shippingMethod);
+    }
 
     /** 当前站点实物分组可选的配送方式：中国站只有标准配送（cn-#136），其他站点标准与加急。 */
     public static List<String> physicalMethods() {
@@ -51,6 +59,7 @@ public final class SplitPlanner {
     /**
      * @param warehouseId 实物行的发货仓（预演或实际分配；不可配送为空）
      * @param deliveryBy PLATFORM / SELLER；虚拟行为空
+     * @param storeMethod 买家选了从门店出货时为 {@link #PICKUP} / {@link #INSTANT}，快递为空
      */
     public record SplitLine(
             String lineKey,
@@ -64,7 +73,7 @@ public final class SplitPlanner {
             String shipFromState,
             boolean providerDelivery,
             String splitTag,
-            boolean pickup) {
+            String storeMethod) {
 
         /** 快递的构造。 */
         public SplitLine(
@@ -91,7 +100,7 @@ public final class SplitPlanner {
                     shipFromState,
                     providerDelivery,
                     splitTag,
-                    false);
+                    null);
         }
 
         /** 不含按标签分组的构造。 */
@@ -208,8 +217,8 @@ public final class SplitPlanner {
             // 配送方式按分组选择而不是按商品（06-交易“拆单”配送方式）；只有实物分组有配送方式
             if (r.physical()) {
                 String chosen = shippingByGroup == null ? null : shippingByGroup.get(e.getKey());
-                method = r.pickup()
-                        ? PICKUP
+                method = r.storeMethod() != null
+                        ? r.storeMethod()
                         : chosen != null && physicalMethods().contains(chosen) ? chosen : STANDARD;
             }
             groups.add(new SplitGroup(
@@ -239,8 +248,8 @@ public final class SplitPlanner {
                 + (l.providerDelivery() ? "|SM=PROVIDER_DELIVERY" : "")
                 // 按标签分组（大件单独成组，专题“模型扩展与打标”§6）：只有命中才追加，普通订单的 groupKey 不变
                 + (l.physical() && l.splitTag() != null ? "|TAG=" + l.splitTag() : "")
-                // 到店自提与快递是两张子单（cn-#144）
-                + (l.physical() && l.pickup() ? "|SM=PICKUP" : "");
+                // 到店自提、即时配送与快递是不同的子单（cn-#144、cn-#170）
+                + (l.physical() && l.storeMethod() != null ? "|SM=" + l.storeMethod() : "");
         return "G" + Hashes.sha256Hex(dims).substring(0, 12);
     }
 

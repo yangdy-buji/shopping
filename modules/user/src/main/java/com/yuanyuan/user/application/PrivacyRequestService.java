@@ -211,7 +211,7 @@ class PrivacyRequestService implements PrivacyRequestApi {
                 instant(u.lastLoginAt));
         List<ExportAddress> addresses = jdbc.sql("""
                         SELECT receiver_name, phone, address_line1, address_line2, city, region, postal_code, country,
-                               is_default = 1 AS is_default
+                               longitude, latitude, is_default = 1 AS is_default
                           FROM user_address WHERE user_id = :id AND deleted = 0 ORDER BY id""")
                 .param("id", userId)
                 .query((rs, i) -> new ExportAddress(
@@ -223,7 +223,9 @@ class PrivacyRequestService implements PrivacyRequestApi {
                         rs.getString("region"),
                         rs.getString("postal_code"),
                         rs.getString("country"),
-                        rs.getBoolean("is_default")))
+                        rs.getBoolean("is_default"),
+                        rs.getString("longitude"),
+                        rs.getString("latitude")))
                 .list();
         List<ExportConsent> consents = jdbc.sql("""
                         SELECT purpose, status, source, text_version, created_at FROM consent_record

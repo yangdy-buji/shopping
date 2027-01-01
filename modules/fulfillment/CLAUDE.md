@@ -250,6 +250,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 测试 `ShippingCostsTest`；app `CnSiteIntegrationTest` 顺丰段
 
 ## 门店自提（变更 cn-#144）
+- `api/InstantApi`（`application/InstantStores`，cn-#170）：能即时配送的门店、直线距离与配送费；总开关 `fulfillment.instant` 缺省关，没配服务商凭证时也为空。营业时间、发货点、坐标与自提共用，不要求开通自提
 - `api/PickupApi`（`application/PickupStores`）：可自提门店、发货点与预计备好时间；总开关 `fulfillment.pickup` 缺省关、只在中国站。库存够不够由交易按发货点预演
 - `application/StorePlaces`（cn-#151）：门店坐标与照片地址，结算页与订单页共用；标签 `PickupLabel.selfService` 决定印不印“用微信扫一扫”
 - `api/PickupDeskApi`（`application/PickupDesk`，表 `pickup_order`，迁移 V202612229943）：备好、无法备货、查码、交货、补记、延长、补打标签、到期确认。每张 `ship_mode = PICKUP` 的发货单一行，状态只看 `delivery_order.status`（PENDING_PICKUP_PREP → READY_FOR_PICKUP → DELIVERED）

@@ -66,7 +66,7 @@ public interface CheckoutApi {
     /** 会话里有没有平台入驻商家的商品；有的话只能用能把货款给到商家的支付方式（iteration-5 #1071）。 */
     boolean marketplace(long userId, String sid);
 
-    /** 会话现在选的配送方式：PICKUP 自提、DELIVERY 快递；会话不存在（过期或已提交）或没有要配送的商品时为空。只读，不重算。 */
+    /** 会话现在选的配送方式：PICKUP 自提、INSTANT 同城即时配送、DELIVERY 快递；会话不存在（过期或已提交）或没有要配送的商品时为空。只读，不重算。 */
     Optional<String> fulfillMode(long userId, String sid);
 
     /**
@@ -141,7 +141,52 @@ public interface CheckoutApi {
             List<ActionPermission> allowedActions,
             List<CheckoutServiceOption> serviceOptions,
             List<SlotPickerView> slotPickers,
-            PickupView pickup) {
+            PickupView pickup,
+            InstantView instant) {
+
+        /** 即时配送之前的构造。 */
+        public CheckoutResult(
+                String sid,
+                CheckoutSource source,
+                long version,
+                Instant expireAt,
+                String submitToken,
+                Long addressId,
+                ReceiverSnapshot shipTo,
+                List<SplitGroupView> groups,
+                PriceBreakdownView price,
+                List<CouponOptionView> couponOptions,
+                List<PromoCodeView> promoCodes,
+                List<PriceWarning> warnings,
+                RiskChallenge riskChallenge,
+                long requestSeq,
+                List<PriceChange> changes,
+                List<ActionPermission> allowedActions,
+                List<CheckoutServiceOption> serviceOptions,
+                List<SlotPickerView> slotPickers,
+                PickupView pickup) {
+            this(
+                    sid,
+                    source,
+                    version,
+                    expireAt,
+                    submitToken,
+                    addressId,
+                    shipTo,
+                    groups,
+                    price,
+                    couponOptions,
+                    promoCodes,
+                    warnings,
+                    riskChallenge,
+                    requestSeq,
+                    changes,
+                    allowedActions,
+                    serviceOptions,
+                    slotPickers,
+                    pickup,
+                    null);
+        }
 
         /** 门店自提之前的构造。 */
         public CheckoutResult(
@@ -190,7 +235,17 @@ public interface CheckoutApi {
             return pickup != null && pickup.selected();
         }
 
-        public CheckoutResult withPickup(PickupView next) {
+        /** 买家当前选的配送方式 DELIVERY / PICKUP / INSTANT。 */
+        public String selectedMode() {
+            if (pickupSelected()) {
+                return CheckoutAction.SetFulfillMode.PICKUP;
+            }
+            return instant != null && instant.selected()
+                    ? CheckoutAction.SetFulfillMode.INSTANT
+                    : CheckoutAction.SetFulfillMode.DELIVERY;
+        }
+
+        public CheckoutResult withFulfillModes(PickupView nextPickup, InstantView nextInstant) {
             return new CheckoutResult(
                     sid,
                     source,
@@ -210,7 +265,8 @@ public interface CheckoutApi {
                     allowedActions,
                     serviceOptions,
                     slotPickers,
-                    next);
+                    nextPickup,
+                    nextInstant);
         }
 
         /** 无服务的构造（迭代 6 之前；Redis 旧结果反序列化后两个列表为空）。 */
@@ -272,7 +328,8 @@ public interface CheckoutApi {
                     allowedActions,
                     options,
                     pickers,
-                    pickup);
+                    pickup,
+                    instant);
         }
     }
 
@@ -302,6 +359,27 @@ public interface CheckoutApi {
             return "PickupView[selected=" + selected + ", reason=" + reason + "]";
         }
     }
+
+    /**
+     * 同城即时配送（cn-#170）；这一单没有开通即时配送的门店时 CheckoutResult.instant 为空，页面不出现。
+     *
+     * @param reason 不能送的原因码：NO_ADDRESS / NO_LOCATION / OUT_OF_RANGE / STORE_CLOSED / BELOW_MINIMUM / TOO_HEAVY / MULTIPLE_SELLERS /
+     *     SERVICE_ITEMS / ITEM_EXCLUDED / STOCK_SHORT / STORE_UNAVAILABLE，能送为空
+     * @param lineKeys 造成不能送的商品行
+     * @param distanceMeters 门店到收货位置的直线距离；不知道为空
+     * @param fee 配送费；不能送时可能为空
+     * @param minAmount 起送价，不限为空
+     * @param readyAt 现在付款的话预计何时从门店送出；门店不在营业时为空
+     */
+    record InstantView(
+            boolean selected,
+            String reason,
+            List<String> lineKeys,
+            String storeName,
+            Integer distanceMeters,
+            Money fee,
+            Money minAmount,
+            Instant readyAt) {}
 
     /**
      * 结算页的服务选项（专题 09 service 组件，迭代 6 切片 6A）。

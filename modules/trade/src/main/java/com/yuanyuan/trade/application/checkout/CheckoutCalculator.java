@@ -10,6 +10,7 @@ import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.PricingMode;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.trade.api.ActionPermission;
+import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
 import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
 import com.yuanyuan.trade.api.CheckoutApi.PriceChange;
@@ -180,12 +181,14 @@ public class CheckoutCalculator {
                 now);
         CheckoutServices.Views services = checkoutServices.views(input, receiver);
         result = result.withServices(services.options(), services.pickers());
-        result = result.withPickup(CheckoutViews.pickup(
-                priced.context().facts().pickup,
-                !priced.context().facts().pickupOnlyLines.isEmpty(),
-                input,
-                receiver,
-                result.price()));
+        result = result.withFulfillModes(
+                CheckoutViews.pickup(
+                        priced.context().facts().pickup,
+                        !priced.context().facts().pickupOnlyLines.isEmpty(),
+                        input,
+                        receiver,
+                        result.price()),
+                CheckoutViews.instant(priced.context().facts().instant));
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
 
@@ -244,8 +247,23 @@ public class CheckoutCalculator {
                 input.shippingCouponId(),
                 servicesByLine(input),
                 input.holds().keySet(),
-                input.activePickup());
+                input.activePickup(),
+                instantTarget(s.userId(), input, receiver));
         return pricing.price(mode, s.userId(), lines, in);
+    }
+
+    /** 即时配送只看买家自己的收货地址；选了自提时 receiver 是门店，要另取地址。美国站没有即时配送。 */
+    private TradePricingInput.InstantTarget instantTarget(
+            long userId, CheckoutSession.Input input, ReceiverSnapshot receiver) {
+        if (!SiteContext.chinaSite()) {
+            return null;
+        }
+        ReceiverSnapshot to = input.activePickup() == null ? receiver : receiver(userId, input.addressId());
+        return new TradePricingInput.InstantTarget(
+                input.instantChosen(),
+                to != null,
+                to == null ? null : to.longitude(),
+                to == null ? null : to.latitude());
     }
 
     private static Map<String, List<Long>> servicesByLine(CheckoutSession.Input input) {
@@ -282,7 +300,9 @@ public class CheckoutCalculator {
                 a.residential(),
                 a.normalizedHash(),
                 d.district(),
-                d.regionCode());
+                d.regionCode(),
+                d.longitude(),
+                d.latitude());
     }
 
     /**
@@ -422,6 +442,13 @@ public class CheckoutCalculator {
 
     // ---------------------------------------------------------------- 组装
 
+    private static String mode(CheckoutSession.Input input) {
+        if (input.activePickup() != null) {
+            return CheckoutAction.SetFulfillMode.PICKUP;
+        }
+        return input.instantChosen() ? CheckoutAction.SetFulfillMode.INSTANT : CheckoutAction.SetFulfillMode.DELIVERY;
+    }
+
     private CheckoutResult assemble(
             CheckoutSession s,
             CheckoutSession.Input input,
@@ -443,11 +470,11 @@ public class CheckoutCalculator {
         List<SplitGroupView> groups = CheckoutViews.groups(input, r, ctx, actions, defs);
         List<CouponOptionView> couponOptions = CheckoutViews.couponOptions(facts.quoteResult);
         CheckoutViews.sessionActions(input, couponOptions, actions);
-        CheckoutViews.pickupActions(facts.pickup, !facts.pickupOnlyLines.isEmpty(), actions);
+        CheckoutViews.fulfillModeActions(facts.pickup, facts.instant, !facts.pickupOnlyLines.isEmpty(), actions);
         PriceBreakdownView price = CheckoutViews.breakdown(r, ctx);
         List<PromoCodeView> promoCodes = CheckoutViews.promoCodes(input, facts);
-        // 买家自己在快递与自提之间切换：分组与运费跟着变是预期结果，不当作“变化”提示
-        if (previous == null || previous.pickupSelected() == (input.activePickup() != null)) {
+        // 买家自己切换配送方式：分组与运费跟着变是预期结果，不当作“变化”提示
+        if (previous == null || previous.selectedMode().equals(mode(input))) {
             changes.addAll(CheckoutViews.diff(previous, groups, price));
         }
         RiskChallenge challenge = verdict != null

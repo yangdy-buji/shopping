@@ -129,14 +129,16 @@ public class OrderPromotionStep implements PriceStep {
         for (SplitGroup g : t.groups()) {
             // 服务方配送的分组不买面单、不收快递运费，配送费含在服务费内（iteration-5 #123）
             boolean provider = g.lineKeys().stream().anyMatch(t.facts().providerDelivery::containsKey);
-            // 自提不收运费：不能拿 PICKUP 去查运费模板（会得到“不可配送”），也不进运费券（cn-#144）
-            boolean pickup = SplitPlanner.PICKUP.equals(g.shippingMethod());
-            if (g.fulfillmentType() == FulfillmentType.PHYSICAL && !provider && !pickup) {
+            // 从门店出货不能去查运费模板（会得到“不可配送”），也不进包邮与运费券：自提不收运费（cn-#144），
+            // 即时配送收门店按距离定的配送费（cn-#170）
+            boolean fromStore = SplitPlanner.fromStore(g.shippingMethod());
+            if (g.fulfillmentType() == FulfillmentType.PHYSICAL && !provider && !fromStore) {
                 byQuery.computeIfAbsent(
                                 g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>())
                         .add(g);
             }
         }
+        instantFee(t);
         if (byQuery.isEmpty()) {
             return List.of();
         }
@@ -193,6 +195,20 @@ public class OrderPromotionStep implements PriceStep {
     }
 
     // ---------------------------------------------------------------- 营销
+
+    /** 即时配送一趟收一次配送费，落在第一个分组；不能送时（已有阻断警告）为 0。 */
+    private static void instantFee(TradePriceContext t) {
+        TradePricingFacts.Instant i = t.facts().instant;
+        Money fee = i == null || i.store() == null || i.store().fee() == null
+                ? Money.zero(t.currency())
+                : i.store().fee();
+        for (SplitGroup g : t.groups()) {
+            if (SplitPlanner.INSTANT.equals(g.shippingMethod())) {
+                t.setGroupFreight(g.groupKey(), fee);
+                fee = Money.zero(t.currency());
+            }
+        }
+    }
 
     /**
      * 组装营销试算请求：GOODS 与 SERVICE 行（行金额 = 单价 × 数量，即 ITEM_PRICE），不含赠品行（赠品由营销按规则给出）与无价行；
@@ -299,7 +315,7 @@ public class OrderPromotionStep implements PriceStep {
                     t.shipTo().zip(),
                     e.getValue(),
                     t.shipTo().regionCode(),
-                    t.facts().pickupWarehouse()));
+                    t.facts().storeWarehouse()));
             r.allocations().stream().filter(a -> !a.deliverable()).forEach(a -> out.add(a.offerId()));
         }
         return out;

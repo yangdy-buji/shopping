@@ -75,14 +75,15 @@ public sealed interface CheckoutAction {
     }
 
     /**
-     * SET_FULFILL_MODE（FULL，cn-#144）：在快递与到店自提之间切换，按卖家选择。
+     * SET_FULFILL_MODE（FULL，cn-#144）：在快递、到店自提与同城即时配送（cn-#170）之间切换。
      *
-     * @param mode DELIVERY / PICKUP
+     * @param mode DELIVERY / PICKUP / INSTANT
      * @param storeId 自提门店；为空取页面给出的那一家
      */
     record SetFulfillMode(String mode, Long storeId) implements CheckoutAction {
         public static final String DELIVERY = "DELIVERY";
         public static final String PICKUP = "PICKUP";
+        public static final String INSTANT = "INSTANT";
 
         public String type() {
             return "SET_FULFILL_MODE";

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSiteParams } from "@/components/site/site-params";
 import { data, findAction, toAction, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
+import { InstantSummary, MarkLocation, type InstantData } from "./instant-option";
 import { MoneyText } from "./parts";
 import { StorePlace } from "./store-place";
 import { dayNameOf, hoursText } from "@/lib/opening-hours";
@@ -28,8 +29,10 @@ interface PickupStore {
   photos?: string[];
 }
 
+type Mode = "DELIVERY" | "PICKUP" | "INSTANT";
+
 interface FulfillModeData {
-  mode: "DELIVERY" | "PICKUP";
+  mode: Mode;
   pickupAvailable: boolean;
   /** 有商品只能到店自提（生鲜，cn-#147）：没有快递可选。 */
   pickupOnly?: boolean;
@@ -38,24 +41,44 @@ interface FulfillModeData {
   contactName?: string;
   contactPhone?: string;
   store?: PickupStore;
+  /** 同城即时配送（cn-#170）；没有开通的门店时没有 */
+  instant?: InstantData;
 }
 
 
-/** 快递配送 / 到店自提（cn-#144）：后端没给这个组件时不出现，一律快递。选自提后显示门店与取货人。 */
-export function FulfillModeSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
+/**
+ * 快递配送 / 即时配送（cn-#170）/ 到店自提（cn-#144）：后端没给这个组件时不出现，一律快递。选自提后显示门店与取货人。
+ * address 为结算页的收货地址组件：地址没标地图位置时在这里补标，再重选一次地址重算。
+ */
+export function FulfillModeSection({
+  component,
+  address,
+  apply,
+}: {
+  component: PageComponent | undefined;
+  address?: PageComponent;
+  apply: (a: Action[]) => Promise<unknown>;
+}) {
   const t = useTranslations("trade.fulfillMode");
   if (!component) return null;
   const d = data<FulfillModeData>(component);
   const action = findAction(component, "SET_FULFILL_MODE");
   const contact = findAction(component, "SET_PICKUP_CONTACT");
   const pickup = d.mode === "PICKUP";
+  const modes: Mode[] = d.pickupOnly
+    ? ["PICKUP"]
+    : ["DELIVERY", ...(d.instant ? (["INSTANT"] as const) : []), ...(d.store || d.reason ? (["PICKUP"] as const) : [])];
+  const available: Record<Mode, boolean> = { DELIVERY: true, PICKUP: d.pickupAvailable, INSTANT: !!d.instant?.available };
+  const label: Record<Mode, string> = { DELIVERY: t("delivery"), PICKUP: t("pickup"), INSTANT: t("instant") };
+  const setAddress = findAction(address, "SET_ADDRESS");
+  const addressId = address && data<{ addressId?: string }>(address).addressId;
   return (
     <section aria-labelledby="fulfill-mode-heading" className="space-y-3 vs-card p-4 md:p-6">
       <h2 id="fulfill-mode-heading" className="text-lg font-bold">{t("title")}</h2>
       <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="fulfill-mode-heading">
-        {(d.pickupOnly ? (["PICKUP"] as const) : (["DELIVERY", "PICKUP"] as const)).map((mode) => {
+        {modes.map((mode) => {
           const selected = d.mode === mode;
-          const disabled = !action?.enabled || (mode === "PICKUP" && !selected && !d.pickupAvailable);
+          const disabled = !action?.enabled || (!selected && !available[mode]);
           return (
             <label
               key={mode}
@@ -71,7 +94,8 @@ export function FulfillModeSection({ component, apply }: { component: PageCompon
                 onChange={() => action && apply([toAction(action, { mode, ...(mode === "PICKUP" && d.store ? { storeId: d.store.storeId } : {}) })])}
               />
               <span className="min-w-0 flex-1 text-sm">
-                <span className="block text-[15px] font-semibold">{mode === "PICKUP" ? t("pickup") : t("delivery")}</span>
+                <span className="block text-[15px] font-semibold">{label[mode]}</span>
+                {mode === "INSTANT" && d.instant && <InstantSummary d={d.instant} />}
                 {mode === "PICKUP" && (
                   <span className="block text-ink-muted">{d.reason ?? (d.store ? t("freeAt", { store: d.store.name }) : "")}</span>
                 )}
@@ -80,6 +104,9 @@ export function FulfillModeSection({ component, apply }: { component: PageCompon
           );
         })}
       </div>
+      {d.instant?.reasonCode === "NO_LOCATION" && !pickup && setAddress && addressId && (
+        <MarkLocation addressId={addressId} onMarked={() => apply([toAction(setAddress, { addressId })])} />
+      )}
       {d.pickupOnly && <p className="text-sm text-ink-muted">{t("pickupOnly")}</p>}
       {pickup && d.store && <StoreInfo store={d.store} selfService={!!d.selfService} />}
       {pickup && contact && (
