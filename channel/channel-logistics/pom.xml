@@ -35,6 +35,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-logistics</artifactId>
     </dependency>
+    <!-- 同城即时配送（中国站，cn-#170）：InstantDeliveryApi 经运行时调接入包 instant-kdniao -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-instant</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>

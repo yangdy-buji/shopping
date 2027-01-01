@@ -10,6 +10,9 @@
 //   POST /_mock/tracks/<运单号>/advance?state=1|2|202|3|404…&station=&location=&type=101|102  给运单加一条轨迹并推送到 KDNIAO_MOCK_PUSH_URL
 //     （type 缺省：经 8008 订阅的 102、其余 101，是模拟服务的取值）；
 //   POST /_mock/fault {code, reason, count}（之后 count 次 1007 回该 ResultCode，如 201 地址不全、204 余额不足；{code: ""} 清除）；POST /_mock/reset。
+// 即时配送（cn-#170，接口文档 V20260409，instant.mjs）：表单字段是小驼峰 requestData、customerCode、interfaceType、dataSign，按 interfaceType 分派 2201–2205；
+//   控制接口 GET /_mock/instant/orders；POST /_mock/instant/orders/<快递鸟单号>/advance?status=201|202|300|401|402|500|600|206…（改状态并推送到下单时的 notifyUrl）；
+//   POST /_mock/instant/fault {type, code, reason, count}。
 // 验签：设了 KDNIAO_MOCK_API_KEY 时按文档算法 Base64(小写十六进制 MD5(RequestData + ApiKey)) 核对 DataSign，推送也用它签名；
 //   设了 KDNIAO_MOCK_EBUSINESS_ID 时核对 EBusinessID。签名或用户 ID 不符回 ResultCode 104（模拟服务的取值；接入包按鉴权失败处理）。
 // 日志只打印方法、路径、结果码与运单号，不打印收寄件人。
@@ -17,6 +20,7 @@
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { createInstant } from './instant.mjs';
 
 /** DataSign = Base64(小写十六进制 MD5(RequestData 原文 + ApiKey))，UTF-8（技术文档 §2.2）。 */
 export function dataSign(requestData, apiKey) {
@@ -108,6 +112,7 @@ export function createMockServer(options = {}) {
     seq: Math.floor(now() / 1000) * 100,
   });
   let state = fresh();
+  const instant = createInstant({ apiKey, customerCode: eBusinessId, now, log, sign: dataSign, time: beijingTime, formEncode });
 
   const result = (success, code, extra = {}) => ({
     EBusinessID: eBusinessId,
@@ -302,6 +307,7 @@ export function createMockServer(options = {}) {
     if (req.method === 'GET' && path === '/_mock/pushes') return [200, { pushes: state.pushes }];
     if (req.method === 'POST' && path === '/_mock/reset') {
       state = fresh();
+      instant.reset();
       return [200, { reset: true }];
     }
     if (req.method === 'POST' && path === '/_mock/fault') {
@@ -337,10 +343,12 @@ export function createMockServer(options = {}) {
       });
       return [200, { track: item(t), push: await push(t, type) }];
     }
+    if (path.startsWith('/_mock/instant/')) return instant.control(req.method, url, () => readBody(req));
     if (req.method !== 'POST' || path.startsWith('/_mock/')) return [404, { error: 'not found' }];
 
     // ---- 快递鸟接口 ----
     const form = parseForm(await readBody(req));
+    if (form.interfaceType) return [200, instant.call(form)];
     const type = form.RequestType ?? '';
     if (!form.RequestData || !type) return [200, result(false, '101', { Reason: 'RequestData、RequestType 不能为空' })];
     if (eBusinessId && form.EBusinessID !== eBusinessId) return [200, result(false, '104', { Reason: '用户 ID 不存在' })];
@@ -386,7 +394,7 @@ export function createMockServer(options = {}) {
     res.end(out);
     if (url.pathname !== '/_mock/health') {
       const json = body && !Buffer.isBuffer(body) ? body : {};
-      log(`${req.method} ${url.pathname} ${status} ${json.ResultCode ?? ''} ${json.Order?.LogisticCode ?? ''}`.trimEnd());
+      log(`${req.method} ${url.pathname} ${status} ${json.ResultCode ?? json.resultCode ?? ''} ${json.Order?.LogisticCode ?? ''}`.trimEnd());
     }
   });
 }

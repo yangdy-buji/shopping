@@ -218,6 +218,7 @@ flowchart BT
 | shop-spi-payment | channel-payment | payment-stripe、payment-paypal、payment-wechatpay、payment-alipay |
 | shop-spi-tax / shop-spi-invoice | channel-tax | tax-stripe / invoice-nuonuo |
 | shop-spi-logistics | channel-logistics | logistics-easypost、logistics-kdniao |
+| shop-spi-instant | channel-logistics | instant-kdniao |
 | shop-spi-messaging | channel-messaging | messaging-smtp、messaging-aliyun-sms |
 | shop-spi-support | channel-open | support-stub |
 | shop-spi-ai | agent、channel-ai | ai-claude |
@@ -532,7 +533,7 @@ web-hook 只把 webhook 交给渠道模块的收件箱（验签、落库、去�
 | 模块 | 作用 | 编译依赖（除 shop-common、shop-events、shop-spi-runtime） | 被谁使用 |
 | --- | --- | --- | --- |
 | `channel-payment` | 支付渠道编排：路由（按站点币种）、外呼登记、webhook 收件箱、对账开关 | shop-spi-payment | payment、web-hook |
-| `channel-logistics` | 物流渠道编排：`ChannelLogisticsApi`、地址校验、承运商映射、webhook 收件箱 | shop-spi-logistics | fulfillment、user、web-hook |
+| `channel-logistics` | 物流渠道编排：`ChannelLogisticsApi`、同城即时配送 `InstantDeliveryApi`、地址校验、承运商映射、webhook 收件箱 | shop-spi-logistics、shop-spi-instant | fulfillment、user、web-hook |
 | `channel-tax` | 计税门面 `TaxProvider`（引擎选择、降级、冷却期、税务交易表）与电子发票 `InvoiceChannelApi` | shop-spi-tax、shop-spi-invoice、shop-pricing-core | trade、invoice |
 | `channel-messaging` | 消息路由 `MessageDispatcher`、指标；B2B 发信可经 Pandora RPC 调 xs 邮件服务 | shop-spi-messaging、xs-api、Pandora starter | notification |
 | `channel-open` | 第三方客服工具等 | shop-spi-support | user、cs、b2b、web-hook |

@@ -28,6 +28,18 @@
 
 验签：设了 `KDNIAO_MOCK_API_KEY` 时按文档算法 `Base64(小写十六进制 MD5(RequestData + ApiKey))` 核对 `DataSign`（与接入包 `KdniaoCodec.sign` 同一算法），推送也用它签名；设了 `KDNIAO_MOCK_EBUSINESS_ID` 时核对用户 ID。不符回 `104`（模拟服务的取值，接入包按鉴权失败处理）。日志只打印方法、路径、结果码与运单号，不打印收寄件人。
 
+## 即时配送（cn-#170，`instant.mjs`）
+供接入包 `instant-kdniao`（连接 `kdniao-instant-main`）对接。表单字段是小驼峰 `requestData`、`customerCode`、`interfaceType`、`dataSign`；用户 ID、ApiKey 与上面相同。
+
+| interfaceType | 说明 |
+| --- | --- |
+| `2201` 询价 | 按 `intraCode` 逐家给价（起步价加里程），直线超过 20 公里回 `2012` |
+| `2202` 下单 | 返回 `kdnOrderCode`；同一 `orderCode` 再下单回 `2004`，不给原单号 |
+| `2203` / `2204` 取消试算 / 取消 | 取货前可取消，接单后违约金 2 元；之后回 `2999`；取消成功不推送 |
+| `2205` 查单 | 状态、运费、骑手（模拟姓名电话） |
+
+控制接口：`GET /_mock/instant/orders`；`POST /_mock/instant/orders/<快递鸟单号>/advance?status=201`（100、201、202、300、401、402、500、600 改状态，206 只推费用，可带 `fee`；推送到下单时的 `notifyUrl`）；`POST /_mock/instant/fault`：`{"type": "2202", "code": 2002, "reason": "余额不足", "count": 1}`。
+
 ## 运行与测试
 - compose 服务 `kdniao-mock`（profile `cn-mocks`，只在中国站部署启动；容器内 `http://kdniao-mock:12122`，中国站 staging 主机端口 22122）。后端经 `deploy/env/cn-staging.site.env` 的 `KDNIAO_BASE_URL` / `KDNIAO_EBUSINESS_ID` 指向它；ApiKey 由部署脚本首次部署时随机生成（secrets 文件 `SHOP_SECRET_STAGING_KDNIAO_API_KEY`），同时传给模拟服务与后端。推送地址缺省 `http://gateway:8000/webhooks/logistics/kdniao/kdniao-sf`。
 - `node --test deploy/docker/kdniao-mock/test.mjs`（门禁 mocks 一道）。

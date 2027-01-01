@@ -54,6 +54,12 @@ shop:
                 connection: kdniao-sf
               sf:
                 connection: sf-open
+          # 同城即时配送经 instant-kdniao 接入包（cn-#170），channel-logistics 的 InstantDeliveryApi 调用；没配 ApiKey 时 health 为 DOWN，即时配送不可选
+          instant:
+            providers: [kdniao-instant]
+            settings:
+              kdniao-instant:
+                connection: kdniao-instant-main
           # 邮件仍经 messaging-smtp 接入包（通知的邮件路由 shop.messaging.routes.email=smtp，没有绑定时启动失败）；连接 smtp-main 的主机与账号来自
           # 本部署的 MAIL_* 环境变量，走 Amazon SES，只发员工收的内部通知，不得含买家个人信息（§5.13，cn-#106）。短信经 messaging-aliyun-sms 接入包（cn-#27），连接 aliyun-sms-main
           messaging:
@@ -73,6 +79,8 @@ shop:
         sf: sf-open
       invoice:
         nuonuo: nuonuo-main
+      instant:
+        kdniao-instant: kdniao-instant-main
     connections:
       # 诺诺电子发票（C3-4b，cn-#38）：开放平台自用型应用。appKey / appSecret 放 secrets（SHOP_SECRET_<环境>_NUONUO_APP_KEY / _APP_SECRET），不进仓库；
       # 销方税号、开票员在部署环境里填。网关缺省生产，沙箱填 https://sandbox.nuonuocs.cn/open/v1/services（沙箱税号 339902999999789113）。
@@ -177,6 +185,20 @@ shop:
           tracking-tier: ${KDNIAO_TRACKING_TIER:paid}
           connect-timeout-ms: ${KDNIAO_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${KDNIAO_READ_TIMEOUT_MS:10000}
+      # 快递鸟即时配送（cn-#170）：要在快递鸟单独开通并充值，账号确认后不能换，正式用公司账号。ApiKey 放 secrets（SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY），
+      # 不进仓库；用户 ID 与推送地址在部署环境里填，推送地址随单下发。默认只用顺丰同城、闪送（按个人业务下单，不用先建门店）；达达、蜂鸟要先建门店并审核
+      kdniao-instant-main:
+        provider: kdniao-instant
+        environment: ${KDNIAO_INSTANT_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${KDNIAO_INSTANT_API_KEY_REF:secret:${shop.env}/kdniao-instant/api-key}
+        settings:
+          base-url: ${KDNIAO_INSTANT_BASE_URL:}
+          customer-code: ${KDNIAO_INSTANT_CUSTOMER_CODE:}
+          couriers: ${KDNIAO_INSTANT_COURIERS:SF_INTRA_CITY,SHANSONG}
+          notify-url: ${KDNIAO_INSTANT_NOTIFY_URL:https://hooks.vsshop.cn/webhooks/instant/kdniao-instant/kdniao-instant-main}
+          connect-timeout-ms: ${KDNIAO_INSTANT_CONNECT_TIMEOUT_MS:2000}
+          read-timeout-ms: ${KDNIAO_INSTANT_READ_TIMEOUT_MS:5000}
       # 顺丰开放平台（cn-#126）：顾客编码、校验码、月结卡号都放 secrets 文件（SHOP_SECRET_<环境>_SF_PARTNER_ID / _SF_CHECK_WORD / _SF_MONTHLY_CARD），
       # 不进仓库。SF_ENVIRONMENT=LIVE 走生产网关，否则走沙箱；base-url 填了就只发到这里。未配齐时 health 为 DOWN（docs/runbook/cn-sf.md）
       sf-open:
