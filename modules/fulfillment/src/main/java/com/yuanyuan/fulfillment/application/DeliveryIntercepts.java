@@ -41,6 +41,7 @@ class DeliveryIntercepts {
     private final DropshipSupply dropship;
     private final DeliverySettler settler;
     private final PickupShelfChecks shelf;
+    private final InstantDispatchStore riders;
 
     DeliveryIntercepts(
             FulfillmentStore s,
@@ -48,13 +49,15 @@ class DeliveryIntercepts {
             InterceptMapper intercepts,
             DropshipSupply dropship,
             DeliverySettler settler,
-            PickupShelfChecks shelf) {
+            PickupShelfChecks shelf,
+            InstantDispatchStore riders) {
         this.s = s;
         this.progress = progress;
         this.intercepts = intercepts;
         this.dropship = dropship;
         this.settler = settler;
         this.shelf = shelf;
+        this.riders = riders;
     }
 
     /**
@@ -89,6 +92,12 @@ class DeliveryIntercepts {
         if (shelf.defer(cmd.aftersaleNo(), ds)) {
             // 自助取件的包裹可能已被拿走：等店员确认（resolveShelfCheck），申请的行先记在待定结果里
             InterceptResultView pending = new InterceptResultView(true, failed(cmd.lines(), "SHELF_CHECK"), List.of());
+            saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), pending);
+            return pending;
+        }
+        if (riders.deferCancel(cmd.aftersaleNo(), ds)) {
+            // 已经叫了骑手：先撤回骑手，以服务商的结果为准（InstantRiders），申请的行先记在待定结果里
+            InterceptResultView pending = new InterceptResultView(true, failed(cmd.lines(), "RIDER_CHECK"), List.of());
             saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), pending);
             return pending;
         }
@@ -230,7 +239,7 @@ class DeliveryIntercepts {
     }
 
     /**
-     * 店员确认了自提包裹在不在（cn-#144）：在就按申请的行扣减，售后随后退款；不在（已补记交货）按已出库回报，售后关闭、不退款。
+     * 店员确认了自提包裹在不在（cn-#144），或骑手撤回有了结果（cn-#170）：货还在门店就按申请的行扣减，售后随后退款；不在（已补记交货）按已出库回报，售后关闭、不退款。
      * 调用方已锁发货单；只处理仍待定的申请。
      */
     void resolveShelfCheck(String aftersaleNo, boolean onShelf) {

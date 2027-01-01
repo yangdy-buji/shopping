@@ -171,7 +171,7 @@ class ShipmentProgress {
     }
 
     /**
-     * 不经承运商交出的包裹（送装服务方提货、门店自提交货）：按各行未发数量建一个无运单包裹，由调用方接着 {@link #shipPackage}。
+     * 不经承运商交出的包裹（送装服务方提货、门店自提交货、即时配送骑手取货）：按各行未发数量建一个无运单包裹，由调用方接着 {@link #shipPackage}。
      * 已拦截（退款）的数量不计入，没有可发的行时返回 null。
      */
     String insertUntrackedPackage(DeliveryOrderRow d, String key, Instant now) {
@@ -315,6 +315,7 @@ class ShipmentProgress {
                                         DeliveryStatus.PENDING_SELLER_SHIP,
                                         DeliveryStatus.PENDING_PROVIDER_PICKUP,
                                         DeliveryStatus.READY_FOR_PICKUP,
+                                        DeliveryStatus.READY_FOR_RIDER,
                                         DeliveryStatus.LABELED,
                                         DeliveryStatus.PARTIALLY_SHIPPED)));
         FulfillmentOrderRow fo =

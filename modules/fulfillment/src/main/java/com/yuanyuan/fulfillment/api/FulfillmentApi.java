@@ -263,6 +263,7 @@ public interface FulfillmentApi {
      *
      * @param country 美国站 US；中国站 CN（设计 §5.5，变更 cn-#6、cn-#24：state 为省级名称，district 区县，regionCode 6 位行政区划代码，
      *     美国站两者为空）
+     * @param longitude 买家标的地图位置（gcj02，cn-#170），即时配送给骑手用；没标为空
      */
     record PostalAddressDto(
             String name,
@@ -275,7 +276,25 @@ public interface FulfillmentApi {
             String country,
             String phone,
             String district,
-            String regionCode) {
+            String regionCode,
+            BigDecimal longitude,
+            BigDecimal latitude) {
+
+        /** 没有地图位置的地址。 */
+        public PostalAddressDto(
+                String name,
+                String company,
+                String street1,
+                String street2,
+                String city,
+                String state,
+                String zip,
+                String country,
+                String phone,
+                String district,
+                String regionCode) {
+            this(name, company, street1, street2, city, state, zip, country, phone, district, regionCode, null, null);
+        }
 
         /** 美国地址的形状（中国站之前的 9 参）：区县与区划代码为空。 */
         public PostalAddressDto(
@@ -337,7 +356,50 @@ public interface FulfillmentApi {
             Instant promisedDeliveryLatest,
             Map<String, String> orderExtAttrs,
             String bizCode,
-            PickupInfo pickup) {
+            PickupInfo pickup,
+            InstantInfo instant) {
+
+        /** 不是即时配送的订单。 */
+        public FulfillCommand(
+                String orderNo,
+                String parentOrderNo,
+                int periodNo,
+                long sellerId,
+                long buyerId,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                List<FulfillmentLineDto> lines,
+                String buyerEmail,
+                String buyerPhone,
+                PostalAddressDto shipTo,
+                int addressVersion,
+                Instant paidAt,
+                Instant promisedShipBy,
+                Instant promisedDeliveryLatest,
+                Map<String, String> orderExtAttrs,
+                String bizCode,
+                PickupInfo pickup) {
+            this(
+                    orderNo,
+                    parentOrderNo,
+                    periodNo,
+                    sellerId,
+                    buyerId,
+                    fulfillmentType,
+                    deliveryBy,
+                    lines,
+                    buyerEmail,
+                    buyerPhone,
+                    shipTo,
+                    addressVersion,
+                    paidAt,
+                    promisedShipBy,
+                    promisedDeliveryLatest,
+                    orderExtAttrs,
+                    bizCode,
+                    pickup,
+                    null);
+        }
 
         public FulfillCommand {
             bizCode = bizCode == null ? "" : bizCode;
@@ -353,6 +415,9 @@ public interface FulfillmentApi {
 
     /** 到店自提的门店（变更 cn-#144）；shipTo 为取货人与门店地址。 */
     record PickupInfo(long storeId, String storeName) {}
+
+    /** 同城即时配送的门店与下单时的距离、预计送出时间（变更 cn-#170）；shipTo 须带地图位置。 */
+    record InstantInfo(long storeId, String storeName, Integer distanceMeters, Instant readyAt) {}
 
     /** 服务行的下单快照（履约不回查商品）。 */
     record ServiceLineDto(String serviceType, java.util.Set<String> requiredLicenses, String slotHoldNo) {}

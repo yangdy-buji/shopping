@@ -166,6 +166,7 @@ class WechatShippingListener {
         }
         List<PaymentShippingApi.ShippingPackage> packages = new ArrayList<>();
         List<GoodsText.Line> collected = new ArrayList<>();
+        boolean sameCity = false;
         for (TradeOrderRow o : physical) {
             List<FulfillmentApi.DeliveryView> normal = fulfillment.listDeliveries(o.orderNo).stream()
                     .filter(d -> !"RESHIP".equals(d.deliveryType()))
@@ -178,7 +179,9 @@ class WechatShippingListener {
                     normal.stream().map(FulfillmentApi.DeliveryView::deliveryNo).collect(Collectors.toSet());
             Map<Long, OrderItemRow> items = orders.itemsOf(o.orderNo).stream()
                     .collect(Collectors.toMap(i -> i.itemId, Function.identity(), (a, b) -> a));
-            if (OrderViews.pickup(o)) {
+            boolean instant = "INSTANT".equals(o.shipMode); // 骑手配送没有快递单号，按同城配送上传（cn-#170）
+            if (instant || OrderViews.pickup(o)) {
+                sameCity |= instant;
                 items.values().forEach(i -> GoodsText.add(collected, i, i.quantity, "*"));
                 continue;
             }
@@ -198,10 +201,10 @@ class WechatShippingListener {
             PaymentShippingApi.RequestOutcome r =
                     shipping.requestShippingUpload(new PaymentShippingApi.ShippingUploadRequest(
                             parentOrderNo,
-                            "PICKUP",
+                            sameCity ? "SAME_CITY" : "PICKUP",
                             List.of(new PaymentShippingApi.ShippingPackage(
                                     null, null, GoodsText.join(collected), null))));
-            log.info("wechat pickup shipping info {}: parent={}", r, parentOrderNo);
+            log.info("wechat {} shipping info {}: parent={}", sameCity ? "same-city" : "pickup", r, parentOrderNo);
             return;
         }
         if (!collected.isEmpty()) {

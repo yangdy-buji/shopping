@@ -134,6 +134,17 @@ public final class BuiltinFlow {
         return out;
     }
 
+    /** 同城即时配送的动作白名单（cn-#170）：同实物，去掉改地址——配送费按距离算，门店也可能已经叫了骑手。 */
+    public static Map<Viewer, Set<String>> instantActions(OrderStatus status) {
+        Map<Viewer, Set<String>> out = new java.util.EnumMap<>(Viewer.class);
+        stageActions(status, FulfillmentType.PHYSICAL).forEach((viewer, codes) -> {
+            Set<String> actions = new java.util.LinkedHashSet<>(codes);
+            actions.remove(OrderActionCodes.MODIFY_ADDRESS);
+            out.put(viewer, Set.copyOf(actions));
+        });
+        return out;
+    }
+
     /** 门店自提的买家文案；备货中还是待取货由履约给出，这里不细分。 */
     public static String pickupStatusText(OrderStatus status) {
         boolean zh = SiteContext.chinaSite();

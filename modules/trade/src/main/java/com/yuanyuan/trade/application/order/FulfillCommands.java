@@ -86,7 +86,17 @@ final class FulfillCommands {
                 ext,
                 // 子单业务身份（平台 SPI A5）：取订单行而不是 OrderPaid.bizCode——A3 之前登记的 OrderPaid 重投时为空串，行上已回填
                 o.bizCode,
-                o.pickupStoreId == null ? null : new FulfillmentApi.PickupInfo(o.pickupStoreId, o.pickupStoreName));
+                o.pickupStoreId == null ? null : new FulfillmentApi.PickupInfo(o.pickupStoreId, o.pickupStoreName),
+                instant(o));
+    }
+
+    private static FulfillmentApi.InstantInfo instant(TradeOrderRow o) {
+        OrderSnapshots.InstantDelivery i = o.instantSnapshot == null
+                ? null
+                : TradeJson.read(o.instantSnapshot, OrderSnapshots.InstantDelivery.class);
+        return i == null
+                ? null
+                : new FulfillmentApi.InstantInfo(i.storeId(), i.storeName(), i.distanceMeters(), i.readyAt());
     }
 
     /** 服务行的下单快照：服务类型、所需资质与占用号（履约不回查商品与订单）。 */
@@ -116,7 +126,9 @@ final class FulfillCommands {
                 r.country(),
                 r.phone(),
                 r.district(),
-                r.regionCode());
+                r.regionCode(),
+                r.longitude(),
+                r.latitude());
     }
 
     /** 站点业务日 d 的日末（23:59:59.999，存 UTC）。 */

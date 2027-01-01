@@ -187,6 +187,8 @@ fulfillment:
   - delivery_order
   - delivery_item
   - pickup_order
+  - instant_order
+  - instant_dispatch
   - package
   - package_item
   - tracking_event
