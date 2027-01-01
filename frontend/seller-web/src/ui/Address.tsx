@@ -22,8 +22,10 @@ export function RegionSelect({ value, onChange }: { value?: string; onChange?: (
   const [city, setCity] = useState(value ? (value.endsWith("00") ? value : `${value.slice(0, 4)}00`) : undefined);
   const provinces = useRegions();
   const cities = useRegions(province, !!province);
-  const cityLeaf = cities.data?.find((c) => c.code === city)?.leaf;
-  const districts = useRegions(city, !!city && !cityLeaf);
+  // 直辖市的区、省直辖的县直接在省下面：打开已保存的地址时，末级代码本身就是“城市”这一栏
+  const shown = value && cities.data?.some((c) => c.code === value) ? value : city;
+  const cityLeaf = cities.data?.find((c) => c.code === shown)?.leaf;
+  const districts = useRegions(shown, !!shown && !cityLeaf);
   const box = (label: string, selected: string | undefined, rows: typeof provinces.data, disabled: boolean, pick: (code: string) => void) => (
     <Select
       aria-label={label}
@@ -43,12 +45,58 @@ export function RegionSelect({ value, onChange }: { value?: string; onChange?: (
         setCity(undefined);
         onChange?.(undefined);
       })}
-      {box(t("城市"), city, cities.data, !province, (v) => {
+      {box(t("城市"), shown, cities.data, !province, (v) => {
         setCity(v);
         onChange?.(cities.data?.find((c) => c.code === v)?.leaf ? v : undefined);
       })}
-      {box(t("区县"), cityLeaf || value === city ? undefined : value, districts.data, !city || !!cityLeaf, (v) => onChange?.(v))}
+      {box(t("区县"), cityLeaf || value === shown ? undefined : value, districts.data, !shown || !!cityLeaf, (v) => onChange?.(v))}
     </Space.Compact>
+  );
+}
+
+/** 中国地址同 {@link RegionSelect} 一样选省、市、区县，但存名称：省份写进 region，市和区县连写（值就是它）；直辖市下面直接是区。 */
+function RegionNameSelect({ name, value: place, onChange }: { name: string; value?: string; onChange?: (place?: string) => void }) {
+  const form = Form.useFormInstance();
+  const region: string | undefined = Form.useWatch([name, "region"], { form, preserve: true });
+  // 选了市、还没选区县时还没有完整的值，先记着
+  const [picked, setPicked] = useState<string>();
+  const provinces = useRegions();
+  const province = provinces.data?.find((r) => r.name === region);
+  const cities = useRegions(province?.code, !!province);
+  const city = cities.data?.find((c) => (place ? (c.leaf ? place === c.name : place.startsWith(c.name!)) : c.code === picked));
+  const districts = useRegions(city?.code, !!city && !city.leaf);
+  const district = city && districts.data?.find((d) => place === `${city.name}${d.name}`);
+  type Rows = typeof provinces.data;
+  const box = (text: string, code: string | undefined, rows: Rows, disabled: boolean, pick: (r: NonNullable<Rows>[number]) => void) => (
+    <Select
+      aria-label={text}
+      placeholder={text}
+      showSearch={{ optionFilterProp: "label" }}
+      style={{ width: "33.33%" }}
+      value={code}
+      disabled={disabled}
+      options={(rows ?? []).map((r) => ({ value: r.code!, label: r.name }))}
+      onChange={(c) => pick(rows!.find((r) => r.code === c)!)}
+    />
+  );
+  const loading = provinces.isPending || cities.isLoading || districts.isLoading;
+  return (
+    <>
+      <Space.Compact style={{ width: "100%" }}>
+        {box(t("省份"), province?.code, provinces.data, false, (r) => {
+          form.setFieldValue([name, "region"], r.name);
+          setPicked(undefined);
+          onChange?.(undefined);
+        })}
+        {box(t("城市"), city?.code, cities.data, !province, (r) => {
+          setPicked(r.code);
+          onChange?.(r.leaf ? r.name : undefined);
+        })}
+        {box(t("区县"), district?.code, districts.data, !city || !!city.leaf, (r) => onChange?.(`${city!.name}${r.name}`))}
+      </Space.Compact>
+      {/* 以前手填的文字对不上区划：照样显示，重新选就会替换 */}
+      {place && !loading && !city?.leaf && !district && <div className="muted">{`${region ?? ""} ${place}`}</div>}
+    </>
   );
 }
 
@@ -87,18 +135,14 @@ export function AddressFields({ name }: { name: string }) {
         </Col>
       </Row>
       {china && (
-        <Row gutter={16}>
-          <Col xs={24} sm={12}>
-            <Form.Item name={[name, "region"]} label={t("省份")} rules={[required]}>
-              <Input maxLength={64} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name={[name, "city"]} label={t("城市和区县")} rules={[required]}>
-              <Input maxLength={64} />
-            </Form.Item>
-          </Col>
-        </Row>
+        <>
+          <Form.Item name={[name, "region"]} hidden>
+            <Input />
+          </Form.Item>
+          <Form.Item name={[name, "city"]} label={t("所在地区")} rules={[required]}>
+            <RegionNameSelect name={name} />
+          </Form.Item>
+        </>
       )}
       <Form.Item name={[name, "line1"]} label={t("详细地址")} rules={[required]}>
         <Input maxLength={255} />

@@ -166,7 +166,6 @@
   "地区": "Regions",
   "型号（选填）": "Model number (optional)",
   "城市": "City",
-  "城市和区县": "City and district",
   "基本信息": "Basic information",
   "填写退货物流": "Return shipment added",
   "填运单号发货": "Add tracking and ship",
@@ -598,5 +597,6 @@
   "下一步": "Next",
   "修改{{name}}": "Edit {{name}}",
   "选择或输入银行名称": "Select or type a bank",
-  "店长的登录邮箱": "The owner's sign-in email"
+  "店长的登录邮箱": "The owner's sign-in email",
+  "正在上传…": "Uploading…"
 }

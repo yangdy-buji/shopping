@@ -386,16 +386,20 @@ function ProfileSummary({ profile: p, onEdit }: { profile: Profile; onEdit?: (st
 
 function Documents({ value = [], onChange, readOnly = false }: { value?: Doc[]; onChange?: (docs: Doc[]) => void; readOnly?: boolean }) {
   const [type, setType] = useState("BUSINESS_LICENSE");
+  const [uploading, setUploading] = useState(false);
   const { message } = App.useApp();
   const add = async (file: File) => {
     if (file.size > 10 * 1024 * 1024) {
       message.error(t("文件超过 10 MB"));
       return;
     }
+    setUploading(true);
     try {
       onChange?.([...value, { type, key: await uploadDocument(file), fileName: file.name.slice(-128) }]);
     } catch (e) {
       message.error(errorMessage(e, t("上传失败，请重试")));
+    } finally {
+      setUploading(false);
     }
   };
   return (
@@ -425,8 +429,8 @@ function Documents({ value = [], onChange, readOnly = false }: { value?: Doc[]; 
       {!readOnly && (
         <Flex gap={8} wrap>
           <Select aria-label={t("材料类型")} style={{ minWidth: 160 }} value={type} onChange={setType} options={Object.entries(DOC_TYPE).map(([v, l]) => ({ value: v, label: l }))} />
-          <Upload accept="application/pdf,image/png,image/jpeg,image/webp" showUploadList={false} customRequest={async ({ file, onSuccess }) => { await add(file as File); onSuccess?.({}); }}>
-            <Button>{t("上传材料")}</Button>
+          <Upload disabled={uploading} accept="application/pdf,image/png,image/jpeg,image/webp" showUploadList={false} customRequest={async ({ file, onSuccess }) => { await add(file as File); onSuccess?.({}); }}>
+            <Button loading={uploading}>{uploading ? t("正在上传…") : t("上传材料")}</Button>
           </Upload>
         </Flex>
       )}

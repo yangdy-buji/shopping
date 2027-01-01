@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Descriptions, Flex, Input, Result, Skeleton } from "antd";
+import { Alert, Card, Col, Descriptions, Flex, Input, Result, Row, Skeleton } from "antd";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { sellerApi, type S } from "../api";
@@ -46,25 +46,31 @@ export function OfferPage() {
         <Alert type="info" showIcon style={{ marginBottom: 16 }} title={o.productId ? t("完成下面几项就能上架") : t("通过后就可以设置售价和库存")} description={<ul style={{ margin: 0, paddingInlineStart: 20 }}>{blockers.map((b) => <li key={`${b.code}${b.field}`}>{b.message}</li>)}</ul>} />
       )}
       {(o.banReason || (o.reviewStatus === "REJECTED" && o.reviewNote)) && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={o.banReason ?? o.reviewNote} />}
-      <Card style={{ marginBottom: 16 }}>
-        <Flex gap={24} wrap>
-          <Thumb src={o.mainImage} />
-          <Descriptions
-            style={{ flex: 1, minWidth: 280 }}
-            column={{ xs: 1, md: 2 }}
-            items={[
-              { key: "status", label: t("状态"), children: <OfferStatusTags o={o} /> },
-              { key: "variants", label: t("规格"), children: o.variants?.join(" / ") || "—" },
-              { key: "price", label: t("售价"), children: <Flex gap={8} align="center">{money(o.price)}{o.productId && <Button size="small" onClick={() => setOpen("price")}>{t("修改售价")}</Button>}</Flex> },
-              { key: "stock", label: t("可售库存"), children: <Flex gap={8} align="center">{o.stock?.available ?? "0"}{o.productId && <Button size="small" onClick={() => setOpen("stock")}>{t("修改库存")}</Button>}</Flex> },
-            ]}
-          />
-        </Flex>
-        {o.productId && <Button style={{ marginTop: 16 }} onClick={() => setOpen("suggest")}>{t("修改产品资料")}</Button>}
-      </Card>
-      <Card title={t("销售设置")} style={{ maxWidth: 760 }}>
-        <TermsForm key={o.version} offer={o} />
-      </Card>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={12}>
+          <Card>
+            <Flex gap={24} wrap>
+              <Thumb src={o.mainImage} />
+              <Descriptions
+                style={{ flex: 1, minWidth: 280 }}
+                column={{ xs: 1, md: 2 }}
+                items={[
+                  { key: "status", label: t("状态"), children: <OfferStatusTags o={o} /> },
+                  { key: "variants", label: t("规格"), children: o.variants?.join(" / ") || "—" },
+                  { key: "price", label: t("售价"), children: <Flex gap={8} align="center">{money(o.price)}{o.productId && <Button size="small" onClick={() => setOpen("price")}>{t("修改售价")}</Button>}</Flex> },
+                  { key: "stock", label: t("可售库存"), children: <Flex gap={8} align="center">{o.stock?.available ?? "0"}{o.productId && <Button size="small" onClick={() => setOpen("stock")}>{t("修改库存")}</Button>}</Flex> },
+                ]}
+              />
+            </Flex>
+            {o.productId && <Button style={{ marginTop: 16 }} onClick={() => setOpen("suggest")}>{t("修改产品资料")}</Button>}
+          </Card>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Card title={t("销售设置")}>
+            <TermsForm key={o.version} offer={o} />
+          </Card>
+        </Col>
+      </Row>
       {open === "price" && <PriceModal offerId={offerId} current={o.price} onClose={() => setOpen(undefined)} />}
       {open === "stock" && <StockModal offerId={offerId} stock={o.stock} onClose={() => setOpen(undefined)} />}
       {open === "suggest" && <SuggestModal offer={o} onClose={() => setOpen(undefined)} />}

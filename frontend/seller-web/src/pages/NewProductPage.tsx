@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, Card, Empty, Flex, Input, Select, Table, TreeSelect } from "antd";
+import { Alert, Card, Col, Empty, Flex, Input, Row, Select, Table, TreeSelect } from "antd";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { sellerApi, type S } from "../api";
@@ -41,7 +41,7 @@ export function NewProductPage() {
     <>
       <PageTitle extra={<Link to="/products">{t("返回商品列表")}</Link>}>{t("发布商品")}</PageTitle>
       {!creating && (
-        <Card title={t("先看看平台上有没有这个产品")} style={{ marginBottom: 16, maxWidth: 900 }}>
+        <Card title={t("先看看平台上有没有这个产品")} style={{ marginBottom: 16 }}>
           <Input.Search placeholder={t("条形码或商品名称")} enterButton={t("查找")} allowClear loading={q.isFetching} onSearch={(v) => setKeyword(v.trim())} style={{ maxWidth: 480 }} />
           {keyword && !q.isFetching && (
             <div style={{ marginTop: 16 }}>
@@ -174,47 +174,65 @@ function NewProductForm({ china }: { china: boolean }) {
 
   const weightRules = [required, { pattern: /^\d{1,5}(\.\d{1,3})?$/, message: t("请填写正确的重量") }];
   return (
-    <Form<ProductForm> form={form} layout="vertical" initialValues={{ images: [], terms: defaultTerms(china) }} onFinish={save} scrollToFirstError style={{ maxWidth: 900 }}>
+    <Form<ProductForm> form={form} layout="vertical" initialValues={{ images: [], terms: defaultTerms(china) }} onFinish={save} scrollToFirstError>
       <Card title={t("基本信息")} style={{ marginBottom: 16 }}>
-        <Form.Item name="categoryId" label={t("类目")} rules={[requiredValue]} extra={t("需要额外资质的类目暂时没有列出，想卖请联系平台")}>
-          <TreeSelect
-            showSearch={{ treeNodeFilterProp: "title" }}
-            treeData={tree(categories.data)}
-            onChange={() => form.setFieldsValue({ attributes: undefined, options: undefined, variants: undefined })}
-          />
-        </Form.Item>
-        <Form.Item name="title" label={t("商品名称")} rules={[required]}>
-          <Input maxLength={200} showCount />
-        </Form.Item>
-        <Flex gap={16} wrap>
-          <Form.Item name="brandId" label={t("品牌（选填）")} extra={t("没有你的品牌请联系平台添加")}>
-            <Select allowClear showSearch={{ filterOption: false, onSearch: setBrandKeyword }} style={{ width: 280 }} options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
-          </Form.Item>
-          <Form.Item name="modelNumber" label={t("型号（选填）")}>
-            <Input maxLength={64} />
-          </Form.Item>
-        </Flex>
-        <Form.Item name="images" label={t("图片")} rules={[{ type: "array", min: 1, message: t("请至少上传一张图片") }]} extra={t("第一张是主图。建议 800 像素以上，最多 9 张。")}>
-          <ImageUpload />
-        </Form.Item>
-        <Form.Item name="bulletPoints" label={t("卖点（选填，每行一条）")}>
-          <Input.TextArea rows={4} />
-        </Form.Item>
-        <Form.Item name="description" label={t("商品描述")}>
-          <Input.TextArea rows={6} maxLength={5000} />
-        </Form.Item>
+        <Row gutter={24}>
+          <Col xs={24} lg={12}>
+            <Form.Item name="categoryId" label={t("类目")} rules={[requiredValue]} extra={t("需要额外资质的类目暂时没有列出，想卖请联系平台")}>
+              <TreeSelect
+                showSearch={{ treeNodeFilterProp: "title" }}
+                treeData={tree(categories.data)}
+                onChange={() => form.setFieldsValue({ attributes: undefined, options: undefined, variants: undefined })}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="title" label={t("商品名称")} rules={[required]}>
+              <Input maxLength={200} showCount />
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="brandId" label={t("品牌（选填）")} extra={t("没有你的品牌请联系平台添加")}>
+              <Select allowClear showSearch={{ filterOption: false, onSearch: setBrandKeyword }} options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="modelNumber" label={t("型号（选填）")}>
+              <Input maxLength={64} />
+            </Form.Item>
+          </Col>
+          <Col span={24}>
+            <Form.Item name="images" label={t("图片")} rules={[{ type: "array", min: 1, message: t("请至少上传一张图片") }]} extra={t("第一张是主图。建议 800 像素以上，最多 9 张。")}>
+              <ImageUpload />
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="bulletPoints" label={t("卖点（选填，每行一条）")}>
+              <Input.TextArea rows={6} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Form.Item name="description" label={t("商品描述")}>
+              <Input.TextArea rows={6} maxLength={5000} />
+            </Form.Item>
+          </Col>
+        </Row>
       </Card>
       {plainAttrs.length > 0 && (
         <Card title={t("商品属性")} style={{ marginBottom: 16 }}>
-          {plainAttrs.map((a) => (
-            <Form.Item key={a.attributeId} name={["attributes", a.attributeId!]} label={a.unit ? `${a.name} (${a.unit})` : a.name} rules={a.required ? [requiredValue] : []}>
-              {a.inputType === "SINGLE" || a.inputType === "MULTI" ? (
-                <Select allowClear mode={a.inputType === "MULTI" ? "multiple" : undefined} showSearch={{ optionFilterProp: "label" }} options={(a.values ?? []).map((v) => ({ value: v.valueId!, label: v.value }))} />
-              ) : (
-                <Input inputMode={a.inputType === "NUMBER" ? "decimal" : undefined} />
-              )}
-            </Form.Item>
-          ))}
+          <Row gutter={24}>
+            {plainAttrs.map((a) => (
+              <Col key={a.attributeId} xs={24} md={12} xl={8}>
+                <Form.Item name={["attributes", a.attributeId!]} label={a.unit ? `${a.name} (${a.unit})` : a.name} rules={a.required ? [requiredValue] : []}>
+                  {a.inputType === "SINGLE" || a.inputType === "MULTI" ? (
+                    <Select allowClear mode={a.inputType === "MULTI" ? "multiple" : undefined} showSearch={{ optionFilterProp: "label" }} options={(a.values ?? []).map((v) => ({ value: v.valueId!, label: v.value }))} />
+                  ) : (
+                    <Input inputMode={a.inputType === "NUMBER" ? "decimal" : undefined} />
+                  )}
+                </Form.Item>
+              </Col>
+            ))}
+          </Row>
         </Card>
       )}
       <Card title={t("规格与货号")} style={{ marginBottom: 16 }}>
