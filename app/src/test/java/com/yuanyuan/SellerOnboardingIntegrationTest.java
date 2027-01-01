@@ -1,8 +1,10 @@
 package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -51,7 +53,11 @@ class SellerOnboardingIntegrationTest extends SellerHttpTestBase {
         assertThat(ok(admin.get(ADMIN + "?pendingOnly=true")).toString()).contains(id);
         error(review(first, false, ""), 400, "COMMON_INVALID_ARGUMENT");
         ok(review(first, false, "Please upload a clearer license"));
-        assertThat(mail.last(email, "Changes requested").textBody()).contains("clearer license");
+        // 审核结果邮件在后台发（#1080）
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(
+                        () -> assertThat(mail.last(email, "Changes requested").textBody())
+                                .contains("clearer license"));
         assertThat(ok(owner.get(SELLER + "/onboarding"))
                         .at("/application/reviewNote")
                         .asString())

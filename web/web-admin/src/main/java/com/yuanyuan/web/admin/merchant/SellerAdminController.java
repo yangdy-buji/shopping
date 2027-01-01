@@ -39,8 +39,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,6 +60,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/merchant/sellers")
 @RequirePermission({Permissions.MERCHANT_MANAGE, Permissions.MERCHANT_REVIEW})
 class SellerAdminController {
+
+    private static final Logger log = LoggerFactory.getLogger(SellerAdminController.class);
 
     private static final Duration DOCUMENT_TTL = Duration.ofMinutes(10);
 
@@ -329,11 +335,29 @@ class SellerAdminController {
                                 sellerUrl)));
     }
 
+    /** 提交后在后台发：发信服务应答可能要十几秒，不让运营等着；临时故障由发送服务按退避重发，仍没收到可点重发邀请。 */
     private void send(String requestId, String template, StaffView to, Map<String, String> vars) {
-        mails.sendNow(
-                new SendNowCommand(requestId, template, "EMAIL", "SELLER_STAFF", to.staffId(), to.email(), vars),
-                // 指定语言：员工 id 不是买家 id，不能拿去查语言偏好
-                new SendOptions(null, SiteContext.chinaSite() ? "zh-CN" : "en-US", null));
+        SendNowCommand cmd =
+                new SendNowCommand(requestId, template, "EMAIL", "SELLER_STAFF", to.staffId(), to.email(), vars);
+        // 指定语言：员工 id 不是买家 id，不能拿去查语言偏好
+        SendOptions options = new SendOptions(null, SiteContext.chinaSite() ? "zh-CN" : "en-US", null);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                Thread.ofVirtual().name("seller-mail-" + to.staffId()).start(() -> {
+                    try {
+                        mails.sendNow(cmd, options);
+                    } catch (RuntimeException e) {
+                        // 异常消息可能带邮箱地址，只记类名
+                        log.warn(
+                                "seller mail not sent: template={}, staffId={}, cause={}",
+                                template,
+                                to.staffId(),
+                                e.getClass().getSimpleName());
+                    }
+                });
+            }
+        });
     }
 
     private void record(

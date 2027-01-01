@@ -88,11 +88,14 @@ describe("商家后台文案资源", () => {
     expect(bad).toEqual([]);
   });
 
-  it("语言先看上次的选择，再看浏览器，其余用英文", () => {
+  it("语言先看上次的选择，再看是不是 .cn 域名，再看浏览器，其余用英文", () => {
     expect(initialLocale("zh-CN", "en-US")).toBe("zh-CN");
     expect(initialLocale(null, "zh-TW")).toBe("zh-CN");
     expect(initialLocale("fr", "de-DE")).toBe("en-US");
     expect(initialLocale(null, undefined)).toBe("en-US");
+    expect(initialLocale(null, "en-US", "seller.vsshop.cn")).toBe("zh-CN");
+    expect(initialLocale("en-US", "zh-CN", "seller.vsshop.cn")).toBe("en-US");
+    expect(initialLocale(null, "en-US", "seller.example.com")).toBe("en-US");
   });
 
   it("去注释不影响字符串里的 // 与 /*", () => {
