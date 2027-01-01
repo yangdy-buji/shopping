@@ -99,6 +99,13 @@ export const AUDIT_ACTION: Record<string, string> = {
   "fulfillment:pickup:extend": t("自提：延长保留"),
   "fulfillment:pickup:contact": t("自提：查看取货人电话"),
   "fulfillment:pickup:confirm-expired": t("自提：到期确认退款"),
+  "fulfillment:instant:ready": t("即时配送：已备好"),
+  "fulfillment:instant:redial": t("即时配送：重叫骑手"),
+  "fulfillment:instant:confirm-no-rider": t("即时配送：核实没有骑手"),
+  "fulfillment:instant:undeliverable": t("即时配送：整单退款"),
+  "fulfillment:instant:record-delivered": t("即时配送：记已送到"),
+  "fulfillment:instant:contact": t("即时配送：查看收货人"),
+  "fulfillment:instant:rider": t("即时配送：查看骑手"),
   "fulfillment:voucher:redeem": t("服务券：核销"),
   "fulfillment:voucher:reverse": t("服务券：撤销核销"),
   // 库存与仓库

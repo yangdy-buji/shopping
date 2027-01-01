@@ -9420,6 +9420,321 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/instant": {
+      "get": {
+        "operationId": "instantOrders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "storeId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultInstantDeskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "即时配送单列表：tab = PREPARING / WAITING / DELIVERING / ATTENTION / DONE / ALL；keyword 为订单号",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/stores": {
+      "get": {
+        "operationId": "instantStores",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstantDeskStore"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "开通过即时配送的门店（含已停用，供筛选）",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/confirm-no-rider": {
+      "post": {
+        "operationId": "instantConfirmNoRider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstantReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "已向配送公司核实没有骑手：之后可以重叫或退款；原因必填",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/contact/reveal": {
+      "post": {
+        "operationId": "instantContact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstantContactView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看收货人电话与地址，门店自己送或联系买家时用；只限没结束的单，每次查看记审计",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/ready": {
+      "post": {
+        "operationId": "instantReady",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstantReadyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "已备好：随即叫骑手（会产生配送费）",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/record-delivered": {
+      "post": {
+        "operationId": "instantRecordDelivered",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstantReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "记已送到：门店自己送到，或骑手已送到但系统没收到结果；原因必填",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/redial": {
+      "post": {
+        "operationId": "instantRedial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "重叫骑手：还在等的骑手先撤回，撤回成功后自动再叫（可能有违约金）",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/rider/reveal": {
+      "post": {
+        "operationId": "instantRider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstantRiderView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看骑手姓名与电话：向配送公司现查，不保存；每次查看记审计",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/undeliverable": {
+      "post": {
+        "operationId": "instantUndeliverable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deliveryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstantUndeliverableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "送不了：整单退款，已叫的骑手先撤回；unsellableItemIds 为缺少或损坏、不回可售库存的行",
+        "tags": [
+          "admin-instant-desk"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/label-batches/{batchNo}": {
       "get": {
         "operationId": "labelBatch",
@@ -40630,6 +40945,170 @@
           }
         }
       },
+      "InstantContactView": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantDeskItem": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantDeskOrder": {
+        "type": "object",
+        "properties": {
+          "attention": {
+            "type": "string"
+          },
+          "attentionReason": {
+            "type": "string"
+          },
+          "cancelling": {
+            "type": "boolean"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "courier": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "distanceMeters": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expectedReadyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstantDeskItem"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "readyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refunding": {
+            "type": "boolean"
+          },
+          "riderCalledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "riderStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantDeskStore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantReadyRequest": {
+        "type": "object",
+        "properties": {
+          "packageCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "InstantReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantRiderView": {
+        "type": "object",
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
+      "InstantUndeliverableRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "unsellableItemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "InviteSellerRequest": {
         "type": "object",
         "properties": {
@@ -43371,6 +43850,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FamilyItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultInstantDeskOrder": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstantDeskOrder"
             }
           },
           "page": {

@@ -21,6 +21,7 @@ import java.util.Map;
  * @param parentOrderCount 同一父单的子单数：付款、未付款取消与改地址都按父单生效，大于 1 时客户端要说明会影响全部子单（cn-#130）
  * @param parentPayAmount 父单应付合计（付款时实际支付的金额）
  * @param pickupStoreId 门店自提的门店（cn-#144）；快递与虚拟子单为空
+ * @param instant 同城即时配送的子单（cn-#170）
  */
 public record OrderDetailView(
         String orderNo,
@@ -47,7 +48,63 @@ public record OrderDetailView(
         String bizCode,
         int parentOrderCount,
         Money parentPayAmount,
-        Long pickupStoreId) {
+        Long pickupStoreId,
+        boolean instant) {
+
+    public OrderDetailView(
+            String orderNo,
+            String parentOrderNo,
+            long sellerId,
+            OrderStatus status,
+            String statusText,
+            String subText,
+            List<TimelineEntry> timeline,
+            ReceiverSnapshot receiver,
+            List<LineView> lines,
+            PriceBreakdownView price,
+            List<PackageBrief> packages,
+            String paymentMethodBrief,
+            Instant payDeadline,
+            Instant createdAt,
+            Instant paidAt,
+            CloseReason closeReason,
+            List<ActionView> actions,
+            Map<String, String> orderExtAttrs,
+            Money refundedAmount,
+            boolean cancelRequested,
+            boolean returningToSender,
+            String bizCode,
+            int parentOrderCount,
+            Money parentPayAmount,
+            Long pickupStoreId) {
+        this(
+                orderNo,
+                parentOrderNo,
+                sellerId,
+                status,
+                statusText,
+                subText,
+                timeline,
+                receiver,
+                lines,
+                price,
+                packages,
+                paymentMethodBrief,
+                payDeadline,
+                createdAt,
+                paidAt,
+                closeReason,
+                actions,
+                orderExtAttrs,
+                refundedAmount,
+                cancelRequested,
+                returningToSender,
+                bizCode,
+                parentOrderCount,
+                parentPayAmount,
+                pickupStoreId,
+                false);
+    }
 
     public record TimelineEntry(String label, Instant at) {}
 

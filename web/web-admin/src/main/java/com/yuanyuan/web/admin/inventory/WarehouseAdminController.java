@@ -18,6 +18,7 @@ import com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.trade.api.OpsOrderApi;
 import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
+import com.yuanyuan.trade.api.OrderDetailView;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.GeoRegionApi;
 import com.yuanyuan.user.api.Permissions;
@@ -504,11 +505,19 @@ class WarehouseAdminController {
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webAdmin.requestIdRequired"));
         }
         // 自提单只能从买家选的门店出货（cn-#144）；按订单判断，发货单还没建好时也拦得住。查不到订单的交给库存按分配判断
-        if (orderBizCodes.bizCodesByOrderNos(java.util.List.of(req.orderNo())).containsKey(req.orderNo())
-                && orders.detail(req.orderNo()).pickupStoreId() != null) {
-            throw new BizException(
-                    FulfillmentError.FUL_PICKUP_NOT_ALLOWED,
-                    MessageText.variant(FulfillmentError.FUL_PICKUP_NOT_ALLOWED, "reallocate"));
+        if (orderBizCodes.bizCodesByOrderNos(java.util.List.of(req.orderNo())).containsKey(req.orderNo())) {
+            OrderDetailView order = orders.detail(req.orderNo());
+            if (order.pickupStoreId() != null) {
+                throw new BizException(
+                        FulfillmentError.FUL_PICKUP_NOT_ALLOWED,
+                        MessageText.variant(FulfillmentError.FUL_PICKUP_NOT_ALLOWED, "reallocate"));
+            }
+            // 即时配送同样只从下单时的门店发（cn-#170）：配送费与骑手取货点都按它定
+            if (order.instant()) {
+                throw new BizException(
+                        FulfillmentError.FUL_INSTANT_NOT_ALLOWED,
+                        MessageText.variant(FulfillmentError.FUL_INSTANT_NOT_ALLOWED, "reallocate"));
+            }
         }
         long operator = Auth.admin(http).accountId();
         StockApi.ReallocateCommand cmd = new StockApi.ReallocateCommand(

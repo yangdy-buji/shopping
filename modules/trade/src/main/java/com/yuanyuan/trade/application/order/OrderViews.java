@@ -304,7 +304,8 @@ public class OrderViews {
                 o.bizCode,
                 f.siblings(o.parentOrderNo).size(),
                 parentPayAmount(p),
-                pickup(o) ? o.pickupStoreId : null);
+                pickup(o) ? o.pickupStoreId : null,
+                "INSTANT".equals(o.shipMode));
     }
 
     /** 门店自提的子单（cn-#144）。 */

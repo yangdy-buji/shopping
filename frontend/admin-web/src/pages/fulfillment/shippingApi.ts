@@ -91,6 +91,8 @@ export const STATUS_LABELS: Record<string, string> = {
   PENDING_SELLER_SHIP: t("待商家发货"),
   PENDING_PICKUP_PREP: t("自提备货中"),
   READY_FOR_PICKUP: t("待取货"),
+  PENDING_INSTANT_PREP: t("即时配送备货中"),
+  READY_FOR_RIDER: t("等骑手取货"),
   LABELED: t("已打单"),
   PARTIALLY_SHIPPED: t("部分发货"),
   SHIPPED: t("已发货"),

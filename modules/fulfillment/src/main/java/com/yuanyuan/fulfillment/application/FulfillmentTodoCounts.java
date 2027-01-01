@@ -42,6 +42,8 @@ class FulfillmentTodoCounts implements TodoCountApi {
             "PICKUP_PREP_OVERDUE",
             "PICKUP_TO_PREPARE",
             "PICKUP_TO_CONFIRM",
+            "INSTANT_TO_PREPARE",
+            "INSTANT_ATTENTION",
             "VIRTUAL_FULFILLMENT_FAILED");
 
     private final JdbcClient jdbc;
@@ -131,6 +133,18 @@ class FulfillmentTodoCounts implements TodoCountApi {
                                     + " AND refund_requested_at IS NULL AND delivery_no IN (SELECT delivery_no"
                                     + " FROM delivery_order WHERE status = 'READY_FOR_PICKUP'"
                                     + " AND aftersale_hold IS NULL AND dispute_hold IS NULL)))" + seller);
+                // 即时配送（cn-#170）：待备货；叫骑手有问题要店员处理（与列表“待处理”同一条件）
+                case "INSTANT_TO_PREPARE" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM delivery_order WHERE status = 'PENDING_INSTANT_PREP'" + seller);
+                case "INSTANT_ATTENTION" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM instant_order WHERE attention IS NOT NULL"
+                                    + " AND (attention = 'EXTRA_RIDER' OR delivery_no IN (SELECT delivery_no"
+                                    + " FROM delivery_order WHERE status IN ('READY_FOR_RIDER', 'SHIPPED')))"
+                                    + seller);
                 case "WORK_ORDER_UNASSIGNED" ->
                     count(
                             sellerId,
