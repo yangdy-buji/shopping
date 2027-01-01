@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Input, Select, Space } from "antd";
+import { Col, Input, Row, Select, Space } from "antd";
 import { useState } from "react";
 import { sellerApi } from "../api";
 import { t } from "../i18n";
@@ -74,23 +74,31 @@ export function AddressFields({ name }: { name: string }) {
   const china = useChinaSite();
   return (
     <>
-      <Space wrap align="start">
-        <Form.Item name={[name, "contactName"]} label={t("联系人")} rules={[required]}>
-          <Input maxLength={64} />
-        </Form.Item>
-        <Form.Item name={[name, "phone"]} label={t("电话")} rules={[required]}>
-          <Input maxLength={24} />
-        </Form.Item>
-      </Space>
+      <Row gutter={16}>
+        <Col xs={24} sm={12}>
+          <Form.Item name={[name, "contactName"]} label={t("联系人")} rules={[required]}>
+            <Input maxLength={64} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item name={[name, "phone"]} label={t("电话")} rules={[required]}>
+            <Input maxLength={24} />
+          </Form.Item>
+        </Col>
+      </Row>
       {china && (
-        <Space wrap align="start">
-          <Form.Item name={[name, "region"]} label={t("省份")} rules={[required]}>
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item name={[name, "city"]} label={t("城市和区县")} rules={[required]}>
-            <Input maxLength={64} />
-          </Form.Item>
-        </Space>
+        <Row gutter={16}>
+          <Col xs={24} sm={12}>
+            <Form.Item name={[name, "region"]} label={t("省份")} rules={[required]}>
+              <Input maxLength={64} />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name={[name, "city"]} label={t("城市和区县")} rules={[required]}>
+              <Input maxLength={64} />
+            </Form.Item>
+          </Col>
+        </Row>
       )}
       <Form.Item name={[name, "line1"]} label={t("详细地址")} rules={[required]}>
         <Input maxLength={255} />

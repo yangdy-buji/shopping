@@ -121,6 +121,8 @@ describe("员工", () => {
   });
 });
 
+const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+
 describe("店铺资料", () => {
   const address = { contactName: "Ann", phone: "4155550100", line1: "1 Main St", city: "Austin", region: "TX", postalCode: "78701", country: "US" };
   const profile = {
@@ -144,13 +146,23 @@ describe("店铺资料", () => {
     );
     renderPage(<ProfilePage />);
     expect(await screen.findByText(/执照不清楚/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "与经营地址相同" }));
+    await click("下一步");
+    await click("与经营地址相同");
+    await click("下一步");
+    await screen.findByText(/货款按月结算/);
+    await click("下一步");
+    await screen.findByRole("button", { name: "上传材料" });
     const w = { location: { href: "" }, close: vi.fn() };
     vi.spyOn(window, "open").mockReturnValue(w as unknown as Window);
     fireEvent.click(screen.getByRole("button", { name: "license.pdf" }));
     await waitFor(() => expect(w.location.href).toBe("https://files.test/a.pdf"));
-    fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+    await click("下一步");
+    // 核对页列出填的内容，可以跳回去改
+    expect(await screen.findAllByText("1 Main St, Austin, TX 78701")).toHaveLength(2);
+    await click("提交审核");
     expect(await screen.findByText("请检查：资质材料")).toBeTruthy();
+    // 后端指出哪一项有问题，就回到那一步
+    expect(await screen.findByRole("button", { name: "上传材料" })).toBeTruthy();
     const body = lastCall("POST", "/onboarding")?.body as Record<string, unknown>;
     expect(body.returnAddress).toMatchObject({ line1: "1 Main St", country: "US" });
     expect(body).not.toHaveProperty("payout");
@@ -167,9 +179,15 @@ describe("店铺资料", () => {
     renderPage(<ProfilePage />);
     fireEvent.click(await screen.findByRole("button", { name: "资料没有变化，确认" }));
     await waitFor(() => expect(lastCall("POST", "/onboarding/confirm")).toBeTruthy());
+    await click("修改资料");
+    await click("取消修改");
+    await click("修改资料");
+    fireEvent.click(screen.getByText("核对并提交"));
+    await click("修改联系方式与地址");
     type("对外邮箱", "shop@acme.test");
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+    fireEvent.click(screen.getByText("核对并提交"));
+    await click("提交审核");
     await waitFor(() => expect(lastCall("POST", "/onboarding")?.body).toMatchObject({ publicEmail: "shop@acme.test", homeAddress: true }));
   });
 
@@ -185,7 +203,42 @@ describe("店铺资料", () => {
     renderPage(<ProfilePage />);
     await screen.findByText(/平台正在审核/);
     expect(screen.queryByRole("button", { name: "提交审核" })).toBeNull();
-    expect(screen.getByLabelText("店铺名称")).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "修改资料" })).toBeNull();
+    expect(screen.getByText("Acme LLC")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("中国站的银行可以选常见的，也可以填列表外的", async () => {
+    const payout = { accountHolder: "Ann", bankName: "中国银行", bankCode: "西湖支行", accountNo: "****0000" };
+    serve(session({ siteCountry: "CN" }), { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "REJECTED", profile: { ...profile, payout } } } });
+    renderPage(<ProfilePage />);
+    await screen.findByLabelText("公司或经营者全称");
+    fireEvent.click(screen.getByText("收款账户"));
+    const bank = await screen.findByRole("combobox", { name: "银行" });
+    fireEvent.mouseDown(bank);
+    expect(await screen.findByTitle("中国工商银行")).toBeTruthy();
+    fireEvent.change(bank, { target: { value: "招商" } });
+    fireEvent.click(await screen.findByTitle("招商银行"));
+    await waitFor(() => expect(bank).toHaveProperty("value", "招商银行"));
+    fireEvent.change(bank, { target: { value: "测试银行" } });
+    fireEvent.click(screen.getByText("核对并提交"));
+    await waitFor(() => expect(screen.getAllByText("测试银行").some((e) => e.closest(".ant-descriptions"))).toBe(true));
+  });
+
+  it("新商家一步一步填：必填没填停在这一步，后面的步骤点不动", async () => {
+    serve(session(), { path: `${api}/onboarding`, body: {} });
+    renderPage(<ProfilePage />);
+    await click("下一步");
+    expect((await screen.findAllByText("必填")).length).toBe(4);
+    fireEvent.click(screen.getByText("收款账户"));
+    type("公司或经营者全称", "Acme LLC");
+    type("雇主识别号（EIN）", "12-3456789");
+    type("店铺名称", "Acme");
+    type("打算卖什么", "Kitchen");
+    await click("下一步");
+    expect(await screen.findByRole("button", { name: "与经营地址相同" })).toBeTruthy();
+    await click("上一步");
+    expect(screen.getByLabelText("公司或经营者全称")).toHaveProperty("value", "Acme LLC");
   });
 
   it("上传材料：先取票据再直传", async () => {
@@ -198,9 +251,9 @@ describe("店铺资料", () => {
     const put = vi.fn();
     vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (url.startsWith("https://files.test") ? (put(init?.method), Promise.resolve(new Response(null, { status: 200 }))) : real(url, init)));
     renderPage(<ProfilePage />);
-    await screen.findByRole("button", { name: "上传材料" });
+    await screen.findByRole("button", { name: "下一步" });
     fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "ein.pdf", { type: "application/pdf" })] } });
-    expect(await screen.findByRole("button", { name: "ein.pdf" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "ein.pdf", hidden: true })).toBeTruthy();
     expect(put).toHaveBeenCalledWith("PUT");
   });
 });
