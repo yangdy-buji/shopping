@@ -35,7 +35,7 @@ export function switchLocale(locale: SellerLocale): void {
 
 void i18n.use(initReactI18next).init({
   resources: { "zh-CN": { translation: zhCN }, "en-US": { translation: enUS } },
-  lng: initialLocale(readStored(), typeof navigator === "undefined" ? undefined : navigator.language, typeof location === "undefined" ? undefined : location.hostname),
+  lng: initialLocale(readStored(), globalThis.navigator?.language, globalThis.location?.hostname),
   fallbackLng: "zh-CN",
   keySeparator: false,
   nsSeparator: false,
