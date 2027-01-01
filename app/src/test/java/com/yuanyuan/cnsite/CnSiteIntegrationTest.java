@@ -5159,7 +5159,7 @@ class CnSiteIntegrationTest {
                         .list())
                 .anyMatch(t -> t.endsWith("快到最晚取货时间"))
                 .anyMatch(t -> t.endsWith("已过取货时间"))
-                .anyMatch(t -> t.endsWith("无法备货")));
+                .anyMatch(t -> t.endsWith("已由门店取消")));
         // 只有“可以取货了”与付款确认，没有“已发货”“已签收”
         assertThat(inboxTitles.apply(order))
                 .isNotEmpty()
