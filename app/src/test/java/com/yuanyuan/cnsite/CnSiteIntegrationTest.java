@@ -6048,6 +6048,12 @@ class CnSiteIntegrationTest {
             featureFlags.invalidate();
         }
         addresses.forEach(a -> buyers.deleteAddress(user, a));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM user_address WHERE id IN (:ids) AND longitude IS NOT NULL")
+                        .param("ids", addresses)
+                        .query(Long.class)
+                        .single())
+                .as("删除地址时地图位置一并清掉")
+                .isZero();
         return save.apply(store, com.yuanyuan.merchant.api.MerchantApi.InstantSettings.OFF);
     }
 
