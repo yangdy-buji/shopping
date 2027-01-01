@@ -4421,6 +4421,10 @@ class CnSiteIntegrationTest {
                         new com.yuanyuan.inventory.api.WarehouseAdminApi.ProvinceTransitDto("54", 6));
     }
 
+    private static com.yuanyuan.common.Money cny(String v) {
+        return com.yuanyuan.common.Money.of(new java.math.BigDecimal(v), java.util.Currency.getInstance("CNY"));
+    }
+
     /** 门店自提设置（cn-#144）：中国地址、营业时间与发货点入库读回；可清空的字段能清空；不带自提设置的保存不改它；一个发货点只属于一家门店。 */
     @Test
     void chinaStoreKeepsPickupSettings(@Autowired com.yuanyuan.merchant.api.MerchantApi merchants) {
@@ -4458,6 +4462,36 @@ class CnSiteIntegrationTest {
                         com.yuanyuan.common.BizException.class,
                         e -> assertThat(e.messageKey())
                                 .isEqualTo("COMMON_INVALID_ARGUMENT.merchant.storeWarehouseTaken"));
+
+        // 即时配送设置（cn-#170）：入库读回；不带它的保存不改它
+        var instant = new com.yuanyuan.merchant.api.MerchantApi.InstantSettings(
+                true,
+                List.of(
+                        new com.yuanyuan.merchant.api.MerchantApi.InstantTier(3000, cny("5")),
+                        new com.yuanyuan.merchant.api.MerchantApi.InstantTier(8000, cny("8.50"))),
+                cny("30"),
+                20);
+        var c = storeCommand(saved.id(), renamed.version(), "0571-1", on);
+        renamed = merchants.saveStore(new com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand(
+                c.id(),
+                c.sellerId(),
+                c.name(),
+                c.address(),
+                c.city(),
+                c.state(),
+                c.zip(),
+                c.timezone(),
+                c.status(),
+                c.expectedVersion(),
+                c.district(),
+                c.regionCode(),
+                c.phone(),
+                c.pickup(),
+                instant));
+        assertThat(merchants.getStores(List.of(saved.id())).getFirst().instant())
+                .isEqualTo(instant);
+        renamed = merchants.saveStore(storeCommand(saved.id(), renamed.version(), "0571-1", null));
+        assertThat(renamed.instant()).isEqualTo(instant);
 
         var off = com.yuanyuan.merchant.api.MerchantApi.PickupSettings.off();
         var cleared = merchants.saveStore(storeCommand(saved.id(), renamed.version(), null, off));

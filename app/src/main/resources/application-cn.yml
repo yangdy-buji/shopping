@@ -185,7 +185,7 @@ shop:
           tracking-tier: ${KDNIAO_TRACKING_TIER:paid}
           connect-timeout-ms: ${KDNIAO_CONNECT_TIMEOUT_MS:3000}
           read-timeout-ms: ${KDNIAO_READ_TIMEOUT_MS:10000}
-      # 快递鸟即时配送（cn-#170）：要在快递鸟单独开通并充值，账号确认后不能换，正式用公司账号。ApiKey 放 secrets（SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY），
+      # 快递鸟即时配送（cn-#170）：要在快递鸟单独开通并充值；用户 ID、ApiKey 与电子面单通用。ApiKey 放 secrets（SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY），
       # 不进仓库；用户 ID 与推送地址在部署环境里填，推送地址随单下发。默认只用顺丰同城、闪送（按个人业务下单，不用先建门店）；达达、蜂鸟要先建门店并审核
       kdniao-instant-main:
         provider: kdniao-instant

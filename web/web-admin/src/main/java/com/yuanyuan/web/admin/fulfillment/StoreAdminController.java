@@ -2,6 +2,7 @@ package com.yuanyuan.web.admin.fulfillment;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.storage.ObjectStorage;
@@ -10,6 +11,8 @@ import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.WarehouseView;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.merchant.api.MerchantApi.InstantSettings;
+import com.yuanyuan.merchant.api.MerchantApi.InstantTier;
 import com.yuanyuan.merchant.api.MerchantApi.PickupSettings;
 import com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand;
 import com.yuanyuan.merchant.api.MerchantApi.StorePlace;
@@ -91,7 +94,8 @@ class StoreAdminController {
             String district,
             String regionCode,
             String phone,
-            StorePickup pickup) {
+            StorePickup pickup,
+            StoreInstant instant) {
         static StoreItem of(StoreView s, ObjectStorage storage) {
             return new StoreItem(
                     String.valueOf(s.id()),
@@ -106,7 +110,8 @@ class StoreAdminController {
                     s.district(),
                     s.regionCode(),
                     s.phone(),
-                    StorePickup.of(s.pickup(), storage));
+                    StorePickup.of(s.pickup(), storage),
+                    StoreInstant.of(s.instant()));
         }
     }
 
@@ -121,7 +126,50 @@ class StoreAdminController {
             Integer version,
             String regionCode,
             String phone,
-            StorePickup pickup) {}
+            StorePickup pickup,
+            StoreInstant instant) {}
+
+    /** 一档配送费：不超过 maxMeters 米收 fee（元，两位小数）。 */
+    record StoreInstantTier(int maxMeters, String fee) {}
+
+    /** 同城即时配送设置（cn-#170）：发货点、营业时间、电话与坐标用自提设置里的同一份；minAmount 起送价（元），prepMinutes 付款后多久能交给骑手，都可空。 */
+    record StoreInstant(boolean enabled, List<StoreInstantTier> tiers, String minAmount, Integer prepMinutes) {
+        static StoreInstant of(InstantSettings i) {
+            return new StoreInstant(
+                    i.enabled(),
+                    i.tiers().stream()
+                            .map(t -> new StoreInstantTier(
+                                    t.maxMeters(), t.fee().amount().toPlainString()))
+                            .toList(),
+                    i.minAmount() == null ? null : i.minAmount().amount().toPlainString(),
+                    i.prepMinutes());
+        }
+
+        static InstantSettings parse(StoreInstant i) {
+            if (i == null) {
+                return null;
+            }
+            return new InstantSettings(
+                    i.enabled(),
+                    i.tiers() == null
+                            ? List.of()
+                            : i.tiers().stream()
+                                    .map(t -> new InstantTier(
+                                            t.maxMeters(), money(t.fee(), "merchant.storeInstantTiers")))
+                                    .toList(),
+                    i.minAmount() == null || i.minAmount().isBlank()
+                            ? null
+                            : money(i.minAmount(), "merchant.storeInstantMinAmount"),
+                    i.prepMinutes());
+        }
+
+        private static Money money(String v, String variant) {
+            if (v == null || !v.strip().matches("\\d{1,6}(\\.\\d{1,2})?")) {
+                throw invalid(variant);
+            }
+            return Money.of(new BigDecimal(v.strip()), SiteContext.currency());
+        }
+    }
 
     /** 一段营业时间，HH:mm。 */
     record StoreHourRange(String open, String close) {}
@@ -269,7 +317,9 @@ class StoreAdminController {
         boolean china = SiteContext.chinaSite();
         // 中国站省市区名称以区划表为准，不信任前端传的名称；区划无效时 regionCode 传空，由商家模块报“请选择省市区”
         ChinaRegions.Names names = china ? ChinaRegions.resolve(geo, req.regionCode()) : null;
-        PickupSettings pickup = pickup(req.pickup());
+        PickupSettings pickup =
+                pickup(req.pickup(), req.instant() != null && req.instant().enabled());
+        InstantSettings instant = StoreInstant.parse(req.instant());
         return tx.execute(s -> {
             StoreView v = merchants.saveStore(new SaveStoreCommand(
                     id,
@@ -285,7 +335,8 @@ class StoreAdminController {
                     names == null ? null : names.district(),
                     names == null ? null : req.regionCode().strip(),
                     req.phone(),
-                    pickup));
+                    pickup,
+                    instant));
             audit.record(new AuditApi.AuditRecordCommand(
                     null,
                     "ADMIN",
@@ -302,7 +353,9 @@ class StoreAdminController {
                             "pickup",
                             v.pickup().enabled(),
                             "selfPickup",
-                            v.pickup().selfServiceEnabled()),
+                            v.pickup().selfServiceEnabled(),
+                            "instant",
+                            v.instant().enabled()),
                     null,
                     http.getRemoteAddr()));
             return StoreItem.of(v, storage);
@@ -310,7 +363,7 @@ class StoreAdminController {
     }
 
     /** 自提设置：发货点须是本卖家启用的仓库（商家模块不依赖库存，在这里校验）；没传时不改已有设置。 */
-    private PickupSettings pickup(StorePickup p) {
+    private PickupSettings pickup(StorePickup p, boolean instant) {
         if (p == null) {
             return null;
         }
@@ -323,7 +376,7 @@ class StoreAdminController {
                     w = x;
                 }
             }
-            if (w == null || (p.enabled() && !"ACTIVE".equals(w.status()))) {
+            if (w == null || ((p.enabled() || instant) && !"ACTIVE".equals(w.status()))) {
                 throw invalid("merchant.storeWarehouse");
             }
         }

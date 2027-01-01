@@ -13,8 +13,8 @@
 - 下单 2004（编号重复）按结果未知：快递鸟不给原单号，查单又只认它的单号，靠推送认回来。
 - 取消被拒再查一次单，分清“已取货”（TOO_LATE）与“其实已取消”；105 / 2999 且查单也失败才是结果未知。接口取消成功后快递鸟不推 500，由平台落状态。
 - 推送：去重键 `状态:摘要`（不超过 64 位）；206 只带最终费用，没有状态；应答是 JSON，带 `kdnOrderCode`。
-- 签名错误没有文档列出的错误码，按说明文字含“签名”认作鉴权失败，待真实账号核对。
+- 签名错误按说明文字含“签名”认作鉴权失败：2027-01-01 用真实接口核对，返回 `500 签名验证不通过`；签名算法与电子面单的 ApiKey 通用（真实询价返回 2003 未开通）。
 - 日志不记报文；被拒说明去掉收发件人信息与长数字后才返回。
 
 ## 测试
-`KdniaoInstantProviderTckTest`（TCK，只在 `plugin-tck` 执行里跑，不要用 `-Dtest` 单独指定）、`KdniaoInstantFlowTest`。整链在 `app` 的 `CnSiteIntegrationTest#kdniaoInstantDeliveryDispatchesARiderAndAcceptsPushes`。只对桩与模拟服务验证过，没有连过真实快递鸟。
+`KdniaoInstantProviderTckTest`（TCK，只在 `plugin-tck` 执行里跑，不要用 `-Dtest` 单独指定）、`KdniaoInstantFlowTest`。整链在 `app` 的 `CnSiteIntegrationTest#kdniaoInstantDeliveryDispatchesARiderAndAcceptsPushes`。下单、取消、推送只对桩与模拟服务验证过；真实接口只核对了签名与未开通时的应答。

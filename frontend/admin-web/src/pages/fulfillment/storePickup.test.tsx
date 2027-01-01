@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { toHoursRows, toStoreHours } from "./StoreHoursFields";
+import { tiersError, toInstant, toInstantForm } from "./StoreInstantFields";
 import { parseLocation } from "./StorePlaceFields";
 import { StoresPage } from "./StoresPage";
 
@@ -55,6 +56,37 @@ describe("中国站门店：到店自提设置（cn-#144）", () => {
     expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
       regionCode: "330110", phone: "0571-1", version: 3,
       pickup: { enabled: false, selfServiceEnabled: false, warehouseId: "77", businessHours: hours, prepMinutes: 120 },
+    });
+  });
+
+  it("即时配送：公里和元换算成米和两位小数，空行不存；距离从近到远、远的不便宜（cn-#170）", () => {
+    const saved = { enabled: true, tiers: [{ maxMeters: 3000, fee: "5.00" }, { maxMeters: 8500, fee: "8.50" }], minAmount: "30.00", prepMinutes: 20 };
+    expect(toInstant(toInstantForm(saved))).toEqual(saved);
+    expect(toInstant(toInstantForm(undefined))).toEqual({ enabled: false, tiers: [], minAmount: undefined, prepMinutes: undefined });
+    expect(tiersError([{ km: 3, fee: 5 }, { km: 8, fee: 5 }])).toBeNull();
+    for (const bad of [undefined, [{}], [{ km: 8, fee: 5 }, { km: 3, fee: 8 }], [{ km: 3, fee: 8 }, { km: 8, fee: 5 }]]) expect(tiersError(bad)).toBeTruthy();
+  });
+
+  it("只开即时配送也要选发货点，保存时带上分档配送费（cn-#170）", async () => {
+    const off = { ...store, pickup: { ...store.pickup, enabled: false, selfServiceEnabled: false }, instant: { enabled: true, tiers: [{ maxMeters: 3000, fee: "5.00" }] } };
+    serve(
+      session,
+      { method: "PUT", path: `${base}/9`, body: off },
+      { path: `${base}/pickup-warehouses`, body: [{ warehouseId: "77", code: "HZSF01", name: "余杭发货点", address: "杭州市" }] },
+      { path: base, body: [off] },
+      { path: "/api/admin/v1/geo/regions", body: [] },
+    );
+    renderPage(<StoresPage />);
+    expect(await screen.findByText("已开通")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /编\s*辑/ }));
+    const dialog = await lastDialog();
+    expect(within(dialog).getByLabelText("关联发货点")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("第 1 档配送费（元）"), { target: { value: "6.5" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /OK|确定|确 定/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+      pickup: { enabled: false, warehouseId: "77" },
+      instant: { enabled: true, tiers: [{ maxMeters: 3000, fee: "6.50" }] },
     });
   });
 

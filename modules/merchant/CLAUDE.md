@@ -44,3 +44,7 @@
 - 只有逾期造成的暂停（`seller.suspend_reason`）会在确认后自动恢复，运营手动暂停的不会
 - 测试：`ProfileRulesTest`；app `SellerConsoleIntegrationTest`
 - 执照公示与报送身份信息（#1073）：`SellerOnboardingApi.licenseFile`、`marketplaceIdentities` 都只取审核通过的资料，且只含平台入驻商家
+
+## 同城即时配送设置（变更 cn-#170）
+- `StoreView` / `SaveStoreCommand` 末尾追加 `InstantSettings`（开关、按距离分档的 `InstantTier`、起送价、备货时长）；`SaveStoreCommand.instant` 为 null 时保留已有设置。发货点、营业时间、电话、坐标用 `PickupSettings` 里的同一份，不要求开通自提
+- 库内 `instant_settings` JSON 由 `InstantSettingsJson` 读写，金额存字符串、带币种；分档须由近到远、费用不递减
