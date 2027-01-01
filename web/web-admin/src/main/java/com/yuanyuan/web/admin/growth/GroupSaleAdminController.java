@@ -99,16 +99,22 @@ class GroupSaleAdminController {
             int version,
             Instant publishedAt,
             List<GrwGroupSaleItem> items,
-            List<GrwGroupSaleChannel> channels) {}
+            List<GrwGroupSaleChannel> channels,
+            List<String> deliveryModes) {}
 
-    /** @param version 修改时必填 */
+    /**
+     * @param version 修改时必填
+     * @param productIds 第一件是主推
+     * @param deliveryModes 开放的配送方式 EXPRESS / PICKUP，至少一种；不传时新建为全部开放、修改时不变
+     */
     record GrwSaveGroupSaleRequest(
             Integer version,
             String title,
             String messageText,
             Instant endsAt,
             List<String> productIds,
-            String cardImageUrl) {}
+            String cardImageUrl,
+            List<String> deliveryModes) {}
 
     record GrwGroupSaleVersionRequest(int version) {}
 
@@ -277,7 +283,8 @@ class GroupSaleAdminController {
                                 .map(GroupSaleAdminController::id)
                                 .toList(),
                 req.cardImageUrl(),
-                Auth.admin(http).accountId());
+                Auth.admin(http).accountId(),
+                req.deliveryModes());
     }
 
     private static long id(String raw) {
@@ -309,7 +316,8 @@ class GroupSaleAdminController {
                 d.channels().stream()
                         .map(c -> new GrwGroupSaleChannel(
                                 String.valueOf(c.channelId()), c.code(), c.name(), GrwGroupSaleStats.of(c.stats())))
-                        .toList());
+                        .toList(),
+                d.deliveryModes());
     }
 
     private static GrwGroupSaleItem of(GroupSaleItem i) {

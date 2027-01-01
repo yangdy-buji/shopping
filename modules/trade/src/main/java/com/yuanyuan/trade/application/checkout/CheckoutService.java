@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -495,6 +496,22 @@ class CheckoutService implements CheckoutApi {
             throw new BizException(com.yuanyuan.payment.api.PaymentError.PAY_CAPABILITY_UNSUPPORTED);
         }
         return payments.createPayPalOrder(owned(userId, sid), submitToken);
+    }
+
+    @Override
+    public Optional<String> fulfillMode(long userId, String sid) {
+        CheckoutSession s = sid == null ? null : store.load(sid);
+        if (s == null || s.userId() != userId) {
+            return Optional.empty();
+        }
+        CheckoutResult r = store.lastResult(sid);
+        if (r == null
+                || r.groups() == null
+                || r.groups().stream().noneMatch(CheckoutApi.SplitGroupView::needsShipping)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                r.pickupSelected() ? CheckoutAction.SetFulfillMode.PICKUP : CheckoutAction.SetFulfillMode.DELIVERY);
     }
 
     @Override

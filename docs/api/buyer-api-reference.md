@@ -7039,6 +7039,7 @@ string
 {
   cardImageUrl?: string
   code?: string
+  deliveryModes?: string[]
   endsAt?: string（ISO-8601 时间）
   items?: {
     available?: boolean
@@ -7059,6 +7060,17 @@ string
     title?: string
   }[]
   open?: boolean
+  pickupStore?: {
+    businessHours?: { [key: string]: string[] }
+    city?: string
+    district?: string
+    latitude?: string
+    line1?: string
+    longitude?: string
+    name?: string
+    readyAt?: string（ISO-8601 时间）
+    storeId?: string
+  }
   title?: string
 }
 ```

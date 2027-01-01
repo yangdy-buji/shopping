@@ -54,25 +54,21 @@ describe("群选卡片图", () => {
     vi.unstubAllGlobals();
   });
 
-  it("写标题、现价、件数和按钮；图片按原比例铺满格子", async () => {
-    const f = await drawCard("第 1 期", [item("1"), item("2", { priceVaries: true, price: "20.00" }), item("3", { price: null, imageUrl: null })], "¥");
+  it("主推商品一张大图，不裁切；写现价和按钮", async () => {
+    const f = await drawCard(item("1", { priceVaries: true, price: "20.00" }), "¥");
     expect(f.type).toBe("image/jpeg");
-    expect(texts).toEqual(["第 1 期", "¥19.9", "¥20起", "共 3 件，直接下单", "去选购"]);
-    expect(images.map((i) => i.src)).toEqual(["https://img.test/1.jpg?card=1", "https://img.test/2.jpg?card=1"]);
-    for (const i of images) expect(i.w / i.h).toBeCloseTo(2);
-    expect(images[0].h).toBeCloseTo(544);
+    expect(texts).toEqual(["¥20起", "去看看 ›"]);
+    expect(images).toEqual([{ src: "https://img.test/1.jpg?card=1", x: 0, y: 75, w: 1000, h: 500 }]);
   });
 
-  it("超过 6 件只画前 6 件，件数写全；标题过长截断", async () => {
-    await drawCard("长".repeat(40), Array.from({ length: 8 }, (_, i) => item(String(i))), "¥");
-    expect(images).toHaveLength(6);
-    expect(texts).toContain("共 8 件，直接下单");
-    expect(texts[0]).toMatch(/^长+…$/);
-    expect(texts[0].length * 40).toBeLessThanOrEqual(936);
+  it("没有图和价格时只写按钮", async () => {
+    await drawCard(item("1", { price: null, imageUrl: null }), "¥");
+    expect(texts).toEqual(["去看看 ›"]);
+    expect(images).toEqual([]);
   });
 
-  it("有图片加载不出来就报错，不出缺图的卡片", async () => {
+  it("图片加载不出来就报错，不出缺图的卡片", async () => {
     failUrl = "https://img.test/2.jpg";
-    await expect(drawCard("第 1 期", [item("1"), item("2"), item("3")], "¥")).rejects.toThrow("商品图片加载失败");
+    await expect(drawCard(item("2"), "¥")).rejects.toThrow("商品图片加载失败");
   });
 });

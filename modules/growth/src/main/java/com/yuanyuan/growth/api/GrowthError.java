@@ -52,10 +52,14 @@ public enum GrowthError implements ErrorCode {
     /** 已结束的群选不能再改（cn-#168）。 */
     GRW_GROUP_SALE_ENDED(ErrorCategory.CONFLICT, "This group pick has ended."),
     GRW_GROUP_SALE_CHANGED(ErrorCategory.CONFLICT, "Someone else changed this group pick. Reload and try again."),
-    /** 发布条件不满足：3–8 件在售商品、卡片图、将来的截止时间、至少一个群。 */
+    /** 发布条件不满足：1–8 件在售商品、卡片图、将来的截止时间、至少一个群。 */
     GRW_GROUP_SALE_NOT_READY(
             ErrorCategory.BUSINESS_RULE,
-            "To publish, add 3 to 8 products on sale, a card image, a future end time and at least one group."),
+            "To publish, add 1 to 8 products on sale, a card image, a future end time and at least one group."),
+    /** 卖家这期只开放一种配送方式，结算选了别的（cn-#169）。 */
+    GRW_GROUP_SALE_EXPRESS_ONLY(ErrorCategory.BUSINESS_RULE, "These picks are delivered only. Switch to delivery."),
+    GRW_GROUP_SALE_PICKUP_ONLY(
+            ErrorCategory.BUSINESS_RULE, "These picks are for store pickup only. Switch to store pickup."),
     GRW_GROUP_SALE_CHANNEL_TAKEN(ErrorCategory.CONFLICT, "This group is already added."),
     /** 小程序没配置，或微信没返回小程序码。 */
     GRW_GROUP_SALE_QR_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The mini program code is not available right now."),

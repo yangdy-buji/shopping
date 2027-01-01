@@ -321,7 +321,7 @@
    - 从微信订单打开（cn-#124）：小程序后台的订单详情路径带的是支付流水号，`GET /orders/by-payment/{txnNo}` 换成本人的父单号与子单号，再打开详情；不属于本人按订单不存在。
    - 微信订单里的商品名（cn-#128）：微信支付下单的 `description` 与发货信息的 `item_desc` 用真实商品名（标题 规格 数量，≤ 120 字，超长写“首个商品 等N种商品”），微信支付账单原样展示；「小程序购物订单」在发货前实测仍显示微信的缺省文案「小程序商品」（2026-12-27，见 `docs/runbook/cn-wechatpay.md`）。
    - 支付宝订单标题（cn-#133）：用同一段商品描述，接入包去掉支付宝不允许的特殊字符、最长 256 字；取不到商品名时用缺省文案加父单号。
-   - 微信群群选（cn-#168）：`GET /group-sales/{code}`（一期群选：标题、截止时间、卡片图、3–8 件商品现价与是否有货）、`POST /group-sales/{code}/opens`（打开计数）、`GET /group-sales/{code}/purchases`（本群购买记录，不含买家身份）；都不用登录。一个微信群一个分享码；下单走现有结算 `BUY_NOW` 多行，`POST /checkout/sessions/{sid}/submit` 带可选 `groupSaleCode` 归到群，码无效或归因失败不影响下单。后台“群选活动”建活动、在浏览器里拼 5:4 卡片图、取每个群的小程序码、按群看打开次数、付款订单与净额。不做成团降价和转发领券，不显示昵称头像（微信规范）。
+   - 微信群群选（cn-#168）：`GET /group-sales/{code}`（一期群选：标题、截止时间、卡片图、1–8 件商品现价与是否有货，第一件是主推；`deliveryModes` 为卖家开放的配送方式 EXPRESS / PICKUP，开放自提时带 `pickupStore`，cn-#169）、`POST /group-sales/{code}/opens`（打开计数）、`GET /group-sales/{code}/purchases`（本群购买记录，不含买家身份）；都不用登录。一个微信群一个分享码；下单走现有结算 `BUY_NOW` 多行，`POST /checkout/sessions/{sid}/submit` 带可选 `groupSaleCode` 归到群，码无效或归因失败不影响下单；选的配送方式不在卖家开放的范围内时拒绝（`GRW_GROUP_SALE_PICKUP_ONLY` / `GRW_GROUP_SALE_EXPRESS_ONLY`）。后台“群选活动”建活动、在浏览器里拼 5:4 卡片图、取每个群的小程序码、按群看打开次数、付款订单与净额。不做成团降价和转发领券，不显示昵称头像（微信规范）。
    - 不提供：拼团、积分、删除消息、性别；头像 2026-12-30 起存服务端（cn-#160），本人可见，后台订单列表给工作人员看（iteration-5 #1076），不给其他买家看。
 
 ### 5.12 部署与运维

@@ -11,8 +11,22 @@ import java.util.List;
  */
 public interface GroupSaleApi {
 
+    /** 快递。 */
+    String EXPRESS = "EXPRESS";
+
+    /** 到店自提。 */
+    String PICKUP = "PICKUP";
+
     /** 分享码对应的群选；码不存在或还没发布抛 GRW_GROUP_SALE_NOT_FOUND。已结束的照常返回，{@code open = false}。 */
     GroupSalePage page(String code);
+
+    /**
+     * 按卖家设的配送方式检查这次结算选的方式（cn-#169），不允许抛 GRW_GROUP_SALE_EXPRESS_ONLY / GRW_GROUP_SALE_PICKUP_ONLY。
+     * 码无效时忽略，同 {@link #attributeOrders}。
+     *
+     * @param mode {@link #EXPRESS} / {@link #PICKUP}
+     */
+    void requireDeliveryMode(String code, String mode);
 
     /** 计一次打开；码不存在或还没发布时忽略。 */
     void recordOpen(String code);
@@ -26,9 +40,17 @@ public interface GroupSaleApi {
     /**
      * @param open 还能下单（已发布且没到截止时间）
      * @param cardImageUrl 分享卡片图（5:4）
+     * @param items 第一件是主推，其余为“一起带走”：先是这期选的，再是同一个群里其他没截止的群选商品（最多 12 件，只要有货的）
+     * @param deliveryModes 卖家开放的配送方式，至少一种（{@link #EXPRESS}、{@link #PICKUP}）
      */
     record GroupSalePage(
-            String code, String title, Instant endsAt, boolean open, String cardImageUrl, List<GroupSaleItem> items) {}
+            String code,
+            String title,
+            Instant endsAt,
+            boolean open,
+            String cardImageUrl,
+            List<GroupSaleItem> items,
+            List<String> deliveryModes) {}
 
     /**
      * @param price 同款有货规格里最低的现价；不可售时可能为空

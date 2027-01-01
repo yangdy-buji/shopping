@@ -4,7 +4,7 @@ import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { GroupSaleEditorPage } from "./GroupSaleEditorPage";
 import { GroupSalesPage } from "./GroupSalesPage";
 import { fromLocalInput, toLocalInput } from "./groupSaleApi";
-import { drawCard, layout, shortPrice } from "./groupSaleCard";
+import { drawCard, shortPrice } from "./groupSaleCard";
 
 vi.mock("./groupSaleCard", async (orig) => ({
   ...(await orig<typeof import("./groupSaleCard")>()),
@@ -23,6 +23,7 @@ const sale = {
   version: 2,
   items,
   channels: [{ channelId: "9", code: "abc", name: "老客群", stats }],
+  deliveryModes: ["EXPRESS", "PICKUP"],
 };
 const session = { path: "/api/admin/v1/session", body: { accountId: "2", permissions: ["growth:read", "growth:edit"], siteCountry: "CN", siteBusinessZone: "Asia/Shanghai" } };
 const base = "/api/admin/v1/growth/group-sales";
@@ -59,7 +60,7 @@ describe("群选活动（cn-#168）", () => {
     fireEvent.change(screen.getByLabelText(/群消息文案/), { target: { value: "今晚截止" } });
     fireEvent.click(screen.getByRole("button", { name: /保\s?存/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
-    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ version: 2, endsAt: "2027-01-05T12:00:00.000Z", productIds: ["1", "2", "3"], messageText: "今晚截止", cardImageUrl: sale.cardImageUrl });
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ version: 2, endsAt: "2027-01-05T12:00:00.000Z", productIds: ["1", "2", "3"], messageText: "今晚截止", deliveryModes: ["EXPRESS", "PICKUP"], cardImageUrl: sale.cardImageUrl });
     expect(await screen.findByText("已保存")).toBeTruthy();
     expect(drawCard).not.toHaveBeenCalled();
   });
@@ -75,7 +76,7 @@ describe("群选活动（cn-#168）", () => {
     await waitFor(() => expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("第 1 期"));
     fireEvent.click(await screen.findByRole("button", { name: /保\s?存/ }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
-    expect(drawCard).toHaveBeenCalledWith("第 1 期", items, "¥");
+    expect(drawCard).toHaveBeenCalledWith(items[0], "¥");
     expect(calls.filter((c) => c.method === "PUT")[1].body).toMatchObject({ version: 3, cardImageUrl: "https://img.test/new.jpg" });
   });
 
@@ -123,12 +124,21 @@ describe("群选活动（cn-#168）", () => {
     expect(await screen.findByRole("button", { name: "提前结束" })).toBeTruthy();
   });
 
-  it("卡片排版与价格写法", () => {
-    expect([3, 4, 5, 8].map((n) => layout(n).length)).toEqual([3, 4, 5, 6]);
-    for (const c of layout(5)) {
-      expect(c.x).toBeGreaterThanOrEqual(24);
-      expect(c.x + c.w).toBeLessThanOrEqual(976.01);
-    }
+  it("配送方式只留自提能保存；一种都不选不能保存", async () => {
+    serve(session, { method: "PUT", path: `${base}/77`, body: { ...sale, deliveryModes: ["PICKUP"], version: 3 } }, { path: `${base}/77`, body: sale });
+    renderPage(<GroupSaleEditorPage />);
+    await waitFor(() => expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("第 1 期"));
+    fireEvent.click(screen.getByLabelText("快递"));
+    fireEvent.click(screen.getByRole("button", { name: /保\s?存/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ deliveryModes: ["PICKUP"] }));
+    expect(await screen.findByText("已保存")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("到店自提"));
+    fireEvent.click(screen.getByRole("button", { name: /保\s?存/ }));
+    expect(await screen.findByText("请至少选一种配送方式")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  it("价格写法", () => {
     expect(["19.90", "20.00", "100"].map(shortPrice)).toEqual(["19.9", "20", "100"]);
   });
 

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Col, Empty, Form, Image, Input, Modal, Popconfirm, Row, Select, Space, Spin, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Col, Empty, Form, Image, Input, Modal, Popconfirm, Row, Select, Space, Spin, Table, Tag, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { t } from "../../i18n";
@@ -18,14 +18,13 @@ import {
 } from "./groupSaleApi";
 import { drawCard } from "./groupSaleCard";
 
-type FormValues = { title: string; endsAt: string; productIds: string[]; messageText?: string };
+type FormValues = { title: string; endsAt: string; productIds: string[]; deliveryModes: string[]; messageText?: string };
 
-const MIN_ITEMS = 3;
 const MAX_ITEMS = 8;
 
 /**
- * 新建 / 修改一期群选（cn-#168）。保存时自动拼卡片图：先存商品，用后端返回的现价与主图在浏览器里拼图、上传，再存图片地址；
- * 标题、商品和价格都没变就不重新拼。
+ * 新建 / 修改一期群选（cn-#168）。第一件商品是主推，卡片图只放它。保存时自动拼卡片图：先存商品，用后端返回的现价与主图
+ * 在浏览器里拼图、上传，再存图片地址；主推商品和它的价格没变就不重新拼。
  */
 export function GroupSaleEditorPage() {
   const { saleId = "new" } = useParams();
@@ -52,6 +51,7 @@ export function GroupSaleEditorPage() {
       title: sale.title,
       endsAt: toLocalInput(sale.endsAt, zone),
       productIds: sale.items.map((i) => i.productId),
+      deliveryModes: sale.deliveryModes,
       messageText: sale.messageText ?? "",
     });
     // 只在换了一期或保存出新版本时回填，免得后台刷新冲掉正在填的内容
@@ -79,11 +79,14 @@ export function GroupSaleEditorPage() {
   };
 
   const save = async () => {
-    const v = await form.validateFields();
+    // 校验不过时表单里已标出原因
+    const v = await form.validateFields().catch(() => undefined);
+    if (!v) return undefined;
     const body = {
       title: v.title.trim(),
       endsAt: fromLocalInput(v.endsAt, zone),
       productIds: v.productIds,
+      deliveryModes: v.deliveryModes,
       messageText: v.messageText?.trim() || undefined,
     };
     const saved = await run(
@@ -98,8 +101,8 @@ export function GroupSaleEditorPage() {
           nav(`/growth/group-sales/${s.saleId}`, { replace: true });
         }
         put(s);
-        if (!s.cardImageUrl || s.cardStale || sale?.title !== s.title) {
-          const cardImageUrl = await groupSaleApi.uploadCard(await drawCard(s.title, s.items, symbol));
+        if (!s.cardImageUrl || s.cardStale) {
+          const cardImageUrl = await groupSaleApi.uploadCard(await drawCard(s.items[0], symbol));
           s = await groupSaleApi.update(s.saleId, { ...body, version: s.version, cardImageUrl });
         }
         return s;
@@ -167,21 +170,35 @@ export function GroupSaleEditorPage() {
         ) : null}
         <Row gutter={24}>
           <Col xs={24} lg={14}>
-            <Form form={form} layout="vertical" disabled={readOnly || busy}>
-              <Form.Item name="title" label={t("标题")} rules={[{ required: true, whitespace: true, message: t("请填写标题") }]}>
-                <Input maxLength={60} placeholder={t("例如：共帆群选 第 1 期 收纳专场")} />
+            <Form form={form} layout="vertical" disabled={readOnly || busy} initialValues={{ deliveryModes: ["PICKUP", "EXPRESS"] }}>
+              <Form.Item name="title" label={t("标题")} extra={t("显示在群里的卡片上方。")} rules={[{ required: true, whitespace: true, message: t("请填写标题") }]}>
+                <Input maxLength={60} placeholder={t("例如：桌面收纳盒 3 个装，¥19.90")} />
               </Form.Item>
               <Form.Item name="endsAt" label={t("截止时间（{{zone}}）", { zone: zone === "Asia/Shanghai" ? t("北京时间") : zone })} rules={[{ required: true, message: t("请选择截止时间") }]}>
                 <Input type="datetime-local" style={{ width: 240 }} />
               </Form.Item>
               <Form.Item
                 name="productIds"
-                label={t("商品（{{min}}–{{max}} 件，按选择顺序展示，价格用商品现价）", { min: MIN_ITEMS, max: MAX_ITEMS })}
+                label={t("商品（最多 {{max}} 件，价格用商品现价）", { max: MAX_ITEMS })}
+                extra={t("第一件是主推：卡片只放它，页面上直接展开图文介绍。其余的显示在“一起带走”，可以不选；同名群里其他没截止的群选商品会自动接在后面。")}
                 rules={[
-                  { required: true, type: "array", min: MIN_ITEMS, max: MAX_ITEMS, message: t("请选择 {{min}}–{{max}} 件商品", { min: MIN_ITEMS, max: MAX_ITEMS }) },
+                  { required: true, type: "array", min: 1, max: MAX_ITEMS, message: t("请选择 1–{{max}} 件商品", { max: MAX_ITEMS }) },
                 ]}
               >
                 <ProductScopeSelect />
+              </Form.Item>
+              <Form.Item
+                name="deliveryModes"
+                label={t("配送方式")}
+                extra={t("两种都选时由买家自己挑，页面先选好到店自提。自提要门店有库存。")}
+                rules={[{ required: true, type: "array", min: 1, message: t("请至少选一种配送方式") }]}
+              >
+                <Checkbox.Group
+                  options={[
+                    { value: "PICKUP", label: t("到店自提") },
+                    { value: "EXPRESS", label: t("快递") },
+                  ]}
+                />
               </Form.Item>
               <Form.Item name="messageText" label={t("群消息文案（可不填）")} extra={t("发卡片时一起发到群里的文字，小程序不会自动发送。")}>
                 <Input.TextArea maxLength={500} rows={4} showCount />

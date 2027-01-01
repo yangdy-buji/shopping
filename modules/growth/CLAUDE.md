@@ -59,6 +59,7 @@
 - `GroupSaleService`（`GroupSaleApi` 买家侧、`GroupSaleAdminApi` 后台）、`GroupSaleOrderListener`（消费者 `growth.group-sale`，订阅 trade 的 `OrderPaid`、aftersale 的 `AftersaleRefunded`）、`GroupSaleRepository`；表 grw_group_sale、_channel、_order、_order_line（V202612229999）。不受 `growth.enabled` 控制。
 - 价格、在售、库存现查（`ProductFacts`），不落库；按整款算（颜色、尺寸各是一个商品 id），价格取有货规格里最低的，`singleOffer` 指整款只有一个在售规格；`card_snapshot` 只用来判断卡片图上的价格是否过期。截止时间读时判定，没有定时任务。
 - 归因由 web-buyer 提交订单后调 `attributeOrders`（请求里的 `groupSaleCode`），失败只记日志。不存买家身份；购买记录只列商品、数量、时间。
+- 第一件商品是主推（卡片图只放它，`card_snapshot` 也只记它），其余为“一起带走”；1–8 件。买家页再自动接上同名群里其他没截止的群选商品（`fromOtherSales`，只要有货、配送方式不少于这期）。`delivery_modes`（cn-#169）是卖家开放的配送方式 EXPRESS / PICKUP，web-buyer 提交订单前用 `CheckoutApi.fulfillMode` + `requireDeliveryMode` 检查；页面接口的 `pickupStore` 来自 fulfillment `PickupApi`。
 - 后台页 `frontend/admin-web/src/pages/growth/GroupSale*.tsx`，卡片图在浏览器里拼（`groupSaleCard.ts`）。小程序码在 web-admin `MiniProgramCodeClient`；小程序页路径 `pages/promotion/group-sale/index`，改路径要同步改 `GroupSaleAdminController.MINI_PROGRAM_PAGE`。
 - 测试：app `GrowthLinkageIntegrationTest.groupSaleFlowCountsPaidOrdersPerGroup`；web-admin `MiniProgramCodeClientTest`；admin-web `GroupSale.test.tsx`。
 
