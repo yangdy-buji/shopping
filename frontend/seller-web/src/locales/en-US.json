@@ -590,5 +590,13 @@
   "高于平台允许的最高价": "Above the highest price the platform allows",
   "通过后就可以设置售价和库存": "You can set the price and stock after approval",
   "还没有开通微信支付收款，现在不能上架商品": "WeChat Pay is not set up yet, so products can't go on sale",
-  "请店长开通。": "Ask the store owner to set it up."
+  "请店长开通。": "Ask the store owner to set it up.",
+  "联系方式与地址": "Contact & addresses",
+  "核对并提交": "Review & submit",
+  "取消修改": "Discard changes",
+  "上一步": "Back",
+  "下一步": "Next",
+  "修改{{name}}": "Edit {{name}}",
+  "选择或输入银行名称": "Select or type a bank",
+  "店长的登录邮箱": "The owner's sign-in email"
 }
