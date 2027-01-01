@@ -51,7 +51,7 @@ export interface GroupSale {
   publishedAt?: string | null;
   items: GroupSaleItem[];
   channels: GroupSaleChannel[];
-  /** 卖家开放的配送方式：EXPRESS 快递、PICKUP 到店自提 */
+  /** 卖家开放的配送方式：EXPRESS 快递、PICKUP 到店自提、INSTANT 同城即时配送 */
   deliveryModes: string[];
 }
 

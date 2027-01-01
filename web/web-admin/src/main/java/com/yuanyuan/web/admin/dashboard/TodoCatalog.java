@@ -179,6 +179,18 @@ final class TodoCatalog {
                     List.of(Permissions.FULFILLMENT_PICKUP),
                     "/fulfillment/pickups?tab=TO_CONFIRM"),
             new Entry(
+                    "INSTANT_TO_PREPARE",
+                    "WAREHOUSE",
+                    "待备货即时配送单",
+                    List.of(Permissions.FULFILLMENT_PICKUP),
+                    "/fulfillment/instant"),
+            new Entry(
+                    "INSTANT_ATTENTION",
+                    "WAREHOUSE",
+                    "待处理即时配送单（没人接单、没叫成、没送到）",
+                    List.of(Permissions.FULFILLMENT_PICKUP),
+                    "/fulfillment/instant?tab=ATTENTION"),
+            new Entry(
                     "WORK_ORDER_UNASSIGNED",
                     "WAREHOUSE",
                     "待派服务工单",

@@ -61,6 +61,7 @@ const BEFORE_REGROUP: [string, string | null, string | null][] = [
   ["/fulfillment/freight-templates", "fulfillment:setting", "fulfillment:setting"],
   ["/fulfillment/settings", "fulfillment:setting", "fulfillment:setting"],
   ["/fulfillment/pickups", "fulfillment:pickup", "fulfillment:pickup"],
+  ["/fulfillment/instant", "fulfillment:pickup", "fulfillment:pickup"],
   ["/fulfillment/vouchers", "fulfillment:voucher:redeem", "fulfillment:voucher:redeem"],
   ["/fulfillment/credentials", "fulfillment:credential", "fulfillment:credential"],
   ["/merchant/stores", "merchant:store", "merchant:store"],
@@ -144,7 +145,7 @@ describe("菜单重新分组（变更 iteration-5 #802）", () => {
       ["平台配置", "系统设置"],
     ]);
     const labels = (key: string) => sub(MENU, key)!.children!.map((c) => c.label);
-    expect(labels("trade")).toEqual(["订单查询", "电子发票", "发货中心", "服务工单", "技师工单", "门店自提", "核销台", "凭证池", "运费模板", "物流与发货设置", "门店管理", "服务商管理", "服务商品配置"]);
+    expect(labels("trade")).toEqual(["订单查询", "电子发票", "发货中心", "服务工单", "技师工单", "门店自提", "即时配送", "核销台", "凭证池", "运费模板", "物流与发货设置", "门店管理", "服务商管理", "服务商品配置"]);
     expect(labels("cs")).toEqual(["客服队列", "售后处理", "投诉与举报", "赔付单", "队列与时限"]);
     expect(labels("product")).toEqual(["商品管理", "价格管理", "商品审核", "发品提交记录", "商品巡检", "评价管理", "召回单", "类目与属性", "标签与扩展属性", "合规规则库"]);
     expect(labels("warehouse")).toEqual(["库存", "仓库管理", "选仓规则"]);

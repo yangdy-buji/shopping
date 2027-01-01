@@ -4878,12 +4878,17 @@ class CnSiteIntegrationTest {
                 .update();
     }
 
-    /** 后台接口：未登录拒绝；各页签（含空）能打开；按订单号与取货号能搜到；备好留操作日志；备货超时进待办。 */
-    private void pickupDeskOverHttp(long store, java.util.function.Supplier<String> paid) throws Exception {
-        String desk = "/api/admin/v1/fulfillment/pickups";
+    /** 后台登录后的会话：绑定二次验证只能做一次，同一用例里共用。 */
+    private HttpClient staff;
+
+    private CookieManager staffCookies;
+
+    private void signInStaff() throws Exception {
+        if (staff != null) {
+            return;
+        }
         CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         HttpClient admin = browser(cookies);
-        assertThat(getPath(admin, desk).statusCode()).isEqualTo(401);
         var first = tools.jackson.databind.json.JsonMapper.builder()
                 .build()
                 .readTree(post(
@@ -4901,6 +4906,17 @@ class CnSiteIntegrationTest {
                 "/api/admin/v1/auth/mfa/enroll",
                 "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\"" + totp + "\"}");
         assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+        staff = admin;
+        staffCookies = cookies;
+    }
+
+    /** 后台接口：未登录拒绝；各页签（含空）能打开；按订单号与取货号能搜到；备好留操作日志；备货超时进待办。 */
+    private void pickupDeskOverHttp(long store, java.util.function.Supplier<String> paid) throws Exception {
+        String desk = "/api/admin/v1/fulfillment/pickups";
+        assertThat(getPath(browser(new CookieManager()), desk).statusCode()).isEqualTo(401);
+        signInStaff();
+        HttpClient admin = staff;
+        CookieManager cookies = staffCookies;
 
         String no = paid.get();
         String order = String.valueOf(pickupRow(no).get("order_no"));
@@ -5143,7 +5159,7 @@ class CnSiteIntegrationTest {
                         .list())
                 .anyMatch(t -> t.endsWith("快到最晚取货时间"))
                 .anyMatch(t -> t.endsWith("已过取货时间"))
-                .anyMatch(t -> t.endsWith("无法备货")));
+                .anyMatch(t -> t.endsWith("已由门店取消")));
         // 只有“可以取货了”与付款确认，没有“已发货”“已签收”
         assertThat(inboxTitles.apply(order))
                 .isNotEmpty()
@@ -6090,8 +6106,48 @@ class CnSiteIntegrationTest {
         int calls = INSTANT_CALLS.size();
         work.run();
         assertThat(INSTANT_CALLS).as("not ready yet").hasSize(calls);
-        desk.markReady(cmd.apply(no), 1);
+        try {
+            signInStaff();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        String http = "/api/admin/v1/fulfillment/instant";
+        java.util.function.BiFunction<String, String, HttpResponse<String>> call = (path, body) -> {
+            try {
+                return body == null ? getPath(staff, http + path) : post(staff, staffCookies, http + path, body);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        assertThat(fulfillmentTodo("INSTANT_TO_PREPARE")).isEqualTo(1L);
+        assertThat(call.apply("/stores", null).body()).contains("余杭店");
+        assertThat(call.apply("?tab=PREPARING", null).body()).contains(no).doesNotContain("13800975012");
+        for (String tab : List.of("WAITING", "DELIVERING", "ATTENTION", "DONE")) {
+            assertThat(call.apply("?tab=" + tab, null).body()).as(tab).doesNotContain(no);
+        }
+        assertThat(call.apply("/" + no + "/ready", "{\"packageCount\":1}").statusCode())
+                .isBetween(200, 204);
         desk.markReady(cmd.apply(no), 1); // 重复点击只叫一次
+        assertThat(call.apply("/" + no + "/contact/reveal", "{}").body()).contains("13800975012", "文一西路 2 号");
+        assertThat(call.apply("/" + no + "/rider/reveal", "{}").body()).contains("\"found\":false");
+        assertThat(call.apply("/" + no + "/confirm-no-rider", "{\"reason\":\"x\"}")
+                        .body())
+                .contains("FUL_INSTANT_NOT_ALLOWED");
+        try {
+            assertThat(post(
+                                    staff,
+                                    staffCookies,
+                                    "/api/admin/v1/inventory/allocations/reallocate",
+                                    "{\"requestId\":\"re-instant\",\"orderNo\":\"" + order
+                                            + "\",\"itemId\":\"1\",\"toWarehouseId\":\"1\"}")
+                            .body())
+                    .contains("FUL_INSTANT_NOT_ALLOWED");
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        assertThat(call.apply("/" + no + "/undeliverable", "{\"unsellableItemIds\":[\"x\"]}")
+                        .statusCode())
+                .isEqualTo(400);
         work.run();
         assertThat(instantRow(no))
                 .containsEntry("status", "READY_FOR_RIDER")
@@ -6102,6 +6158,13 @@ class CnSiteIntegrationTest {
                 .singleElement()
                 .asString()
                 .contains("\"orderCode\":\"" + no + "-1\"", "119.978", "30.283", "SFTC");
+        var mine = applicationContext.getBean(com.yuanyuan.fulfillment.api.BuyerInstantApi.class);
+        assertThat(buyerOrders.detail(user, order).instant()).isTrue();
+        assertThat(mine.info(user, order)).satisfies(i -> {
+            assertThat(i.stage()).isEqualTo(com.yuanyuan.fulfillment.api.BuyerInstantApi.Stage.FINDING_RIDER);
+            assertThat(i.storeName()).isEqualTo("余杭店");
+        });
+        assertThat(mine.rider(user, order)).as("no rider before accepted").isNull();
         push.accept(no, "\"orderStatus\":300,\"intraCode\":\"SFTC\"");
         eventually(() -> assertThat(instantRow(no)).containsEntry("status", "SHIPPED"));
         eventually(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = :o")

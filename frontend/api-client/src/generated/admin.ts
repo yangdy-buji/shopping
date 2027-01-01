@@ -3687,6 +3687,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/instant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 即时配送单列表：tab = PREPARING / WAITING / DELIVERING / ATTENTION / DONE / ALL；keyword 为订单号 */
+        get: operations["instantOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 开通过即时配送的门店（含已停用，供筛选） */
+        get: operations["instantStores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/confirm-no-rider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 已向配送公司核实没有骑手：之后可以重叫或退款；原因必填 */
+        post: operations["instantConfirmNoRider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/contact/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看收货人电话与地址，门店自己送或联系买家时用；只限没结束的单，每次查看记审计 */
+        post: operations["instantContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 已备好：随即叫骑手（会产生配送费） */
+        post: operations["instantReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/record-delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记已送到：门店自己送到，或骑手已送到但系统没收到结果；原因必填 */
+        post: operations["instantRecordDelivered"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/redial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重叫骑手：还在等的骑手先撤回，撤回成功后自动再叫（可能有违约金） */
+        post: operations["instantRedial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/rider/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看骑手姓名与电话：向配送公司现查，不保存；每次查看记审计 */
+        post: operations["instantRider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/stop-rider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 不叫骑手了（门店自己送）：停止再叫，已叫到的撤回（可能有违约金） */
+        post: operations["instantStopRider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/instant/{deliveryNo}/undeliverable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 送不了：整单退款，已叫的骑手先撤回；unsellableItemIds 为缺少或损坏、不回可售库存的行 */
+        post: operations["instantUndeliverable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/label-batches/{batchNo}": {
         parameters: {
             query?: never;
@@ -15204,6 +15374,66 @@ export interface components {
             /** Format: int32 */
             opened?: number;
         };
+        InstantContactView: {
+            address?: string;
+            name?: string;
+            phone?: string;
+        };
+        InstantDeskItem: {
+            itemId?: string;
+            quantity?: string;
+            title?: string;
+        };
+        InstantDeskOrder: {
+            attention?: string;
+            attentionReason?: string;
+            cancelling?: boolean;
+            contactName?: string;
+            cost?: string;
+            courier?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            currency?: string;
+            deliveryNo?: string;
+            /** Format: int32 */
+            distanceMeters?: number;
+            /** Format: date-time */
+            expectedReadyAt?: string;
+            items?: components["schemas"]["InstantDeskItem"][];
+            orderNo?: string;
+            /** Format: int32 */
+            packageCount?: number;
+            phoneMasked?: string;
+            /** Format: date-time */
+            readyAt?: string;
+            refunding?: boolean;
+            /** Format: date-time */
+            riderCalledAt?: string;
+            riderStatus?: string;
+            status?: string;
+            storeId?: string;
+            storeName?: string;
+        };
+        InstantDeskStore: {
+            id?: string;
+            name?: string;
+        };
+        InstantReadyRequest: {
+            /** Format: int32 */
+            packageCount?: number;
+        };
+        InstantReasonRequest: {
+            reason?: string;
+        };
+        InstantRiderView: {
+            found?: boolean;
+            name?: string;
+            phone?: string;
+        };
+        InstantUndeliverableRequest: {
+            reason?: string;
+            unsellableItemIds?: string[];
+        };
         InviteSellerRequest: {
             /** @enum {string} */
             cooperationMode?: "SELF" | "CONSIGNMENT" | "MARKETPLACE";
@@ -16190,6 +16420,15 @@ export interface components {
         };
         PageResultFamilyItem: {
             items?: components["schemas"]["FamilyItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultInstantDeskOrder: {
+            items?: components["schemas"]["InstantDeskOrder"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -26665,6 +26904,233 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ShipHandover"];
                 };
+            };
+        };
+    };
+    instantOrders: {
+        parameters: {
+            query?: {
+                storeId?: string;
+                tab?: string;
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultInstantDeskOrder"];
+                };
+            };
+        };
+    };
+    instantStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InstantDeskStore"][];
+                };
+            };
+        };
+    };
+    instantConfirmNoRider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstantReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instantContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InstantContactView"];
+                };
+            };
+        };
+    };
+    instantReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstantReadyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instantRecordDelivered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstantReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instantRedial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instantRider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InstantRiderView"];
+                };
+            };
+        };
+    };
+    instantStopRider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    instantUndeliverable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstantUndeliverableRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -304,7 +304,8 @@ public class OrderViews {
                 o.bizCode,
                 f.siblings(o.parentOrderNo).size(),
                 parentPayAmount(p),
-                pickup(o) ? o.pickupStoreId : null);
+                pickup(o) ? o.pickupStoreId : null,
+                "INSTANT".equals(o.shipMode));
     }
 
     /** 门店自提的子单（cn-#144）。 */
@@ -382,8 +383,8 @@ public class OrderViews {
         if (o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status)) {
             return zh ? "取消处理中" : "Cancellation requested";
         }
-        if (pickup(o)) {
-            return null; // 备货与取货时间由履约给出（订单详情的 pickup）
+        if (pickup(o) || "INSTANT".equals(o.shipMode)) {
+            return null; // 备货与取货、配送进度由履约给出（订单详情的 pickup、instant）
         }
         if (OrderStatus.WAIT_SHIP.name().equals(o.status) && o.promisedDeliveryTo != null) {
             // 有区间时给区间，与结算页承诺的预计送达一致（买家验收：结算 Dec 24–31，确认页只剩 “by Dec 31”）

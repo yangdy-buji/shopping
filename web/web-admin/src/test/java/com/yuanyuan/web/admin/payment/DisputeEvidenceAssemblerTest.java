@@ -118,7 +118,8 @@ class DisputeEvidenceAssemblerTest {
                 "self.vsmall.2c",
                 1,
                 null,
-                null);
+                null,
+                false);
     }
 
     static PackageView pkg(Direction dir, String zip) {

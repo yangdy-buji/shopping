@@ -312,7 +312,7 @@ public final class Permissions {
             new Definition(PAYMENT_REFUND_MANAGE, "退款重试与线下退款", true),
             new Definition(PAYMENT_RECONCILE, "渠道对账与差异处置", true),
             new Definition(FULFILLMENT_VOUCHER_REDEEM, "服务券核销", false),
-            new Definition(FULFILLMENT_PICKUP, "门店自提", false),
+            new Definition(FULFILLMENT_PICKUP, "门店自提与即时配送", false),
             new Definition(FULFILLMENT_CREDENTIAL, "数字凭证池", true),
             new Definition(FULFILLMENT_SERVICE_PROVIDER, "服务商管理", false),
             new Definition(FULFILLMENT_SERVICE_DISPATCH, "服务工单派单", false),

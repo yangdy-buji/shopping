@@ -22,6 +22,7 @@ import {
   type OrderDetail,
 } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
+import { InstantPanel, instantStage } from "./instant-panel";
 import { PickupPanel, pickupTitleKey } from "./pickup-panel";
 import { AddressChangePanel } from "./address-change";
 import { ConfirmAction } from "./confirm-action";
@@ -124,6 +125,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   const tr = useTranslations("trade.ordersView");
   const tpm = useTranslations("lib.paymentMethods");
   const tp = useTranslations("trade.pickup");
+  const ti = useTranslations("trade.instantPanel");
   const locale = useLocale();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -149,6 +151,9 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   useEffect(() => {
     tradeApi.order(orderNo).then(setOrder, setError);
   }, [orderNo]);
+
+  /** 定时刷新：取不到时保留页面上的订单，下次再取。 */
+  const refreshQuietly = () => tradeApi.order(orderNo).then(setOrder, () => {});
 
   // 重试：清掉错误回到骨架屏，再取一次详情
   const retry = () => {
@@ -176,6 +181,9 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
   // 到店自提（cn-#144）：标题按备货进度写，门店信息代替收货地址与物流
   const pickup = order.pickup;
   const pickupTitle = pickup ? pickupTitleKey(pickup.status, order.status, !!pickup.closedUncollectedAt) : null;
+  // 同城即时配送（cn-#170）：标题按骑手进度写，代替物流轨迹
+  const instant = order.instant;
+  const riderStage = instantStage(instant, order.status);
   const canceling = order.progress === "CANCELLATION_IN_PROGRESS" || (order.progress === "REFUND_IN_PROGRESS" && order.status === "WAIT_SHIP");
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
   // 按订单状态给出次要入口（变更 iteration-5 #1047）：没发过货就没有退货记录；没付款或发货前已取消的不给投诉（退款等问题找客服）。联系客服始终保留
@@ -274,7 +282,7 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
       <Link href="/orders" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-700"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false" className="mr-1"><path d="M15 6l-6 6 6 6" /></svg>{tr("backToOrders")}</Link>
       <div>
         {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
-        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : pickupTitle ? tp(pickupTitle) : order.statusText}</h1>
+        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : pickupTitle ? tp(pickupTitle) : riderStage ? ti(`title.${riderStage}`) : order.statusText}</h1>
         <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })} <SelfOperatedTag show={order.selfOperated} /></p>
         {/* 进行中的取消 / 退款（后端判定，变更 iteration-5 #743）优先于副标题 */}
         {order.progress ? (
@@ -308,6 +316,8 @@ export function OrderDetailView({ orderNo, justPaid = false }: { orderNo: string
       )}
       {pickup ? (
         <PickupPanel orderNo={orderNo} orderStatus={order.status} canceling={canceling} pickup={pickup} onChanged={() => void load()} />
+      ) : instant ? (
+        <InstantPanel orderNo={orderNo} instant={instant} canceling={canceling} onRefresh={() => void refreshQuietly()} />
       ) : viewCode ? (
         <OrderVirtualSection orderNo={orderNo} />
       ) : (

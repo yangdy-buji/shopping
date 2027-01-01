@@ -47,6 +47,9 @@ class InstantDesk implements InstantDeskApi {
     private static final Logger log = LoggerFactory.getLogger(InstantDesk.class);
 
     static final String SHIP_MODE = InstantDispatchStore.SHIP_MODE;
+    /** 门店停止叫骑手的原因码。 */
+    private static final String STOPPED_BY_STORE = "STOPPED_BY_STORE";
+
     private static final int MAX_PACKAGES = 20;
     private static final int NOTE_MAX = 255;
     private static final Set<String> OPEN =
@@ -147,6 +150,32 @@ class InstantDesk implements InstantDeskApi {
             throw notAllowed("callUnknown");
         }
         log.info("instant delivery redial: delivery={} rider={} operator={}", cmd.deliveryNo(), now, cmd.operatorId());
+    }
+
+    @Override
+    @Transactional
+    public void stopRider(DeskCommand cmd) {
+        Locked l = lock(cmd);
+        requireOpen(l);
+        requireWaiting(l);
+        RiderStatus now = l.rider();
+        if (now == null || now.ended()) {
+            return;
+        }
+        if (now == RiderStatus.CALLING) {
+            riders.apply(l, l.current(), Change.failed(STOPPED_BY_STORE));
+        } else if (now.recallable()) {
+            l.io().redial = false;
+            store.save(l.io());
+            store.recall(l.current());
+        } else {
+            throw notAllowed("callUnknown");
+        }
+        log.info(
+                "instant delivery rider stopped: delivery={} rider={} operator={}",
+                cmd.deliveryNo(),
+                now,
+                cmd.operatorId());
     }
 
     @Override

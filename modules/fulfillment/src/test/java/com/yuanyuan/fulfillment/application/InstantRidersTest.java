@@ -376,6 +376,7 @@ class InstantRidersTest {
         when(dispatches.selectList(any())).thenReturn(List.of(), List.of(call()));
         riders.run(10);
         assertThat(io.attention).isEqualTo("NO_RIDER");
+        verify(f.publisher).publishEvent(any(com.yuanyuan.events.fulfillment.InstantRiderDelayed.class));
     }
 
     @Test
@@ -385,6 +386,24 @@ class InstantRidersTest {
         push("CANCELLED", 10, null);
         desk.recordDelivered(cmd, "自己送的");
         verify(progress).shipPackage(eq("P1"), any());
+        verify(progress).deliverUntracked(eq(d), any());
+    }
+
+    @Test
+    void storeStopsCallingToDeliverItself() {
+        store.call(io);
+        desk.stopRider(cmd); // 还没叫到：马上停
+        assertThat(io.riderStatus).isEqualTo("FAILED");
+        desk.stopRider(cmd); // 重复点没有影响
+        desk.redial(cmd);
+        act();
+        push("ACCEPTED", 1, null);
+        desk.stopRider(cmd); // 已有骑手：先撤回，成功后不再自动叫
+        when(couriers.cancel(any())).thenReturn(new Cancelled(Cancelled.Result.CANCELLED, null, null));
+        act();
+        assertThat(io.dispatchNo).isEqualTo("D1-2");
+        assertThat(io.riderStatus).isEqualTo("CANCELLED");
+        desk.recordDelivered(cmd, "自己送的");
         verify(progress).deliverUntracked(eq(d), any());
     }
 

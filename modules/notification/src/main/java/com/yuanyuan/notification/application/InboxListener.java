@@ -7,6 +7,7 @@ import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.cs.CompensationApproved;
+import com.yuanyuan.events.fulfillment.InstantRiderDelayed;
 import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
@@ -142,7 +143,18 @@ class InboxListener {
                 pickup(e.orderNo(), e.storeName(), e.holdUntil()));
     }
 
-    /** 门店无法备货，正在全额退款。 */
+    /** 即时配送一直没人接单（cn-#170）；一单只发一次。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(InstantRiderDelayed e) {
+        send(
+                "InstantRiderDelayed",
+                "INSTANT_RIDER_DELAYED",
+                "INBOX:INSTANT_RIDER_DELAYED:" + e.deliveryNo(),
+                e.buyerId(),
+                pickup(e.orderNo(), e.storeName(), null));
+    }
+
+    /** 门店无法备货或送不出去，正在全额退款。 */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(PickupRefundRequired e) {
         String template = "PICKUP_UNAVAILABLE";

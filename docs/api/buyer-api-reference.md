@@ -1,6 +1,6 @@
 # 买家接口参考（生成文件）
 
-由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 202 个路径、219 个接口。**不要手改**；接口变更后重新生成并提交。
+由 `scripts/docs/gen-buyer-api-reference.py` 从契约快照 `frontend/api-client/openapi/buyer.json` 生成，共 203 个路径、220 个接口。**不要手改**；接口变更后重新生成并提交。
 
 - 路径省略前缀 `/api/buyer/v1`（不以它开头的路径写全）。请求头、登录、错误格式、金额与 id 的写法见 [对接指南](README.md)。
 - 结构用接近 TypeScript 的写法：`?` 表示可能不返回或可不传；`//` 后是字段说明。id 一律是字符串。
@@ -40,6 +40,7 @@
 - [推广落地页](#推广落地页)（2）
 - [浏览器安全上报](#浏览器安全上报)（1）
 - [buyer-group-sale](#buyer-group-sale)（3）
+- [buyer-instant](#buyer-instant)（1）
 - [buyer-pickup](#buyer-pickup)（3）
 
 ## 站点设置
@@ -2935,6 +2936,15 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
     bizCode?: string
     closeReason?: string
     createdAt?: string（ISO-8601 时间）
+    instant?: {
+      canceling?: boolean
+      delayed?: boolean
+      distanceMeters?: number
+      expectedReadyAt?: string（ISO-8601 时间）
+      readyAt?: string（ISO-8601 时间）
+      stage?: string
+      storeName?: string
+    }
     lines?: {
       aftersaleStatus?: string
       discount?: {
@@ -3284,6 +3294,15 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   bizCode?: string
   closeReason?: string
   createdAt?: string（ISO-8601 时间）
+  instant?: {
+    canceling?: boolean
+    delayed?: boolean
+    distanceMeters?: number
+    expectedReadyAt?: string（ISO-8601 时间）
+    readyAt?: string（ISO-8601 时间）
+    stage?: string
+    storeName?: string
+  }
   lines?: {
     aftersaleStatus?: string
     discount?: {
@@ -3464,6 +3483,15 @@ PayPal 按钮：按当前 submitToken 的应付金额建 PayPal 订单（落单�
   bizCode?: string
   closeReason?: string
   createdAt?: string（ISO-8601 时间）
+  instant?: {
+    canceling?: boolean
+    delayed?: boolean
+    distanceMeters?: number
+    expectedReadyAt?: string（ISO-8601 时间）
+    readyAt?: string（ISO-8601 时间）
+    stage?: string
+    storeName?: string
+  }
   lines?: {
     aftersaleStatus?: string
     discount?: {
@@ -7123,6 +7151,32 @@ string
     seq?: number
   }[]
   total?: number
+}
+```
+
+## buyer-instant
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/orders/{orderNo}/rider` | 骑手姓名、电话与位置：骑手接单后到送达前有；没有时 found = false。买家点“联系骑手”时才调，不要轮询 |
+
+### GET /orders/{orderNo}/rider
+
+骑手姓名、电话与位置：骑手接单后到送达前有；没有时 found = false。买家点“联系骑手”时才调，不要轮询
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `orderNo` | 路径 | string | 是 |  |
+
+响应：
+
+```ts
+{
+  found?: boolean
+  latitude?: string
+  longitude?: string
+  name?: string
+  phone?: string
 }
 ```
 
