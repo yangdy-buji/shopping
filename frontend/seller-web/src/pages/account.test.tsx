@@ -225,6 +225,34 @@ describe("店铺资料", () => {
     await waitFor(() => expect(screen.getAllByText("测试银行").some((e) => e.closest(".ant-descriptions"))).toBe(true));
   });
 
+  it("中国站的地址选省市区县，存成名称；直辖市下面直接选区；旧的手填文字照样显示", async () => {
+    const addr = { contactName: "Ann", phone: "13800000000", region: "浙江省", city: "杭州市余杭区", line1: "测试路 1 号", country: "CN" };
+    serve(
+      session({ siteCountry: "CN" }),
+      { path: `${api}/geo/regions?parent=330000`, body: [{ code: "330100", name: "杭州市", leaf: false }] },
+      { path: `${api}/geo/regions?parent=330100`, body: [{ code: "330110", name: "余杭区", leaf: true }, { code: "330106", name: "西湖区", leaf: true }] },
+      { path: `${api}/geo/regions?parent=110000`, body: [{ code: "110101", name: "东城区", leaf: true }] },
+      { path: `${api}/geo/regions`, body: [{ code: "330000", name: "浙江省" }, { code: "110000", name: "北京市" }] },
+      { path: `${api}/onboarding`, body: { application: { applicationId: "5", status: "REJECTED", profile: { ...profile, payout: { accountHolder: "a", bankName: "b", bankCode: "c", accountNo: "1" }, businessAddress: addr, returnAddress: { ...addr, city: "杭州余杭" } } } } },
+      { method: "POST", path: `${api}/onboarding`, body: {} },
+    );
+    renderPage(<ProfilePage />);
+    await click("下一步");
+    expect(await screen.findByText("浙江省 杭州余杭")).toBeTruthy();
+    const pick = async (label: string, n: number, option: string) => {
+      fireEvent.mouseDown(screen.getAllByRole("combobox", { name: label })[n]);
+      fireEvent.click((await screen.findAllByTitle(option)).filter((e) => e.classList.contains("ant-select-item-option")).at(-1)!);
+    };
+    await waitFor(() => expect(screen.getAllByTitle("余杭区").length).toBeGreaterThan(0));
+    await pick("区县", 0, "西湖区");
+    await pick("省份", 1, "北京市");
+    await waitFor(() => expect(screen.getAllByRole("combobox", { name: "城市" })[1]).toHaveProperty("disabled", false));
+    await pick("城市", 1, "东城区");
+    fireEvent.click(screen.getByText("核对并提交"));
+    await click("提交审核");
+    await waitFor(() => expect(lastCall("POST", "/onboarding")?.body).toMatchObject({ businessAddress: { region: "浙江省", city: "杭州市西湖区" }, returnAddress: { region: "北京市", city: "东城区" } }));
+  });
+
   it("新商家一步一步填：必填没填停在这一步，后面的步骤点不动", async () => {
     serve(session(), { path: `${api}/onboarding`, body: {} });
     renderPage(<ProfilePage />);

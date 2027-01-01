@@ -17,7 +17,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ConfigProvider
       locale={antdLocale(i18n.language)}
-      theme={{ cssVar: { key: "shop-seller" }, token: { colorPrimary: "#0B7A73", colorLink: "#0B7A73", colorInfo: "#0B7A73", colorPrimaryBg: "#E8F5F3", colorInfoBg: "#E8F5F3", colorInfoBorder: "#A9D8D2", colorBgLayout: "#F5F6F8", borderRadius: 8 } }}
+      theme={{ cssVar: { key: "shop-seller" }, token: { colorPrimary: "#0B7A73", colorLink: "#0B7A73", colorInfo: "#0B7A73", colorPrimaryBg: "#E8F5F3", colorPrimaryBgHover: "#D5ECE8", colorInfoBg: "#E8F5F3", colorInfoBorder: "#A9D8D2", colorBgLayout: "#F5F6F8", borderRadius: 8 } }}
     >
       <AntApp>
         <QueryClientProvider client={queryClient}>

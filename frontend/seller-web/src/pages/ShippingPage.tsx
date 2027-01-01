@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Flex, Input, InputNumber, Radio, Select, Skeleton, Switch } from "antd";
+import { Alert, Card, Col, Flex, Input, InputNumber, Radio, Row, Select, Skeleton, Switch } from "antd";
 import { sellerApi, type S } from "../api";
 import { t } from "../i18n";
 import { toMoney, useChinaSite, useCurrency } from "../session";
@@ -20,12 +20,18 @@ export function ShippingPage() {
     <>
       <PageTitle>{t("发货设置")}</PageTitle>
       {(!shipFrom || !freight) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t("两项都设置好，才能发布和上架商品")} />}
-      <Card title={t("发货地址")} style={{ marginBottom: 16, maxWidth: 760 }}>
-        <ShipFromForm key={shipFrom?.version ?? "new"} value={shipFrom} />
-      </Card>
-      <Card title={t("运费")} style={{ maxWidth: 760 }}>
-        <FreightFormView key={freight?.version ?? "new"} value={freight} />
-      </Card>
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={12}>
+          <Card title={t("发货地址")} style={{ height: "100%" }}>
+            <ShipFromForm key={shipFrom?.version ?? "new"} value={shipFrom} />
+          </Card>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Card title={t("运费")} style={{ height: "100%" }}>
+            <FreightFormView key={freight?.version ?? "new"} value={freight} />
+          </Card>
+        </Col>
+      </Row>
     </>
   );
 }
@@ -39,14 +45,18 @@ function ShipFromForm({ value }: { value?: ShipFrom }) {
       initialValues={{ handlingDays: 1, cutoffTime: "15:00", ...value, ...(value?.cutoffTime && { cutoffTime: value.cutoffTime.slice(0, 5) }) }}
       onFinish={(v: ShipFrom) => submit(() => sellerApi.saveShipFrom({ ...v, version: value?.version }), t("已保存"))}
     >
-      <Flex gap={16} wrap>
-        <Form.Item name="contactName" label={t("联系人")} rules={[required]}>
-          <Input maxLength={64} />
-        </Form.Item>
-        <Form.Item name="phone" label={t("电话")} rules={[required]}>
-          <Input maxLength={24} />
-        </Form.Item>
-      </Flex>
+      <Row gutter={16}>
+        <Col xs={24} sm={12}>
+          <Form.Item name="contactName" label={t("联系人")} rules={[required]}>
+            <Input maxLength={64} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item name="phone" label={t("电话")} rules={[required]}>
+            <Input maxLength={24} />
+          </Form.Item>
+        </Col>
+      </Row>
       {china && (
         <Form.Item name="regionCode" label={t("所在地区")} rules={[requiredValue]}>
           <RegionSelect />
@@ -63,14 +73,18 @@ function ShipFromForm({ value }: { value?: ShipFrom }) {
           <UsCityFields state="state" />
         </>
       )}
-      <Flex gap={16} wrap>
-        <Form.Item name="cutoffTime" label={t("当天截单时间")} rules={[requiredValue]} extra={t("在这之后付款的订单，从下一个工作日算起")}>
-          <Input type="time" style={{ width: 140 }} />
-        </Form.Item>
-        <Form.Item name="handlingDays" label={t("备货天数")} rules={[requiredValue]} extra={t("付款后几个工作日内发出，商品可以单独设置")}>
-          <InputNumber min={0} max={30} precision={0} />
-        </Form.Item>
-      </Flex>
+      <Row gutter={16}>
+        <Col xs={24} sm={12}>
+          <Form.Item name="cutoffTime" label={t("当天截单时间")} rules={[requiredValue]} extra={t("在这之后付款的订单，从下一个工作日算起")}>
+            <Input type="time" style={{ width: 140 }} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item name="handlingDays" label={t("备货天数")} rules={[requiredValue]} extra={t("付款后几个工作日内发出，商品可以单独设置")}>
+            <InputNumber min={0} max={30} precision={0} />
+          </Form.Item>
+        </Col>
+      </Row>
       <Button type="primary" htmlType="submit">
         {t("保存发货地址")}
       </Button>
@@ -153,7 +167,7 @@ function FreightFormView({ value }: { value?: Freight }) {
                         </Form.Item>
                       </Card>
                     ))}
-                    <Button style={{ marginBottom: 16 }} onClick={() => add({ regionCodes: [] })}>
+                    <Button style={{ display: "block", marginBottom: 24 }} onClick={() => add({ regionCodes: [] })}>
                       {t("添加特殊地区")}
                     </Button>
                   </>
