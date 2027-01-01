@@ -376,6 +376,7 @@ class InstantRidersTest {
         when(dispatches.selectList(any())).thenReturn(List.of(), List.of(call()));
         riders.run(10);
         assertThat(io.attention).isEqualTo("NO_RIDER");
+        verify(f.publisher).publishEvent(any(com.yuanyuan.events.fulfillment.InstantRiderDelayed.class));
     }
 
     @Test

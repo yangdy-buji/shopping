@@ -19,6 +19,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.unit.Units;
 import com.yuanyuan.events.channel.logistics.ChannelInstantDeliveryEvent;
+import com.yuanyuan.events.fulfillment.InstantRiderDelayed;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
@@ -142,6 +143,17 @@ class InstantRiders {
         }
         store.attention(l.io(), Attention.NO_RIDER);
         store.save(l.io());
+        if (l.io().refundRequestedAt == null && l.io().cancelAftersaleNo == null && !held(l.d())) {
+            s.publish(new InstantRiderDelayed(
+                    DomainEvent.newEventId(),
+                    deliveryNo,
+                    s.now(),
+                    l.io().orderNo,
+                    l.io().buyerId,
+                    deliveryNo,
+                    l.io().storeName,
+                    s.bizCodeOfDelivery(l.d())));
+        }
         log.warn(
                 "instant delivery {} has no rider yet: status={} reason={}", dispatchNo, l.rider(), l.current().reason);
     }
