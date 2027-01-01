@@ -19389,11 +19389,24 @@ export interface components {
                 [key: string]: components["schemas"]["StoreHourRange"][];
             };
         };
+        StoreInstant: {
+            enabled?: boolean;
+            minAmount?: string;
+            /** Format: int32 */
+            prepMinutes?: number;
+            tiers?: components["schemas"]["StoreInstantTier"][];
+        };
+        StoreInstantTier: {
+            fee?: string;
+            /** Format: int32 */
+            maxMeters?: number;
+        };
         StoreItem: {
             address?: string;
             city?: string;
             district?: string;
             id?: string;
+            instant?: components["schemas"]["StoreInstant"];
             name?: string;
             phone?: string;
             pickup?: components["schemas"]["StorePickup"];
@@ -19427,6 +19440,7 @@ export interface components {
         StoreSaveRequest: {
             address?: string;
             city?: string;
+            instant?: components["schemas"]["StoreInstant"];
             name?: string;
             phone?: string;
             pickup?: components["schemas"]["StorePickup"];

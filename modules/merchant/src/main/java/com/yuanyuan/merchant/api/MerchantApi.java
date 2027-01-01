@@ -1,5 +1,6 @@
 package com.yuanyuan.merchant.api;
 
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.model.CooperationMode;
 import java.util.List;
 
@@ -37,7 +38,7 @@ public interface MerchantApi {
     /** 门店是否可核销：属于该卖家且 ACTIVE（设计 canRedeemAt；一期核销员不绑定门店，按权限）。 */
     boolean canRedeemAt(long sellerId, long storeId);
 
-    /** 新建（id 为空）或按 expectedVersion 修改门店；返回保存后的门店。pickup 为 null 时不改已有的自提设置。 */
+    /** 新建（id 为空）或按 expectedVersion 修改门店；返回保存后的门店。pickup、instant 为 null 时不改已有的设置。 */
     StoreView saveStore(SaveStoreCommand cmd);
 
     /**
@@ -46,6 +47,7 @@ public interface MerchantApi {
      * @param regionCode 中国门店的 6 位行政区划代码；美国为空
      * @param phone 门店电话（公开信息）
      * @param pickup 不为 null
+     * @param instant 同城即时配送设置（cn-#170），不为 null
      */
     record StoreView(
             long id,
@@ -61,7 +63,41 @@ public interface MerchantApi {
             String district,
             String regionCode,
             String phone,
-            PickupSettings pickup) {
+            PickupSettings pickup,
+            InstantSettings instant) {
+
+        public StoreView(
+                long id,
+                long sellerId,
+                String name,
+                String address,
+                String city,
+                String state,
+                String zip,
+                String timezone,
+                String status,
+                int version,
+                String district,
+                String regionCode,
+                String phone,
+                PickupSettings pickup) {
+            this(
+                    id,
+                    sellerId,
+                    name,
+                    address,
+                    city,
+                    state,
+                    zip,
+                    timezone,
+                    status,
+                    version,
+                    district,
+                    regionCode,
+                    phone,
+                    pickup,
+                    null);
+        }
 
         /** 美国门店的形状（门店自提之前）：没有区县、电话与自提设置。 */
         public StoreView(
@@ -80,6 +116,7 @@ public interface MerchantApi {
 
         public StoreView {
             pickup = pickup == null ? PickupSettings.off() : pickup;
+            instant = instant == null ? InstantSettings.OFF : instant;
         }
 
         /** 一行展示地址：中国地址（有区划代码）按省市区街道连写，直辖市的省市同名只写一次。 */
@@ -105,7 +142,41 @@ public interface MerchantApi {
             String district,
             String regionCode,
             String phone,
-            PickupSettings pickup) {
+            PickupSettings pickup,
+            InstantSettings instant) {
+
+        public SaveStoreCommand(
+                Long id,
+                long sellerId,
+                String name,
+                String address,
+                String city,
+                String state,
+                String zip,
+                String timezone,
+                String status,
+                Integer expectedVersion,
+                String district,
+                String regionCode,
+                String phone,
+                PickupSettings pickup) {
+            this(
+                    id,
+                    sellerId,
+                    name,
+                    address,
+                    city,
+                    state,
+                    zip,
+                    timezone,
+                    status,
+                    expectedVersion,
+                    district,
+                    regionCode,
+                    phone,
+                    pickup,
+                    null);
+        }
 
         public SaveStoreCommand(
                 Long id,
@@ -247,4 +318,35 @@ public interface MerchantApi {
             return v == null ? null : v.setScale(6, java.math.RoundingMode.HALF_UP);
         }
     }
+
+    /**
+     * 门店的同城即时配送设置（变更 cn-#170，设计 24 页 §6）。发货点、营业时间、电话与坐标用门店自提设置里的同一份，不要求开通自提。
+     *
+     * @param tiers 按距离从近到远的配送费，最后一档的 maxMeters 就是最远配送距离；不为 null
+     * @param minAmount 起送价（商品金额）；不限为 null
+     * @param prepMinutes 付款后多久能交给骑手（分钟，只累计营业时间）；null 取站点缺省
+     */
+    record InstantSettings(boolean enabled, List<InstantTier> tiers, Money minAmount, Integer prepMinutes) {
+
+        public static final InstantSettings OFF = new InstantSettings(false, null, null, null);
+
+        public InstantSettings {
+            tiers = tiers == null ? List.of() : List.copyOf(tiers);
+        }
+
+        /** 这个距离的配送费；超出最远距离为空。 */
+        public java.util.Optional<Money> feeFor(int meters) {
+            return tiers.stream()
+                    .filter(t -> meters <= t.maxMeters())
+                    .map(InstantTier::fee)
+                    .findFirst();
+        }
+
+        public int maxMeters() {
+            return tiers.isEmpty() ? 0 : tiers.getLast().maxMeters();
+        }
+    }
+
+    /** @param maxMeters 不超过这个距离（含）收 fee */
+    record InstantTier(int maxMeters, Money fee) {}
 }

@@ -38,4 +38,8 @@ public class StoreRow {
     public java.math.BigDecimal latitude;
     /** JSON 数组：照片对象 key。 */
     public String photos;
+
+    public Boolean instantEnabled;
+    /** JSON：{@link InstantSettingsJson}。 */
+    public String instantSettings;
 }

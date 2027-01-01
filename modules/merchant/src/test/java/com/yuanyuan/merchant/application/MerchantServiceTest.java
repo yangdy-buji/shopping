@@ -7,7 +7,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.merchant.api.MerchantApi.InstantSettings;
+import com.yuanyuan.merchant.api.MerchantApi.InstantTier;
 import com.yuanyuan.merchant.api.MerchantApi.PickupSettings;
 import com.yuanyuan.merchant.api.MerchantApi.SaveStoreCommand;
 import com.yuanyuan.merchant.api.MerchantApi.StoreView;
@@ -204,6 +207,63 @@ class MerchantServiceTest {
                                 lng == null ? null : new java.math.BigDecimal(lng),
                                 lat == null ? null : new java.math.BigDecimal(lat),
                                 photos)));
+    }
+
+    /** 开通即时配送须有坐标、发货点与配送费；距离递增、费用不递减（cn-#170）。 */
+    @Test
+    void instantDeliveryNeedsALocationAndOrderedFees() {
+        MerchantService.validate(instant("119.978", tiers(3000, "5", 8000, "8")), true);
+        MerchantService.validate(instant(null, InstantSettings.OFF), true);
+        rejected(instant(null, tiers(3000, "5")), "storeInstantIncomplete");
+        rejected(instant("119.978", new InstantSettings(true, null, null, null)), "storeInstantIncomplete");
+        rejected(instant("119.978", tiers(8000, "5", 3000, "8")), "storeInstantTiers");
+        rejected(instant("119.978", tiers(3000, "8", 8000, "5")), "storeInstantTiers");
+        rejected(instant("119.978", tiers(40_000, "5")), "storeInstantTiers");
+        rejected(
+                instant("119.978", new InstantSettings(true, tiers(3000, "5").tiers(), yuan("-1"), null)),
+                "storeInstantMinAmount");
+        rejected(instant("119.978", new InstantSettings(true, tiers(3000, "5").tiers(), null, 0)), "storePrepMinutes");
+    }
+
+    @Test
+    void instantFeeFollowsTheDistance() {
+        InstantSettings s = tiers(3000, "5", 8000, "8");
+        assertThat(s.feeFor(3000)).contains(yuan("5"));
+        assertThat(s.feeFor(3001)).contains(yuan("8"));
+        assertThat(s.feeFor(8001)).isEmpty();
+        assertThat(s.maxMeters()).isEqualTo(8000);
+    }
+
+    private static Money yuan(String v) {
+        return Money.of(new java.math.BigDecimal(v), java.util.Currency.getInstance("CNY"));
+    }
+
+    private static InstantSettings tiers(Object... metersAndFee) {
+        List<InstantTier> out = new java.util.ArrayList<>();
+        for (int i = 0; i < metersAndFee.length; i += 2) {
+            out.add(new InstantTier((Integer) metersAndFee[i], yuan((String) metersAndFee[i + 1])));
+        }
+        return new InstantSettings(true, out, null, null);
+    }
+
+    private static SaveStoreCommand instant(String lng, InstantSettings settings) {
+        SaveStoreCommand c = at(lng, lng == null ? null : "30.247", List.of());
+        return new SaveStoreCommand(
+                null,
+                1,
+                c.name(),
+                c.address(),
+                c.city(),
+                c.state(),
+                null,
+                null,
+                null,
+                null,
+                c.district(),
+                c.regionCode(),
+                c.phone(),
+                c.pickup(),
+                settings);
     }
 
     @Test

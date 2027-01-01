@@ -16,7 +16,7 @@ export function parseLocation(v: string | undefined): { longitude: string; latit
 }
 
 /** 门店的地图位置与照片（cn-#151）：买家在结算页和订单页看到，用来找到门店。 */
-export function StorePlaceFields() {
+export function StorePlaceFields({ required = false }: { required?: boolean }) {
   const form = Form.useFormInstance();
   const at = parseLocation(Form.useWatch("location", form) as string | undefined);
   return (
@@ -24,10 +24,11 @@ export function StorePlaceFields() {
       <Form.Item
         name="location"
         label={t("地图位置（经度,纬度）")}
+        required={required}
         rules={[
           {
             validator: (_, v: string | undefined) =>
-              !v?.trim() || parseLocation(v) ? Promise.resolve() : Promise.reject(new Error(t("请填“经度,纬度”，例如 119.978000,30.247000"))),
+              (!v?.trim() && !required) || parseLocation(v) ? Promise.resolve() : Promise.reject(new Error(t("请填“经度,纬度”，例如 119.978000,30.247000"))),
           },
         ]}
         extra={

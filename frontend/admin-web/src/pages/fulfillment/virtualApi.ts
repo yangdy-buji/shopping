@@ -15,6 +15,7 @@ export type VirtualFailureRow = S["VirtualFailureRow"];
 export type StoreItem = S["StoreItem"];
 export type StoreSaveRequest = S["StoreSaveRequest"];
 export type StorePhoto = S["StorePhoto"];
+export type StoreInstant = S["StoreInstant"];
 type UploadTicket = S["UploadTicket"];
 export type StoreHours = S["StoreHours"];
 export type StoreWarehouseOption = S["StoreWarehouseOption"];

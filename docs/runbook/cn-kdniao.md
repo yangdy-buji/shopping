@@ -27,7 +27,7 @@
 上线前在部署机跑 `scripts/deploy-prod.sh --check --profile cn` 核对快递鸟配置：用户 ID、ApiKey、月结卡号齐全，`KDNIAO_ENVIRONMENT=LIVE`，`KDNIAO_BASE_URL` 不写，轨迹接口不是 `free`。只核对格式，不访问快递鸟。
 
 ## 换账号
-现在的用户 ID 与 ApiKey 是用户个人账号的（Roo voyageseek 空间 `vk_de659135-0dc7-4608-8fd7-6c77534af054`），上线前要换成公司账号，付费套餐也买在公司账号上。只改部署配置，不改代码：
+现在的账号（Roo voyageseek 空间 `vk_de659135-0dc7-4608-8fd7-6c77534af054`）已是企业资质（用户 2027-01-01 确认），上线不用换，付费套餐就买在这个账号上。以后万一要换，只改部署配置，不改代码：
 1. 站点配置 `KDNIAO_EBUSINESS_ID` 换成新用户 ID，secrets `SHOP_SECRET_<环境>_KDNIAO_API_KEY` 换成新 ApiKey，重新部署后端（web 与 worker）。
 2. 新账号要重新做：请快递鸟技术开通顺丰 PDF 面单、绑定月结账号、后台填推送地址。
 3. 在没有在途包裹时换。推送按新 ApiKey 验签、核对新用户 ID，旧账号的推送会被拒；旧单的面单也不能再用新账号取消。
@@ -66,8 +66,8 @@
 - 取消面单只在未揽件时有效，部分快递公司不支持（返回被拒，到快递公司后台处理）。
 
 ## 即时配送（cn-#170）
-和电子面单是两个产品：要在快递鸟单独开通“即时配送”并充值，账号确认后不能换，所以用公司账号开。
-1. 站点文件填 `KDNIAO_INSTANT_CUSTOMER_CODE`、`KDNIAO_INSTANT_ENVIRONMENT=LIVE`；secrets 文件写 `SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY`；`KDNIAO_INSTANT_BASE_URL` 不填。
+和电子面单是两个产品，要在快递鸟单独开通并充值；用户 ID 与 ApiKey 和电子面单通用（2027-01-01 实测，未开通时询价返回 `2003 该平台不支持即时配`）。在现有账号上开，由用户办。
+1. 站点文件填 `KDNIAO_INSTANT_CUSTOMER_CODE`、`KDNIAO_INSTANT_ENVIRONMENT=LIVE`；ApiKey 用 `KDNIAO_INSTANT_API_KEY_REF` 指到电子面单那一条（也可另写 `SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY`）；`KDNIAO_INSTANT_BASE_URL` 不填。
 2. 状态推送地址随单下发（`KDNIAO_INSTANT_NOTIFY_URL`，缺省 `https://hooks.vsshop.cn/webhooks/instant/kdniao-instant/kdniao-instant-main`），不用在快递鸟后台登记。
 3. 没配齐时即时配送不可选，其他不受影响。www.vsshop.cn 目前故意不配（也不接模拟服务，免得买家选到假的配送）；中国站彩排环境接模拟服务。
 4. 真实叫骑手会扣余额，每次都要用户当次同意。

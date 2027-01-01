@@ -52486,6 +52486,39 @@
           }
         }
       },
+      "StoreInstant": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "minAmount": {
+            "type": "string"
+          },
+          "prepMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreInstantTier"
+            }
+          }
+        }
+      },
+      "StoreInstantTier": {
+        "type": "object",
+        "properties": {
+          "fee": {
+            "type": "string"
+          },
+          "maxMeters": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "StoreItem": {
         "type": "object",
         "properties": {
@@ -52500,6 +52533,9 @@
           },
           "id": {
             "type": "string"
+          },
+          "instant": {
+            "$ref": "#/components/schemas/StoreInstant"
           },
           "name": {
             "type": "string"
@@ -52597,6 +52633,9 @@
           },
           "city": {
             "type": "string"
+          },
+          "instant": {
+            "$ref": "#/components/schemas/StoreInstant"
           },
           "name": {
             "type": "string"

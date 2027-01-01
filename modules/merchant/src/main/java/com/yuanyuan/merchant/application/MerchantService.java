@@ -10,6 +10,7 @@ import com.yuanyuan.common.model.CooperationMode;
 import com.yuanyuan.common.site.SiteBrand;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.merchant.infrastructure.InstantSettingsJson;
 import com.yuanyuan.merchant.infrastructure.OpeningHoursJson;
 import com.yuanyuan.merchant.infrastructure.SellerMapper;
 import com.yuanyuan.merchant.infrastructure.SellerRow;
@@ -39,6 +40,11 @@ class MerchantService implements MerchantApi {
     static final int MAX_PREP_MINUTES = 10 * 24 * 60;
 
     static final int MAX_PHOTOS = 3;
+
+    /** 即时配送的最远距离与档数上限；平台另有更紧的运行参数，在结算时生效。 */
+    static final int MAX_INSTANT_METERS = 30_000;
+
+    static final int MAX_INSTANT_TIERS = 10;
 
     /** 商品图片上传接口签发的 key（公开读）。 */
     static final Pattern PHOTO_KEY = Pattern.compile("product/\\d{4}/\\d{2}/\\d+\\.(jpg|png|webp)");
@@ -140,6 +146,7 @@ class MerchantService implements MerchantApi {
             r.createdAt = now;
             r.updatedAt = now;
             fillPickup(r, cmd.pickup() == null ? PickupSettings.off() : cmd.pickup());
+            fillInstant(r, cmd.instant() == null ? InstantSettings.OFF : cmd.instant());
             try {
                 stores.insert(r);
             } catch (DuplicateKeyException e) {
@@ -173,6 +180,9 @@ class MerchantService implements MerchantApi {
                     .set("pickup_ready_time", r.pickupReadyTime)
                     .set("longitude", r.longitude)
                     .set("latitude", r.latitude);
+        }
+        if (cmd.instant() != null) {
+            fillInstant(r, cmd.instant());
         }
         int n;
         try {
@@ -216,6 +226,11 @@ class MerchantService implements MerchantApi {
         r.longitude = p.place().longitude();
         r.latitude = p.place().latitude();
         r.photos = StorePhotosJson.write(p.place().photoKeys());
+    }
+
+    private static void fillInstant(StoreRow r, InstantSettings i) {
+        r.instantEnabled = i.enabled();
+        r.instantSettings = InstantSettingsJson.write(i);
     }
 
     /**
@@ -262,6 +277,45 @@ class MerchantService implements MerchantApi {
             throw invalid("merchant.storePhone");
         }
         validatePickup(cmd);
+        validateInstant(cmd);
+    }
+
+    /** 开通即时配送须有电话、营业时间、发货点与坐标（算距离、给骑手导航）；距离从近到远、配送费不随距离变少。 */
+    private static void validateInstant(SaveStoreCommand cmd) {
+        InstantSettings i = cmd.instant();
+        if (i == null) {
+            return;
+        }
+        PickupSettings p = cmd.pickup();
+        if (i.enabled()
+                && (p == null
+                        || blank(cmd.phone())
+                        || p.businessHours().isEmpty()
+                        || p.warehouseId() == null
+                        || p.place().longitude() == null
+                        || i.tiers().isEmpty())) {
+            throw invalid("merchant.storeInstantIncomplete");
+        }
+        InstantTier last = null;
+        for (InstantTier t : i.tiers()) {
+            if (t.maxMeters() < 100
+                    || t.maxMeters() > MAX_INSTANT_METERS
+                    || t.fee().amount().signum() < 0
+                    || (last != null
+                            && (t.maxMeters() <= last.maxMeters() || t.fee().compareTo(last.fee()) < 0))) {
+                throw invalid("merchant.storeInstantTiers");
+            }
+            last = t;
+        }
+        if (i.tiers().size() > MAX_INSTANT_TIERS) {
+            throw invalid("merchant.storeInstantTiers");
+        }
+        if (i.minAmount() != null && i.minAmount().amount().signum() < 0) {
+            throw invalid("merchant.storeInstantMinAmount");
+        }
+        if (i.prepMinutes() != null && (i.prepMinutes() < 1 || i.prepMinutes() > MAX_PREP_MINUTES)) {
+            throw invalid("merchant.storePrepMinutes");
+        }
     }
 
     /** 开通自提须有电话、营业时间与发货点；自助取件须先开通自提；店员在店时间须在营业时间内。 */
@@ -347,6 +401,7 @@ class MerchantService implements MerchantApi {
                         r.pickupNote,
                         r.pickupCutoffTime,
                         r.pickupReadyTime,
-                        new StorePlace(r.longitude, r.latitude, StorePhotosJson.read(r.photos))));
+                        new StorePlace(r.longitude, r.latitude, StorePhotosJson.read(r.photos))),
+                InstantSettingsJson.read(Boolean.TRUE.equals(r.instantEnabled), r.instantSettings));
     }
 }

@@ -8,10 +8,11 @@ import { t } from "../../i18n";
 import { ChinaRegionSelect } from "../../ChinaRegionSelect";
 import { useBusinessZone, useChinaSite } from "../../site";
 import { ClosedDatesField, toClosedDates, toHoursRows, toStoreHours, WeeklyHoursField, type HoursRow } from "./StoreHoursFields";
+import { StoreInstantFields, toInstant, toInstantForm, type InstantForm } from "./StoreInstantFields";
 import { parseLocation, StorePlaceFields } from "./StorePlaceFields";
 
 /** 表单值：地址等基本字段，加上摊平的自提设置（中国站，cn-#144）。 */
-interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "version"> {
+interface StoreForm extends Omit<StoreSaveRequest, "pickup" | "instant" | "version">, InstantForm {
   pickupEnabled?: boolean;
   selfServiceEnabled?: boolean;
   warehouseId?: string;
@@ -40,6 +41,7 @@ const toForm = (s: StoreItem): StoreForm => ({
   closedDates: toClosedDates(s.pickup?.businessHours),
   location: s.pickup?.longitude && s.pickup.latitude ? `${s.pickup.longitude},${s.pickup.latitude}` : undefined,
   photos: s.pickup?.photos,
+  ...toInstantForm(s.instant),
 });
 
 const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
@@ -62,10 +64,11 @@ const toRequest = (v: StoreForm, china: boolean): StoreSaveRequest => {
       ...parseLocation(v.location),
       photos: (v.photos ?? []).map((p) => ({ key: p.key })),
     },
+    instant: toInstant(v),
   };
 };
 
-/** 门店管理（服务券适用门店，迭代 5 切片 5A；中国站另设到店自提，cn-#144）：新建、修改（version 乐观锁）、启用 / 停用。 */
+/** 门店管理（服务券适用门店，迭代 5 切片 5A；中国站另设到店自提 cn-#144、同城即时配送 cn-#170）：新建、修改（version 乐观锁）、启用 / 停用。 */
 export function StoresPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -76,20 +79,22 @@ export function StoresPage() {
   const china = useChinaSite();
   const warehouses = useQuery({ queryKey: ["store-warehouses"], queryFn: storeApi.pickupWarehouses, enabled: china && editing !== null });
   const pickupEnabled = Form.useWatch("pickupEnabled", form);
+  const instantEnabled = Form.useWatch("instantEnabled", form);
+  const fromStore = !!pickupEnabled || !!instantEnabled;
 
   const open = (s: StoreItem | "new") => {
     form.resetFields();
     setEditing(s);
     form.setFieldsValue(
       s === "new"
-        ? { name: "", address: "", city: "", state: "", zip: "", timezone: zone, status: "ACTIVE" }
+        ? { name: "", address: "", city: "", state: "", zip: "", timezone: zone, status: "ACTIVE", ...toInstantForm(undefined) }
         : toForm(s),
     );
   };
 
   const save = async () => {
     await form.validateFields();
-    // 关掉自提时相关字段不显示，但已填的值保留，再开通不用重填
+    // 关掉自提或即时配送时相关字段不显示，但已填的值保留，再开通不用重填
     const v = form.getFieldsValue(true) as StoreForm;
     try {
       if (editing === "new") {
@@ -130,6 +135,10 @@ export function StoresPage() {
                   render: (_: unknown, s: StoreItem) =>
                     !s.pickup?.enabled ? <Tag>{t("未开通")}</Tag> : <Tag color="green">{s.pickup.selfServiceEnabled ? t("店员 + 自助") : t("店员核销")}</Tag>,
                 },
+                {
+                  title: t("即时配送"),
+                  render: (_: unknown, s: StoreItem) => (s.instant?.enabled ? <Tag color="green">{t("已开通")}</Tag> : <Tag>{t("未开通")}</Tag>),
+                },
               ]
             : []),
           { title: t("时区"), dataIndex: "timezone" },
@@ -161,7 +170,7 @@ export function StoresPage() {
               <Form.Item name="regionCode" label={t("省市区")} rules={[{ required: true, message: t("请选择到区县") }]}>
                 <ChinaRegionSelect key={editing === "new" || editing === null ? "new" : editing.id} />
               </Form.Item>
-              <Form.Item name="phone" label={t("门店电话")} rules={[{ required: !!pickupEnabled, message: t("请输入电话") }, { max: 32 }]}>
+              <Form.Item name="phone" label={t("门店电话")} rules={[{ required: fromStore, message: t("请输入电话") }, { max: 32 }]}>
                 <Input aria-label={t("门店电话")} />
               </Form.Item>
             </>
@@ -192,18 +201,15 @@ export function StoresPage() {
           </Form.Item>
           {china && (
             <>
-              <Divider titlePlacement="start">{t("到店自提")}</Divider>
-              <Form.Item name="pickupEnabled" label={t("开通到店自提")} valuePropName="checked">
-                <Switch aria-label={t("开通到店自提")} />
-              </Form.Item>
+              <Divider titlePlacement="start">{t("营业时间与发货点")}</Divider>
               <WeeklyHoursField name="businessRows" label={t("营业时间")} />
               <ClosedDatesField name="closedDates" />
-              {pickupEnabled && (
+              {fromStore && (
                 <>
                   <Form.Item
                     name="warehouseId"
                     label={t("关联发货点")}
-                    extra={t("自提商品从这个发货点出库，和快递共用库存")}
+                    extra={t("到店自提和即时配送都从这个发货点出库，和快递共用库存")}
                     rules={[{ required: true, message: t("请选择发货点") }]}
                   >
                     <Select
@@ -214,6 +220,15 @@ export function StoresPage() {
                       options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId, label: `${w.name}（${w.code}）` }))}
                     />
                   </Form.Item>
+                  <StorePlaceFields required={!!instantEnabled} />
+                </>
+              )}
+              <Divider titlePlacement="start">{t("到店自提")}</Divider>
+              <Form.Item name="pickupEnabled" label={t("开通到店自提")} valuePropName="checked">
+                <Switch aria-label={t("开通到店自提")} />
+              </Form.Item>
+              {pickupEnabled && (
+                <>
                   <Form.Item name="prepMinutes" label={t("备货时长（分钟）")} extra={t("只算营业时间；不填按平台默认")}>
                     <InputNumber aria-label={t("备货时长（分钟）")} min={1} max={14400} precision={0} />
                   </Form.Item>
@@ -233,9 +248,13 @@ export function StoresPage() {
                   <Form.Item name="note" label={t("取货说明")} rules={[{ max: 255 }]}>
                     <Input.TextArea aria-label={t("取货说明")} rows={2} />
                   </Form.Item>
-                  <StorePlaceFields />
                 </>
               )}
+              <Divider titlePlacement="start">{t("同城即时配送")}</Divider>
+              <Form.Item name="instantEnabled" label={t("开通同城即时配送")} valuePropName="checked">
+                <Switch aria-label={t("开通同城即时配送")} />
+              </Form.Item>
+              {instantEnabled && <StoreInstantFields />}
             </>
           )}
         </Form>
