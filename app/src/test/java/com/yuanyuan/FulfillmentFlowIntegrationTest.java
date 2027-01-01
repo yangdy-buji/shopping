@@ -1484,6 +1484,7 @@ class FulfillmentFlowIntegrationTest {
                 promised == null ? null : promised.plus(Duration.ofDays(7)),
                 Map.of("plat.delivery_note", "Leave at back door"),
                 "self.vsmall.2c",
+                null,
                 null);
     }
 

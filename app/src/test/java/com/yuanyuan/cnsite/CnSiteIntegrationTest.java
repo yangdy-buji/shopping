@@ -3683,6 +3683,7 @@ class CnSiteIntegrationTest {
                 null,
                 Map.of(),
                 "self.vsshop.2c",
+                null,
                 null));
         String deliveryNo = fulfilled.deliveryNos().getFirst();
 

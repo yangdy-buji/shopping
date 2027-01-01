@@ -1237,6 +1237,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 null,
                 Map.of(),
                 bizCode,
+                null,
                 null);
     }
 

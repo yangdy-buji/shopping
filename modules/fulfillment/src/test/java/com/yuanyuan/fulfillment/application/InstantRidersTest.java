@@ -420,7 +420,7 @@ class InstantRidersTest {
                 null,
                 at,
                 1L,
-                ""));
+                "vsshop.2c"));
     }
 
     private void quotes(Quote... q) {

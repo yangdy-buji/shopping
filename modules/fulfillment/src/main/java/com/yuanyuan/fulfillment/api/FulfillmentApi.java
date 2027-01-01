@@ -359,48 +359,6 @@ public interface FulfillmentApi {
             PickupInfo pickup,
             InstantInfo instant) {
 
-        /** 不是即时配送的订单。 */
-        public FulfillCommand(
-                String orderNo,
-                String parentOrderNo,
-                int periodNo,
-                long sellerId,
-                long buyerId,
-                FulfillmentType fulfillmentType,
-                DeliveryBy deliveryBy,
-                List<FulfillmentLineDto> lines,
-                String buyerEmail,
-                String buyerPhone,
-                PostalAddressDto shipTo,
-                int addressVersion,
-                Instant paidAt,
-                Instant promisedShipBy,
-                Instant promisedDeliveryLatest,
-                Map<String, String> orderExtAttrs,
-                String bizCode,
-                PickupInfo pickup) {
-            this(
-                    orderNo,
-                    parentOrderNo,
-                    periodNo,
-                    sellerId,
-                    buyerId,
-                    fulfillmentType,
-                    deliveryBy,
-                    lines,
-                    buyerEmail,
-                    buyerPhone,
-                    shipTo,
-                    addressVersion,
-                    paidAt,
-                    promisedShipBy,
-                    promisedDeliveryLatest,
-                    orderExtAttrs,
-                    bizCode,
-                    pickup,
-                    null);
-        }
-
         public FulfillCommand {
             bizCode = bizCode == null ? "" : bizCode;
         }
