@@ -3683,6 +3683,7 @@ class CnSiteIntegrationTest {
                 null,
                 Map.of(),
                 "self.vsshop.2c",
+                null,
                 null));
         String deliveryNo = fulfilled.deliveryNos().getFirst();
 
@@ -5367,6 +5368,10 @@ class CnSiteIntegrationTest {
     }
 
     private String payForPickup(long user, String parent, com.yuanyuan.common.Money amount) {
+        return payAndWait(user, parent, amount, "PENDING_PICKUP_PREP");
+    }
+
+    private String payAndWait(long user, String parent, com.yuanyuan.common.Money amount, String prep) {
         var pay = payment.startPayment(new com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand(
                 parent + ":req",
                 payTokenSigner.signed(new com.yuanyuan.common.paytoken.PayableToken(
@@ -5394,7 +5399,7 @@ class CnSiteIntegrationTest {
                         .param("p", parent)
                         .query(String.class)
                         .list())
-                .containsExactly("PENDING_PICKUP_PREP"));
+                .containsExactly(prep));
         return jdbc.sql("SELECT delivery_no FROM delivery_order WHERE parent_order_no = :p")
                 .param("p", parent)
                 .query(String.class)
@@ -6009,7 +6014,34 @@ class CnSiteIntegrationTest {
                     .containsEntry("pickup_store_id", null);
             assertThat(String.valueOf(row.get("instant_snapshot"))).contains("余杭店", "distanceMeters");
             assertThat(String.valueOf(row.get("receiver_snapshot"))).contains("30.283");
-            buyerOrders.cancel(user, String.valueOf(row.get("order_no")), null);
+            instantOrderIsCarriedByARider(
+                    user, placed.parentOrderNo(), ready.price().payAmount(), () -> {
+                        jdbc.sql("UPDATE stock SET available = available + 1, in_stock = 1 WHERE offer_id = :o"
+                                        + " AND warehouse_id = :w")
+                                .param(
+                                        "o",
+                                        jdbc.sql("SELECT offer_id FROM order_item WHERE order_no = :o")
+                                                .param("o", row.get("order_no"))
+                                                .query(Long.class)
+                                                .single())
+                                .param("w", p.warehouseId())
+                                .update();
+                        var again = act.apply(buy.apply(1), toInstant);
+                        return checkout.submit(new com.yuanyuan.trade.api.CheckoutApi.SubmitOrderCommand(
+                                        user,
+                                        again.sid(),
+                                        again.version(),
+                                        again.submitToken(),
+                                        again.price().payAmount(),
+                                        List.of(),
+                                        null,
+                                        false,
+                                        null,
+                                        "dev-pickup",
+                                        "127.0.0.1",
+                                        null))
+                                .parentOrderNo();
+                    });
         } finally {
             jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'fulfillment.instant'")
                     .update();
@@ -6017,6 +6049,111 @@ class CnSiteIntegrationTest {
         }
         addresses.forEach(a -> buyers.deleteAddress(user, a));
         return save.apply(store, com.yuanyuan.merchant.api.MerchantApi.InstantSettings.OFF);
+    }
+
+    /**
+     * 即时配送履约（cn-#170）：备好后才叫骑手、带门店与收货坐标；骑手取货即发货、送到即签收，实际运费记物流成本；买家在骑手取货前取消，先撤回骑手再退款。
+     */
+    private void instantOrderIsCarriedByARider(
+            long user, String parent, com.yuanyuan.common.Money amount, java.util.function.Supplier<String> another) {
+        var desk = applicationContext.getBean(com.yuanyuan.fulfillment.api.InstantDeskApi.class);
+        Object riders = applicationContext.getBean("instantRiders");
+        Runnable work = () -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(riders, "run", 50);
+        java.util.function.Function<String, com.yuanyuan.fulfillment.api.InstantDeskApi.DeskCommand> cmd =
+                no -> new com.yuanyuan.fulfillment.api.InstantDeskApi.DeskCommand(1L, no, 7L);
+        java.util.function.BiConsumer<String, String> push = (no, rest) -> {
+            try {
+                assertThat(instantPush(
+                                        "kdniao-instant-main",
+                                        "{\"kdnOrderCode\":\"KDNIT1\",\"orderCode\":\"" + no + "-1\"," + rest
+                                                + ",\"requestTime\":" + (System.currentTimeMillis() + 1000) + "}",
+                                        KDNIAO_KEY)
+                                .statusCode())
+                        .isEqualTo(200);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        String no = payAndWait(user, parent, amount, "PENDING_INSTANT_PREP");
+        String order = String.valueOf(instantRow(no).get("order_no"));
+        noCarrierLabel(no);
+        assertThat(buyerOrders.detail(user, order).actions())
+                .noneMatch(a -> a.code().equals("MODIFY_ADDRESS"))
+                .anyMatch(a -> a.code().equals("CANCEL_AFTER_PAY"));
+        int calls = INSTANT_CALLS.size();
+        work.run();
+        assertThat(INSTANT_CALLS).as("not ready yet").hasSize(calls);
+        desk.markReady(cmd.apply(no), 1);
+        desk.markReady(cmd.apply(no), 1); // 重复点击只叫一次
+        work.run();
+        assertThat(instantRow(no))
+                .containsEntry("status", "READY_FOR_RIDER")
+                .containsEntry("rider_status", "PENDING")
+                .containsEntry("dispatch_no", no + "-1");
+        assertThat(INSTANT_CALLS.subList(calls, INSTANT_CALLS.size()))
+                .filteredOn(c -> c.contains("interfaceType=2202"))
+                .singleElement()
+                .asString()
+                .contains("\"orderCode\":\"" + no + "-1\"", "119.978", "30.283", "SFTC");
+        push.accept(no, "\"orderStatus\":300,\"intraCode\":\"SFTC\"");
+        eventually(() -> assertThat(instantRow(no)).containsEntry("status", "SHIPPED"));
+        eventually(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = :o")
+                        .param("o", order)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("SHIPPED"));
+        push.accept(no, "\"orderStatus\":401,\"intraCode\":\"SFTC\",\"actualTotalFee\":12.5");
+        eventually(() -> assertThat(instantRow(no))
+                .containsEntry("status", "DELIVERED")
+                .containsEntry("rider_status", "DELIVERED"));
+        assertThat(jdbc.sql("SELECT booked_cost FROM instant_dispatch WHERE delivery_no = :d")
+                        .param("d", no)
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("12.5");
+
+        // 骑手接单后买家取消：先撤回骑手，成功后才拦下发货单并退款
+        String second = payAndWait(user, another.get(), amount, "PENDING_INSTANT_PREP");
+        desk.markReady(cmd.apply(second), 1);
+        work.run();
+        push.accept(second, "\"orderStatus\":201,\"intraCode\":\"SFTC\"");
+        eventually(() -> assertThat(instantRow(second)).containsEntry("rider_status", "ACCEPTED"));
+        buyerOrders.cancel(user, String.valueOf(instantRow(second).get("order_no")), null);
+        eventually(
+                () -> assertThat(instantRow(second).get("cancel_aftersale_no")).isNotNull());
+        assertThat(instantRow(second)).containsEntry("status", "READY_FOR_RIDER");
+        assertThatThrownBy(() -> desk.redial(cmd.apply(second)))
+                .isInstanceOfSatisfying(
+                        com.yuanyuan.common.BizException.class,
+                        e -> assertThat(e.code()).isEqualTo("FUL_INSTANT_NOT_ALLOWED"));
+        work.run();
+        assertThat(INSTANT_CALLS).anyMatch(c -> c.contains("interfaceType=2204"));
+        eventually(() -> assertThat(instantRow(second))
+                .containsEntry("status", "INTERCEPTED")
+                .containsEntry("rider_status", "CANCELLED"));
+        eventually(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = :o")
+                        .param("o", instantRow(second).get("order_no"))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("CLOSED"));
+        assertThat(desk.list(new com.yuanyuan.fulfillment.api.InstantDeskApi.InstantQuery(
+                                1L, null, "ALL", null, new com.yuanyuan.common.PageQuery(1, 20)))
+                        .items())
+                .filteredOn(r -> r.deliveryNo().equals(no))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.cost()).isEqualTo(cny("12.50"));
+                    assertThat(r.phoneMasked()).doesNotContain("13800975012");
+                });
+    }
+
+    private Map<String, Object> instantRow(String deliveryNo) {
+        return jdbc.sql("SELECT d.status, i.* FROM delivery_order d JOIN instant_order i"
+                        + " ON i.delivery_no = d.delivery_no WHERE d.delivery_no = :d")
+                .param("d", deliveryNo)
+                .query()
+                .singleRow();
     }
 
     /** 新建并设为默认地址；坐标为空表示没标地图位置。 */

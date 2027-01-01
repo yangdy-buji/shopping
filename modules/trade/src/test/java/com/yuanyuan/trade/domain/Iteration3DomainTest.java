@@ -221,6 +221,21 @@ class Iteration3DomainTest {
                 .isFalse();
     }
 
+    /** 即时配送按距离收费、门店可能已叫了骑手：谁都不能改地址，其余同快递（cn-#170）。 */
+    @Test
+    void instantOrdersKeepEverythingExceptTheAddressChange() {
+        var facts = new DefaultOrderActionPolicy.OrderFacts(
+                FulfillmentType.PHYSICAL, OrderStatus.WAIT_SHIP, null, 0, 1, false, null, false, false);
+        var express = DefaultOrderActionPolicy.context(facts, List.of(), false, null);
+        var instant = DefaultOrderActionPolicy.context(facts, List.of(), false, null, true);
+        for (Viewer v : List.of(Viewer.BUYER, Viewer.OPS)) {
+            assertThat(express.stageActions().get(v)).contains(OrderActionCodes.MODIFY_ADDRESS);
+            var left = new java.util.HashSet<>(express.stageActions().get(v));
+            left.remove(OrderActionCodes.MODIFY_ADDRESS);
+            assertThat(instant.stageActions().get(v)).isEqualTo(left);
+        }
+    }
+
     /** 自提截单、逾期只限买家自己取消，客服仍可代为取消（cn-#148）。 */
     @Test
     void pickupLockStopsOnlyTheBuyerFromCancelling() {

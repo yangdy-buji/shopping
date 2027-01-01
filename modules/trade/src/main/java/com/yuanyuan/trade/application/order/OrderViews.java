@@ -214,7 +214,8 @@ public class OrderViews {
                         o.paidAt != null),
                 serviceHints(o, f),
                 pickup(o),
-                pickupLock(o, f));
+                pickupLock(o, f),
+                "INSTANT".equals(o.shipMode));
     }
 
     private static String pickupLock(TradeOrderRow o, Facts f) {

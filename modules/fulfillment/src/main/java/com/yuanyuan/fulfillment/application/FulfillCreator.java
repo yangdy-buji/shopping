@@ -69,6 +69,7 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
     private final WorkOrderCreator workOrderCreator;
     private final ExtensionExecutor extensions;
     private final PickupDesk pickups;
+    private final InstantDesk instants;
 
     FulfillCreator(
             FulfillmentStore s,
@@ -76,13 +77,15 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
             StockApi stock,
             WorkOrderCreator workOrderCreator,
             ExtensionExecutor extensions,
-            PickupDesk pickups) {
+            PickupDesk pickups,
+            InstantDesk instants) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
         this.workOrderCreator = workOrderCreator;
         this.extensions = extensions;
         this.pickups = pickups;
+        this.instants = instants;
     }
 
     @Transactional
@@ -144,8 +147,8 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
         goods.forEach(l -> lineById.put(l.itemId(), l));
         byte[] receiver = s.encrypt(cmd.shipTo(), cmd.buyerEmail());
         Instant promised = cmd.promisedShipBy() == null ? paidAt.plus(NO_PROMISE) : cmd.promisedShipBy();
-        // 自提与送装按约定的时间备货，不套发货期限
-        if (SiteContext.chinaSite() && cmd.pickup() == null && !providerDelivery) {
+        // 自提、即时配送与送装按约定的时间备货，不套发货期限
+        if (SiteContext.chinaSite() && cmd.pickup() == null && cmd.instant() == null && !providerDelivery) {
             promised = ChinaShipDeadline.cap(promised, paidAt, ChinaShipDeadline.hours(s.config));
         }
         String remark = cmd.orderExtAttrs() == null ? null : cmd.orderExtAttrs().get("plat.delivery_note");
@@ -183,9 +186,18 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                 d.status = DeliveryStatus.PENDING_PICKUP_PREP.name();
                 d.autoLabelAt = null;
             }
+            if (cmd.instant() != null) {
+                // 同城即时配送（cn-#170）：不打面单，门店备好后叫骑手
+                d.shipMode = InstantDesk.SHIP_MODE;
+                d.status = DeliveryStatus.PENDING_INSTANT_PREP.name();
+                d.autoLabelAt = null;
+            }
             s.deliveries.insert(d);
             if (cmd.pickup() != null) {
                 pickups.create(cmd, d, paidAt, now);
+            }
+            if (cmd.instant() != null) {
+                instants.create(cmd, d, now);
             }
             Map<Long, BigDecimal> qty = new LinkedHashMap<>();
             for (AllocationView a : e.getValue()) {

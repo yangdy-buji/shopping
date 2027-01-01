@@ -39,6 +39,7 @@ class DeliveryControl {
     private final DeliveryReships reships;
 
     private final PickupDesk pickups;
+    private final InstantDesk instants;
 
     DeliveryControl(
             FulfillmentStore s,
@@ -48,8 +49,10 @@ class DeliveryControl {
             DeliveryIntercepts interceptor,
             ReceiverUpdates receivers,
             DeliveryReships reships,
-            PickupDesk pickups) {
+            PickupDesk pickups,
+            InstantDesk instants) {
         this.pickups = pickups;
+        this.instants = instants;
         this.s = s;
         this.progress = progress;
         this.guard = guard;
@@ -125,6 +128,7 @@ class DeliveryControl {
             }
             s.deliveries.update(null, u);
             pickups.restartHold(d.deliveryNo);
+            instants.resume(d.deliveryNo);
         }
     }
 

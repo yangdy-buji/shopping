@@ -251,6 +251,9 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 门店自提（变更 cn-#144）
 - `api/InstantApi`（`application/InstantStores`，cn-#170）：能即时配送的门店、直线距离与配送费；总开关 `fulfillment.instant` 缺省关，没配服务商凭证时也为空。营业时间、发货点、坐标与自提共用，不要求开通自提
+- 叫骑手（cn-#170，设计 24 页 §6.3）：`api/InstantDeskApi`（`application/InstantDesk`，门店操作）只登记要做什么，与服务商的往来全在 `application/InstantRiders`（任务 `fulfillment.instant-riders` 与推送 `ChannelInstantDeliveryEvent`，都走 `apply`）；表 `instant_order`（每张 `ship_mode = INSTANT` 的发货单一行）、`instant_dispatch`（叫一次一行，单号用过不再用）。加锁顺序：发货单 → instant_order → instant_dispatch
+- 叫骑手结果为 UNKNOWN 时绝不换号重叫，只能等推送或店员 `confirmNoRider`；请求服务商一律在事务外，发之前先置 SENDING。买家取消时 `InstantDispatchStore.deferCancel` 让拦截待定，撤回有结果后复用 `DeliveryIntercepts.resolveShelfCheck`。出库只走 `InstantRiders.ship`
+- 收货坐标在 `receiver_snapshot` 密文里（`PostalAddressDto.longitude/latitude`）；骑手姓名电话不落库、不进日志
 - `api/PickupApi`（`application/PickupStores`）：可自提门店、发货点与预计备好时间；总开关 `fulfillment.pickup` 缺省关、只在中国站。库存够不够由交易按发货点预演
 - `application/StorePlaces`（cn-#151）：门店坐标与照片地址，结算页与订单页共用；标签 `PickupLabel.selfService` 决定印不印“用微信扫一扫”
 - `api/PickupDeskApi`（`application/PickupDesk`，表 `pickup_order`，迁移 V202612229943）：备好、无法备货、查码、交货、补记、延长、补打标签、到期确认。每张 `ship_mode = PICKUP` 的发货单一行，状态只看 `delivery_order.status`（PENDING_PICKUP_PREP → READY_FOR_PICKUP → DELIVERED）

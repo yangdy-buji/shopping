@@ -558,6 +558,10 @@ class FulfillmentStore {
         if (a.regionCode() != null) {
             m.put("regionCode", a.regionCode());
         }
+        if (a.longitude() != null && a.latitude() != null) {
+            m.put("longitude", a.longitude().toPlainString());
+            m.put("latitude", a.latitude().toPlainString());
+        }
         return cipher.encrypt(JSON.writeValueAsString(m).getBytes(StandardCharsets.UTF_8));
     }
 
@@ -577,8 +581,14 @@ class FulfillmentStore {
                         m.get("country"),
                         m.get("phone"),
                         m.get("district"),
-                        m.get("regionCode")),
+                        m.get("regionCode"),
+                        decimal(m.get("longitude")),
+                        decimal(m.get("latitude"))),
                 m.get("email"));
+    }
+
+    private static BigDecimal decimal(String v) {
+        return v == null ? null : new BigDecimal(v);
     }
 
     static ChannelLogisticsApi.PostalAddress channelAddress(PostalAddressDto a, String email, Boolean residential) {

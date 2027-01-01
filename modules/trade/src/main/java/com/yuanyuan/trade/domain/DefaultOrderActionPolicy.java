@@ -343,19 +343,29 @@ public final class DefaultOrderActionPolicy implements OrderActionPolicy, OrderA
 
     /** @param pickup 门店自提（cn-#144）：没有收货地址、物流与确认收货 */
     public static OrderActionContext context(OrderFacts f, List<ServiceActionHint> services, boolean pickup) {
-        return context(f, services, pickup, null);
+        return context(f, services, pickup, null, false);
     }
 
-    /** @param pickupCancelLock 见 {@link com.yuanyuan.fulfillment.api.PickupApi.OrderPickup#cancelLock()} */
     public static OrderActionContext context(
             OrderFacts f, List<ServiceActionHint> services, boolean pickup, String pickupCancelLock) {
+        return context(f, services, pickup, pickupCancelLock, false);
+    }
+
+    /**
+     * @param pickupCancelLock 见 {@link com.yuanyuan.fulfillment.api.PickupApi.OrderPickup#cancelLock()}
+     * @param instant 同城即时配送（cn-#170）：不能改地址
+     */
+    public static OrderActionContext context(
+            OrderFacts f, List<ServiceActionHint> services, boolean pickup, String pickupCancelLock, boolean instant) {
         return new OrderActionContext(
                 f.status(),
                 BuiltinFlow.FLOW_CODE,
                 BuiltinFlow.stageOf(f.status()),
                 pickup
                         ? BuiltinFlow.pickupActions(f.status())
-                        : BuiltinFlow.stageActions(f.status(), f.fulfillmentType()),
+                        : instant
+                                ? BuiltinFlow.instantActions(f.status())
+                                : BuiltinFlow.stageActions(f.status(), f.fulfillmentType()),
                 f.fulfillmentType(),
                 f.addressChangeCount(),
                 f.addressVersion(),

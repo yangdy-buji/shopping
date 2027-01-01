@@ -76,6 +76,10 @@ public enum FulfillmentError implements ErrorCode {
     FUL_PICKUP_NOT_YOURS(ErrorCategory.FORBIDDEN, "This isn't your parcel."),
     /** 现在不能备好、交货、延长或确认到期；变体给出原因。 */
     FUL_PICKUP_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This isn't allowed for this pickup order right now."),
+    /** 同城即时配送单（cn-#170）不存在或不属于该卖家。 */
+    FUL_INSTANT_NOT_FOUND(ErrorCategory.NOT_FOUND, "Instant delivery not found."),
+    /** 同城即时配送单当前不能这样操作，变体给出原因。 */
+    FUL_INSTANT_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This isn't allowed for this instant delivery right now."),
     // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----
     /** 虚拟商品履约配置（offer.fulfillment_config）不合法；变体见 {@link VirtualConfig.Issue}。 */
     FUL_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "The fulfillment settings for this item are invalid."),

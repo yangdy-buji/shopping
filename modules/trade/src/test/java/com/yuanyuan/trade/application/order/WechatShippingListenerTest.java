@@ -145,6 +145,27 @@ class WechatShippingListenerTest {
     }
 
     @Test
+    void instantDeliveryIsRegisteredAsSameCityWithoutCarrier() {
+        TradeOrderRow o = order("O1", FulfillmentType.PHYSICAL, "SHIPPED");
+        o.shipMode = "INSTANT";
+        OrderItemRow line = item();
+        line.quantity = java.math.BigDecimal.ONE;
+        when(orders.ordersOf("P1")).thenReturn(List.of(o));
+        when(orders.itemsOf("O1")).thenReturn(List.of(line));
+        when(fulfillment.listDeliveries("O1"))
+                .thenReturn(List.of(delivery("D1", "O1", "NORMAL", DeliveryStatus.SHIPPED)));
+
+        listener.request("P1");
+
+        ArgumentCaptor<PaymentShippingApi.ShippingUploadRequest> c =
+                ArgumentCaptor.forClass(PaymentShippingApi.ShippingUploadRequest.class);
+        verify(shipping).requestShippingUpload(c.capture());
+        assertThat(c.getValue().logisticsType()).isEqualTo("SAME_CITY");
+        assertThat(c.getValue().packages())
+                .containsExactly(new PaymentShippingApi.ShippingPackage(null, null, "保温杯*1", null));
+    }
+
+    @Test
     void pickedUpOrdersAreRegisteredAsPickupWithoutCarrier() {
         TradeOrderRow o = order("O1", FulfillmentType.PHYSICAL, "SHIPPED");
         o.shipMode = "PICKUP";

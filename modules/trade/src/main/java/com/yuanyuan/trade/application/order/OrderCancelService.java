@@ -100,8 +100,8 @@ class OrderCancelService {
             // 已出库或已发货：转退货流程（契约 BuyerOrderApi.cancel 规定 TRADE_CANCEL_NOT_ALLOWED）
             throw new BizException(TradeError.TRADE_CANCEL_NOT_ALLOWED);
         }
-        // 自提刚交货、出库事件还没到时订单仍是待发货：直接问履约（cn-#144）
-        if ("PICKUP".equals(o.shipMode)
+        // 自提刚交货或骑手刚取走、出库事件还没到时订单仍是待发货：直接问履约（cn-#144、cn-#170）
+        if (("PICKUP".equals(o.shipMode) || "INSTANT".equals(o.shipMode))
                 && fulfillment.listDeliveries(o.orderNo).stream()
                         .anyMatch(
                                 d -> d.status() == DeliveryStatus.SHIPPED || d.status() == DeliveryStatus.DELIVERED)) {

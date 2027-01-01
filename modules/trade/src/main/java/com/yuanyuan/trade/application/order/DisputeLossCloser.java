@@ -60,6 +60,8 @@ class DisputeLossCloser {
             DeliveryStatus.PENDING_SELLER_SHIP,
             DeliveryStatus.PENDING_PICKUP_PREP,
             DeliveryStatus.READY_FOR_PICKUP,
+            DeliveryStatus.PENDING_INSTANT_PREP,
+            DeliveryStatus.READY_FOR_RIDER,
             DeliveryStatus.LABELED);
     static final Set<DeliveryStatus> STOPPED = Set.of(DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);
 

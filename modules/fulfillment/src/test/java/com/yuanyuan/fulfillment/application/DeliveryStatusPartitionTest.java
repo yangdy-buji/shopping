@@ -35,7 +35,10 @@ class DeliveryStatusPartitionTest {
                         DeliveryStatus.PENDING_PROVIDER_PICKUP.name(),
                         // 门店自提不计发货超期（cn-#144）
                         DeliveryStatus.PENDING_PICKUP_PREP.name(),
-                        DeliveryStatus.READY_FOR_PICKUP.name());
+                        DeliveryStatus.READY_FOR_PICKUP.name(),
+                        // 即时配送由骑手送，超时另有没人接单提醒（cn-#170）
+                        DeliveryStatus.PENDING_INSTANT_PREP.name(),
+                        DeliveryStatus.READY_FOR_RIDER.name());
     }
 
     @Test
@@ -47,6 +50,8 @@ class DeliveryStatusPartitionTest {
                             DeliveryStatus.PENDING_PROVIDER_PICKUP,
                             DeliveryStatus.PENDING_PICKUP_PREP,
                             DeliveryStatus.READY_FOR_PICKUP,
+                            DeliveryStatus.PENDING_INSTANT_PREP,
+                            DeliveryStatus.READY_FOR_RIDER,
                             DeliveryStatus.LABELED,
                             DeliveryStatus.PARTIALLY_SHIPPED
                         })

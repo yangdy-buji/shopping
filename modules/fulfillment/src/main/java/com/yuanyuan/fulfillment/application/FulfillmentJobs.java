@@ -30,6 +30,8 @@ public class FulfillmentJobs {
 
     static final String PICKUP_EXPIRY = "fulfillment.pickup-expiry";
 
+    static final String INSTANT_RIDERS = "fulfillment.instant-riders";
+
     static final String ACTUAL_SHIPPING_COST = "fulfillment.actual-shipping-cost";
 
     private final LabelService labels;
@@ -45,6 +47,7 @@ public class FulfillmentJobs {
     private final DropshipIssueService dropshipIssues;
     private final ShippingCosts shippingCosts;
     private final PickupDesk pickups;
+    private final InstantRiders riders;
 
     FulfillmentJobs(
             LabelService labels,
@@ -59,7 +62,8 @@ public class FulfillmentJobs {
             SupplierHandoffService handoffs,
             DropshipIssueService dropshipIssues,
             ShippingCosts shippingCosts,
-            PickupDesk pickups) {
+            PickupDesk pickups,
+            InstantRiders riders) {
         this.labels = labels;
         this.delays = delays;
         this.tracking = tracking;
@@ -73,6 +77,15 @@ public class FulfillmentJobs {
         this.dropshipIssues = dropshipIssues;
         this.shippingCosts = shippingCosts;
         this.pickups = pickups;
+        this.riders = riders;
+    }
+
+    /** 即时配送：叫骑手、撤回、查单兜底与没人接单提醒（instant_dispatch.next_action_at，idx_due；变更 cn-#170）。 */
+    @Scheduled(cron = "*/15 * * * * *")
+    @SchedulerLock(name = INSTANT_RIDERS, lockAtMostFor = "PT5M")
+    public void instantRiders() {
+        riders.run(50);
+        heartbeat.success(INSTANT_RIDERS);
     }
 
     /** 门店自提到期提醒与到期退款（pickup_order.hold_until，idx_hold；变更 cn-#144）。 */
