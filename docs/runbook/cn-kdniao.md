@@ -65,6 +65,13 @@
 - 中通 / 圆通：快递鸟只给 HTML 打印模板，平台不留存；打印组件（快递鸟云打印或 C-Lodop）上线前不要启用这两条连接打单。
 - 取消面单只在未揽件时有效，部分快递公司不支持（返回被拒，到快递公司后台处理）。
 
+## 即时配送（cn-#170）
+和电子面单是两个产品：要在快递鸟单独开通“即时配送”并充值，账号确认后不能换，所以用公司账号开。
+1. 站点文件填 `KDNIAO_INSTANT_CUSTOMER_CODE`、`KDNIAO_INSTANT_ENVIRONMENT=LIVE`；secrets 文件写 `SHOP_SECRET_<环境>_KDNIAO_INSTANT_API_KEY`；`KDNIAO_INSTANT_BASE_URL` 不填。
+2. 状态推送地址随单下发（`KDNIAO_INSTANT_NOTIFY_URL`，缺省 `https://hooks.vsshop.cn/webhooks/instant/kdniao-instant/kdniao-instant-main`），不用在快递鸟后台登记。
+3. 没配齐时即时配送不可选，其他不受影响。www.vsshop.cn 目前故意不配（也不接模拟服务，免得买家选到假的配送）；中国站彩排环境接模拟服务。
+4. 真实叫骑手会扣余额，每次都要用户当次同意。
+
 ## 模拟服务（C5-1b）
 
 账号就绪前中国站 staging 用快递鸟模拟服务 `deploy/docker/kdniao-mock`（接口、控制接口与切换方法见其 README；`KDNIAO_BASE_URL=http://kdniao-mock:12122`，ApiKey 为部署脚本生成的模拟值）。

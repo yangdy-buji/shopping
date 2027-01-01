@@ -34,6 +34,7 @@
     <module>spi/shop-spi-trend</module>
     <module>spi/shop-spi-publish</module>
     <module>spi/shop-spi-invoice</module>
+    <module>spi/shop-spi-instant</module>
     <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
@@ -304,6 +305,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-trend</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-publish</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-invoice</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-instant</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-analytics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>

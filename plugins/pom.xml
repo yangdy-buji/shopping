@@ -49,6 +49,7 @@
     <module>shop-plugin-publish-ayrshare</module>
     <module>shop-plugin-publish-zernio</module>
     <module>shop-plugin-invoice-nuonuo</module>
+    <module>shop-plugin-instant-kdniao</module>
   </modules>
 
   <properties>

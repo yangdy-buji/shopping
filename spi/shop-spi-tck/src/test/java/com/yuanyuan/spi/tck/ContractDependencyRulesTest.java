@@ -36,7 +36,8 @@ class ContractDependencyRulesTest {
                 "shop-spi-analytics",
                 "shop-spi-trend",
                 "shop-spi-publish",
-                "shop-spi-invoice"
+                "shop-spi-invoice",
+                "shop-spi-instant"
             })
     void contractModulesOnlyDependOnSpiBase(String contract) throws IOException {
         Result clean = validate(contract, "clean", pom(contract, false));

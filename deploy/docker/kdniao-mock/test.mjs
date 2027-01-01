@@ -192,3 +192,57 @@ test('未揽收可取消；故障注入让下一次 1007 回指定结果码', as
   const orders = await (await fetch(`${base}/_mock/orders`)).json();
   assert.ok(orders.orders.some((o) => o.orderCode === 'D4-1' && o.cancelled));
 });
+
+// ---- 即时配送（cn-#170） ----
+
+async function instant(type, data, { key = API_KEY } = {}) {
+  const requestData = JSON.stringify(data);
+  const res = await fetch(`${base}/tcpapi/orderdist`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+    body: new URLSearchParams({ requestData, customerCode: EBID, interfaceType: type, dataSign: dataSign(requestData, key) }),
+  });
+  assert.equal(res.status, 200);
+  return res.json();
+}
+
+const point = (latitude) => ({ provinceName: '浙江省', cityName: '杭州市', areaName: '余杭区', address: '某路 1 号', name: '某人', mobile: '13800001234', longitude: 120, latitude });
+const draft = (extra = {}) => ({
+  goodsType: 99, goodsNum: 1, totalWeight: 1, totalVolume: 5000, lbsType: 2, goodsList: [{ goodsName: '商品' }],
+  sender: point(30.3), receiver: point(30.32), ...extra,
+});
+
+test('instant: quote, create, push, cancel', async () => {
+  await fetch(`${base}/_mock/reset`, { method: 'POST' });
+  const quotes = await instant('2201', draft({ intraCode: 'SFTC,SS' }));
+  assert.equal(quotes.resultCode, 100);
+  assert.deepEqual(quotes.data.map((q) => q.intraCode), ['SFTC', 'SS']);
+  assert.equal((await instant('2201', draft({ receiver: point(31.3) }))).resultCode, 2012);
+  assert.equal((await instant('2201', draft(), { key: 'wrong' })).reason, '签名错误');
+
+  const notifyUrl = `http://127.0.0.1:${receiver.address().port}/webhooks/instant/kdniao-instant/kdniao-instant-main`;
+  const created = await instant('2202', draft({ orderCode: 'I1', intraCode: 'SFTC', notifyUrl }));
+  const no = created.data.kdnOrderCode;
+  assert.equal((await instant('2202', draft({ orderCode: 'I1', intraCode: 'SFTC' }))).resultCode, 2004);
+
+  received.length = 0;
+  await fetch(`${base}/_mock/instant/orders/${no}/advance?status=201`, { method: 'POST' });
+  const pushed = JSON.parse(received[0].requestData);
+  assert.equal(received[0].dataSign, dataSign(received[0].requestData, API_KEY));
+  assert.equal(pushed.orderStatus, '201');
+  assert.equal(pushed.courierInfo.courierName, '模拟骑手');
+
+  assert.equal((await instant('2203', { kdnOrderCode: no })).data.totalFee, '2.00');
+  assert.equal((await instant('2205', { kdnOrderCode: no })).data.orderStatus, '201');
+  assert.equal((await instant('2204', { kdnOrderCode: no, cancelCode: 80 })).resultCode, 100);
+  assert.equal((await instant('2205', { kdnOrderCode: no })).data.orderStatus, '500');
+  assert.equal((await instant('2204', { kdnOrderCode: no, cancelCode: 80 })).resultCode, 2999);
+  assert.equal((await instant('2205', { kdnOrderCode: 'none' })).resultCode, 2018);
+});
+
+test('instant: injected faults', async () => {
+  const fault = (b) => fetch(`${base}/_mock/instant/fault`, { method: 'POST', body: JSON.stringify(b) });
+  await fault({ type: '2202', code: 2002, reason: '余额不足', count: 1 });
+  assert.equal((await instant('2202', draft({ orderCode: 'I2', intraCode: 'SS' }))).resultCode, 2002);
+  assert.equal((await instant('2202', draft({ orderCode: 'I2', intraCode: 'SS' }))).resultCode, 100);
+});

@@ -84,3 +84,9 @@
 - `purchaseProvider(幂等键)`：同一键在别家已买到或结果未知（CREATED、失败码不是 LABEL_REJECTED / NOT_PURCHASED）时仍走那家；先有未知结果、后来“没发出”或被拒的也不释放
 - `providerOptions()`：能选 = `ready()`（接入包 health）且有 LABEL、RETURN_LABEL、VOID、TRACKING；测试 `ProviderSwitchTest`
 - 顺丰推送：`LogisticsWebhookApi.PATH_TOKEN_HEADER` 带地址末段的密钥，由接入包核对并回查；密钥不写收件箱、不记日志
+
+## 同城即时配送（变更 cn-#170）
+- `api/InstantDeliveryApi`：`ready`、`quote`、`dispatch`、`previewCancel`、`cancel`、`query`，结果用枚举与 record 表达，不抛渠道异常；`dispatch` 的结果未知与明确被拒分开，未知时不能再叫一单。只有 fulfillment 能用（ArchUnit）
+- `api/InstantWebhookApi`：`POST /webhooks/instant/{code}/{connectionId}`，接入包验签后复用收件箱表 `logistics_webhook_inbox` 去重，同一事务发布 `ChannelInstantDeliveryEvent`；事件不带骑手姓名电话，消费方要时再 `query`
+- 状态可能倒退（骑手取消后重新派单），消费方按查单结果更新
+- 提供方与连接来自业务身份能力 `instant`；没有绑定或凭证不齐时 `ready()` 为 false。测试 `InstantDeliveryServiceTest`

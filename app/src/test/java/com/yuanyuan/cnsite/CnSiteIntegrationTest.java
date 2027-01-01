@@ -10,6 +10,7 @@ import com.yuanyuan.SharedMySql;
 import com.yuanyuan.app.site.SiteIdentityCheck;
 import com.yuanyuan.app.site.SiteInitService;
 import com.yuanyuan.bmf.config.BizConfigRegistry;
+import com.yuanyuan.channel.logistics.api.InstantDeliveryApi;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.site.SiteContext;
 import com.yuanyuan.common.site.SiteIdentity;
@@ -186,6 +187,8 @@ class CnSiteIntegrationTest {
 
     static final String KDNIAO_KEY = "it-kdniao-api-key";
 
+    static final List<String> INSTANT_CALLS = new CopyOnWriteArrayList<>();
+
     static final HttpServer KDNIAO = kdniaoStub();
 
     static HttpServer kdniaoStub() {
@@ -236,6 +239,16 @@ class CnSiteIntegrationTest {
                 reply(ex, "application/json", "{\"EBusinessID\":\"1237100\",\"Success\":true,\"ResultCode\":\"100\"}");
             });
             server.createContext("/label.pdf", ex -> reply(ex, "application/pdf", labelPdf()));
+            // 即时配送（cn-#170）：小驼峰字段，与电子面单不是同一个地址
+            server.createContext("/instant", ex -> {
+                String call = URLDecoder.decode(
+                        new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+                INSTANT_CALLS.add(call);
+                String data = call.contains("interfaceType=2201")
+                        ? "[{\"intraCode\":\"SFTC\",\"actualTotalFee\":12.5,\"totalDistance\":2300,\"resultCode\":100}]"
+                        : "{\"kdnOrderCode\":\"KDNIT1\",\"orderStatus\":100,\"intraCode\":\"SFTC\"}";
+                reply(ex, "application/json", "{\"resultCode\":100,\"reason\":\"成功\",\"data\":" + data + "}");
+            });
             server.start();
             return server;
         } catch (java.io.IOException e) {
@@ -569,6 +582,12 @@ class CnSiteIntegrationTest {
         r.add(c + "settings.month-code", () -> "7550000000");
         r.add(c + "credentials.apiKey", () -> "env:test.kdniao.key");
         r.add("test.kdniao.key", () -> KDNIAO_KEY);
+        String instant = "shop.biz.connections.kdniao-instant-main.";
+        r.add(
+                instant + "settings.base-url",
+                () -> "http://127.0.0.1:" + KDNIAO.getAddress().getPort() + "/instant");
+        r.add(instant + "settings.customer-code", () -> "1237100");
+        r.add(instant + "credentials.apiKey", () -> "env:test.kdniao.key");
         String sf = "shop.biz.connections.sf-open.";
         r.add(
                 sf + "settings.base-url",
@@ -671,6 +690,9 @@ class CnSiteIntegrationTest {
 
     @Autowired
     com.yuanyuan.channel.logistics.api.ChannelLogisticsApi logistics;
+
+    @Autowired
+    InstantDeliveryApi instantDelivery;
 
     @Autowired
     com.yuanyuan.fulfillment.api.FulfillmentApi fulfillment;
@@ -3042,6 +3064,71 @@ class CnSiteIntegrationTest {
         HttpResponse<String> forged = kdniaoPost(http, push.replace("派送中", "已签收"), "wrong-key");
         assertThat(forged.statusCode()).isBetween(400, 499);
         assertThat(kdniaoInbox()).hasSize(2);
+    }
+
+    /** 同城即时配送（cn-#170）：中国站加载 instant-kdniao 接入包，询价、叫骑手、查单走通；推送按连接验签，重复只记一次，错签与不存在的连接拒收。 */
+    @Test
+    void kdniaoInstantDeliveryDispatchesARiderAndAcceptsPushes() throws Exception {
+        var store = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "门店", null, "测试路 1 号", null, "杭州市", "浙江省", null, "CN", "13800000000", null, false, "余杭区", "330110");
+        var buyer = new com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.PostalAddress(
+                "张三", null, "测试路 90 号", null, "杭州市", "浙江省", null, "CN", "13900000000", null, true, "余杭区", "330110");
+        var parcel = new InstantDeliveryApi.Parcel(
+                new InstantDeliveryApi.Stop(
+                        store, new java.math.BigDecimal("120.01"), new java.math.BigDecimal("30.28")),
+                new InstantDeliveryApi.Stop(
+                        buyer, new java.math.BigDecimal("120.02"), new java.math.BigDecimal("30.29")),
+                List.of(new InstantDeliveryApi.Item(
+                        "收纳盒", 1, com.yuanyuan.common.Money.of("19.90", java.util.Currency.getInstance("CNY")))),
+                java.math.BigDecimal.ONE,
+                null,
+                null);
+        assertThat(instantDelivery.ready()).isTrue();
+        var quotes = instantDelivery.quote(parcel, List.of());
+        assertThat(quotes.available()).isTrue();
+        assertThat(quotes.quotes().getFirst().courier()).isEqualTo("SF_INTRA_CITY");
+
+        var sent = instantDelivery.dispatch(
+                new InstantDeliveryApi.DispatchCommand("ITINSTANT1", parcel, "SF_INTRA_CITY", null, "1234", null));
+        assertThat(sent.result()).isEqualTo(InstantDeliveryApi.Dispatched.Result.ACCEPTED);
+        assertThat(sent.provider()).isEqualTo("kdniao-instant");
+        assertThat(sent.providerOrderNo()).isEqualTo("KDNIT1");
+        assertThat(INSTANT_CALLS.getLast())
+                .contains("\"orderCode\":\"ITINSTANT1\"", "/webhooks/instant/kdniao-instant/kdniao-instant-main");
+        assertThat(instantDelivery.query("KDNIT1").delivery().status()).isEqualTo("PENDING");
+
+        String data =
+                "{\"kdnOrderCode\":\"KDNIT1\",\"orderCode\":\"ITINSTANT1\",\"orderStatus\":201,\"requestTime\":1798800000000}";
+        for (int i = 0; i < 2; i++) {
+            HttpResponse<String> ok = instantPush("kdniao-instant-main", data, KDNIAO_KEY);
+            assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+            assertThat(ok.body()).contains("\"resultCode\":100", "\"kdnOrderCode\":\"KDNIT1\"");
+        }
+        assertThat(instantPush("kdniao-instant-main", data, "wrong").statusCode())
+                .isEqualTo(400);
+        assertThat(instantPush("no-such-connection", data, KDNIAO_KEY).statusCode())
+                .isEqualTo(400);
+        assertThat(jdbc.sql("SELECT status FROM logistics_webhook_inbox WHERE provider = 'kdniao-instant'")
+                        .query(String.class)
+                        .list())
+                .containsExactly("PUBLISHED");
+    }
+
+    private HttpResponse<String> instantPush(String connection, String data, String key) throws Exception {
+        String hex = java.util.HexFormat.of()
+                .formatHex(java.security.MessageDigest.getInstance("MD5")
+                        .digest((data + key).getBytes(StandardCharsets.UTF_8)));
+        String sign = java.util.Base64.getEncoder().encodeToString(hex.getBytes(StandardCharsets.UTF_8));
+        String form = "requestData=" + java.net.URLEncoder.encode(data, StandardCharsets.UTF_8)
+                + "&customerCode=1237100&interfaceType=103&dataSign="
+                + java.net.URLEncoder.encode(sign, StandardCharsets.UTF_8);
+        return HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(uri("/webhooks/instant/kdniao-instant/" + connection))
+                                .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+                                .POST(HttpRequest.BodyPublishers.ofString(form))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
     }
 
     /**

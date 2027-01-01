@@ -281,6 +281,7 @@ check_cn_channels() {
   if [ -n "$(site_value KDNIAO_MONTH_CODE)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_MONTH_CODE：站点文件在公开仓库里，月结卡号放 secrets 文件的 SHOP_SECRET_KDNIAO_MONTH_CODE"); fi
   secret_need SHOP_SECRET_KDNIAO_MONTH_CODE "顺丰月结卡号（10 位）" '^[0-9]{10}$'
   if [ -n "$(site_value KDNIAO_BASE_URL)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_BASE_URL：快递鸟接口地址，正式环境须不写（填了会把全部接口发到模拟服务或沙箱）"); fi
+  if [ -n "$(site_value KDNIAO_INSTANT_BASE_URL)" ]; then MISSING+=("${SHOP_SITE_ENV_FILE} KDNIAO_INSTANT_BASE_URL：快递鸟即时配送接口地址，正式环境须不写"); fi
   site_default KDNIAO_TRACKING_TIER paid "快递鸟轨迹接口（free 是免费测试接口）"
   secret_need SHOP_SECRET_PROD_KDNIAO_API_KEY "快递鸟 ApiKey" '^[0-9A-Za-z-]{16,64}$'
   # --- 阿里云短信、诺诺：待补；全部补齐后去掉脚本开头“只支持彩排”的拒绝 ---

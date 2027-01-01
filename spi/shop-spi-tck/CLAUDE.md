@@ -33,7 +33,7 @@
 - AI TCK 契约 1.1（X1-1，platform-spi #602）：`SPEC` 加 SERVER_TOOLS（不对应端口），场景 `WEB_SEARCH` 与用例「服务端工具与次数上限发出、结果带引用与搜索次数」「不带工具的请求不发 web_search」。
 
 ## 依赖
-shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai、shop-spi-analytics、shop-spi-trend、shop-spi-invoice（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai、shop-spi-analytics、shop-spi-trend、shop-spi-invoice、shop-spi-instant（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。
@@ -62,3 +62,6 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 
 ## 中国站 C3-4b（变更 cn-#38）
 - 电子发票 `com.yuanyuan.spi.tck.invoice.InvoiceProviderTck`：`SPEC`（ISSUE / QUERY ↔ 开票端口，RED ↔ 红冲端口，CALLBACK ↔ 回调端口，SPECIAL 不对应端口）与行为用例（ISSUE、QUERY 必须声明；开票受理带请求号、行税额照传不重算；服务商报请求号重复时按请求号查到原流水号仍是受理；查询的开具 / 开具中 / 失败 / 查无；拒开是 `Rejected` 且说明不含购方信息；5xx、断开 RETRYABLE，鉴权 AUTH_FAILED，开票读超时 UNKNOWN_OUTCOME，查询读超时 RETRYABLE；声明 RED 时红冲受理；health 跟凭证且不访问外部）。包测试交出连接参数、凭证、按场景应答（`respond(Request, Scenario)`）、`sentLineTaxAmounts(Request)`，可选 `isTokenRequest(Request)`（换 token 的请求不计入业务请求）；录制服务器复用 `tax.TaxStubServer`，上下文复用 `ai.AiModelProviderTck.callContext`。
+
+## 同城即时配送（变更 cn-#170）
+- `com.yuanyuan.spi.tck.instant.InstantProviderTck`：`SPEC`（QUOTE / ORDER / CANCEL ↔ 配送端口，CALLBACK ↔ 回调端口）与行为用例（逐家报价、被拒带原因、下单超时与 5xx 为 `UNKNOWN_OUTCOME`、取消与查单、推送验签与去重键不超过 64 位、异常说明不含个人信息）
