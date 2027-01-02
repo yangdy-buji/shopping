@@ -33,9 +33,10 @@ describe("订单与发货", () => {
   const carriers = { path: `${api}/carriers`, body: [{ carrierCode: "UPS", name: "UPS" }, { carrierCode: "OTHER", name: "Other", nameAndUrlRequired: true }] };
 
   it("订单、发货单列表能点进订单", async () => {
-    serve(session(), { path: `${api}/orders`, body: { items: [{ orderNo: "S1", status: "WAIT_SHIP", itemSummary: "Mug x2", payAmount: usd("45.00") }], total: 1 } }, { path: `${api}/deliveries?tab=OVERDUE`, body: { items: [{ deliveryNo: "D1", orderNo: "S1", status: "PENDING_SELLER_SHIP", addressChanged: true }], total: 1 } });
+    serve(session(), { path: `${api}/orders`, body: { items: [{ orderNo: "S1", status: "WAIT_SHIP", itemSummary: "Mug x2", buyer: "user#5678", payAmount: usd("45.00") }], total: 1 } }, { path: `${api}/deliveries?tab=OVERDUE`, body: { items: [{ deliveryNo: "D1", orderNo: "S1", status: "PENDING_SELLER_SHIP", addressChanged: true }], total: 1 } });
     const { unmount } = renderPage(<OrdersPage />, "/orders");
     expect((await screen.findByRole("link", { name: "S1" })).getAttribute("href")).toBe("/orders/S1");
+    expect(screen.getByText("用户 5678")).toBeTruthy();
     unmount();
     renderPage(<DeliveriesPage />, "/deliveries?tab=OVERDUE");
     expect(await screen.findByText("买家改过地址")).toBeTruthy();
@@ -71,6 +72,12 @@ describe("订单与发货", () => {
     type("Mug", "2", d);
     fireEvent.click(await within(d).findByRole("button", { name: /确认退款/ }));
     await waitFor(() => expect(lastCall("POST", "/aftersales/refunds")?.body).toEqual({ orderNo: "S1", items: [{ itemId: "1", quantity: "2" }], reasonCode: "OUT_OF_STOCK" }));
+  });
+
+  it("中国站地址从省写到街道，直辖市不重复", async () => {
+    serve(session({ siteCountry: "CN" }), carriers, { path: `${api}/orders/S1`, body: { ...order, receiver: { name: "王", phone: "138", line1: "测试路 1 号", district: "浦东新区", city: "上海市", state: "上海市", masked: false } } });
+    renderPage(<OrderPage />, "/orders/S1", {}, "/orders/:orderNo");
+    expect(await screen.findByText("上海市 浦东新区 测试路 1 号")).toBeTruthy();
   });
 
   it("暂停的发货单不能发；仓库角色看不到退款", async () => {

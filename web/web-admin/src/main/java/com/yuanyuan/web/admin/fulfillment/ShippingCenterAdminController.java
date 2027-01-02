@@ -42,6 +42,7 @@ import jakarta.validation.constraints.NotEmpty;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,20 +74,28 @@ class ShippingCenterAdminController {
 
     private final SellerFulfillmentApi seller;
     private final FulfillmentApi fulfillment;
+    private final MerchantApi merchants;
     private final AuditApi audit;
     private final TransactionTemplate tx;
 
     ShippingCenterAdminController(
-            SellerFulfillmentApi seller, FulfillmentApi fulfillment, AuditApi audit, TransactionTemplate tx) {
+            SellerFulfillmentApi seller,
+            FulfillmentApi fulfillment,
+            MerchantApi merchants,
+            AuditApi audit,
+            TransactionTemplate tx) {
         this.seller = seller;
         this.fulfillment = fulfillment;
+        this.merchants = merchants;
         this.audit = audit;
         this.tx = tx;
     }
 
+    /** @param sellerName 商家名称；平台自营为空 */
     record ShipDeliveryRow(
             String deliveryNo,
             String orderNo,
+            String sellerName,
             DeliveryBy deliveryBy,
             String deliveryType,
             String itemsSummary,
@@ -103,10 +112,11 @@ class ShippingCenterAdminController {
             Instant promisedShipBy,
             Instant currentShipBy,
             String labelFailDetail) {
-        static ShipDeliveryRow of(DeliveryOrderRowView v) {
+        static ShipDeliveryRow of(DeliveryOrderRowView v, String sellerName) {
             return new ShipDeliveryRow(
                     v.deliveryNo(),
                     v.orderNo(),
+                    sellerName,
                     v.deliveryBy(),
                     v.deliveryType(),
                     v.itemsSummary(),
@@ -130,7 +140,7 @@ class ShippingCenterAdminController {
 
     @Operation(
             summary =
-                    "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）")
+                    "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）；RISK_HOLD 含所有商家，其余只有自营")
     @RequirePermission(Permissions.FULFILLMENT_SHIP)
     @GetMapping("/deliveries")
     ShipDeliveryPage deliveries(
@@ -140,10 +150,26 @@ class ShippingCenterAdminController {
             @RequestParam(required = false) String carrierCode,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        PageResult<DeliveryOrderRowView> r = seller.listDeliveryOrders(new DeliveryOrderQuery(
-                SELLER, tab, optionalWarehouseId(warehouseId), carrierCode, keyword, new PageQuery(page, size)));
+        PageQuery paging = new PageQuery(page, size);
+        // 复核由平台统一做：商家的发货单也在这里放行，否则没有人能解除（变更 iteration-5 #1082）
+        PageResult<DeliveryOrderRowView> r = "RISK_HOLD".equals(tab)
+                ? seller.listRiskHolds(keyword, paging)
+                : seller.listDeliveryOrders(new DeliveryOrderQuery(
+                        SELLER, tab, optionalWarehouseId(warehouseId), carrierCode, keyword, paging));
+        Map<Long, String> names = new HashMap<>();
         return new ShipDeliveryPage(
-                r.items().stream().map(ShipDeliveryRow::of).toList(), r.total(), r.page(), r.size());
+                r.items().stream()
+                        .map(v -> ShipDeliveryRow.of(
+                                v,
+                                v.sellerId() == SELLER
+                                        ? null
+                                        : names.computeIfAbsent(
+                                                v.sellerId(),
+                                                id -> merchants.getSeller(id).name())))
+                        .toList(),
+                r.total(),
+                r.page(),
+                r.size());
     }
 
     record ShipPackageItem(String itemId, String quantity) {}
@@ -455,13 +481,13 @@ class ShippingCenterAdminController {
         });
     }
 
-    @Operation(summary = "改地址风控复核通过，解除暂停")
+    @Operation(summary = "复核通过（改地址、测试单），解除暂停；含商家的发货单")
     @RequirePermission(Permissions.FULFILLMENT_RISK_REVIEW)
     @PostMapping("/deliveries/{deliveryNo}/risk-release")
     void releaseRisk(@PathVariable String deliveryNo, HttpServletRequest http) {
         long operator = Auth.admin(http).accountId();
         tx.executeWithoutResult(s -> {
-            seller.releaseRiskHold(SELLER, deliveryNo, operator);
+            seller.releaseRiskHold(deliveryNo, operator);
             record(http, operator, "fulfillment:risk:release", "DELIVERY", deliveryNo, Map.of());
         });
     }

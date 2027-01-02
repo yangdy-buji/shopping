@@ -23,6 +23,7 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import com.yuanyuan.trade.api.SellerOrderApi;
 import com.yuanyuan.trade.api.SellerOrderApi.SellerOrderQuery;
+import com.yuanyuan.trade.api.SellerOrderRowView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,6 +58,8 @@ class SellerOrderController {
     private final SellerFulfillmentApi fulfillment;
     private final FulfillmentApi deliveries;
     private final SellerAudit audit;
+    private static final String USER_PREFIX = "user#";
+
     private final TransactionTemplate tx;
 
     SellerOrderController(
@@ -169,25 +172,36 @@ class SellerOrderController {
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
         OrderStatus s = SellerArguments.optionalEnum(OrderStatus.class, status);
-        return orders.list(new SellerOrderQuery(
-                        SellerSessions.current(http).sellerId(),
-                        s == null ? Set.of() : Set.of(s),
-                        null,
-                        null,
-                        createdFrom,
-                        createdTo,
-                        keyword,
-                        new PageQuery(page, size)))
-                .map(o -> new SellerOrderRowJson(
-                        o.orderNo(),
-                        o.status(),
-                        o.buyerMasked(),
-                        o.itemCount(),
-                        o.itemSummary(),
-                        SellerMoneyJson.of(o.payAmount()),
-                        o.createdAt(),
-                        o.paidAt(),
-                        o.promisedShipBy()));
+        long sellerId = SellerSessions.current(http).sellerId();
+        PageResult<SellerOrderRowView> found = orders.list(new SellerOrderQuery(
+                sellerId,
+                s == null ? Set.of() : Set.of(s),
+                null,
+                null,
+                createdFrom,
+                createdTo,
+                keyword,
+                new PageQuery(page, size)));
+        Map<String, Instant> deadlines = fulfillment.shipDeadlines(
+                sellerId,
+                found.items().stream().map(SellerOrderRowView::orderNo).toList());
+        return found.map(o -> new SellerOrderRowJson(
+                o.orderNo(),
+                o.status(),
+                buyer(o.buyerMasked()),
+                o.itemCount(),
+                o.itemSummary(),
+                SellerMoneyJson.of(o.payAmount()),
+                o.createdAt(),
+                o.paidAt(),
+                deadlines.get(o.orderNo())));
+    }
+
+    /** 没有邮箱的买家（中国站）是 user#加完整编号：只给商家后 4 位，够核对又不外露编号。 */
+    private static String buyer(String masked) {
+        return masked != null && masked.startsWith(USER_PREFIX) && masked.length() > USER_PREFIX.length() + 4
+                ? USER_PREFIX + masked.substring(masked.length() - 4)
+                : masked;
     }
 
     @Operation(operationId = "sellerOrderDetail", summary = "订单详情，含发货单与包裹")

@@ -9125,7 +9125,7 @@
             "description": "OK"
           }
         },
-        "summary": "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）",
+        "summary": "发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）；RISK_HOLD 含所有商家，其余只有自营",
         "tags": [
           "admin-shipping"
         ]
@@ -9149,7 +9149,7 @@
             "description": "OK"
           }
         },
-        "summary": "改地址风控复核通过，解除暂停",
+        "summary": "复核通过（改地址、测试单），解除暂停；含商家的发货单",
         "tags": [
           "admin-shipping"
         ]
@@ -51399,6 +51399,9 @@
           "promisedShipBy": {
             "type": "string",
             "format": "date-time"
+          },
+          "sellerName": {
+            "type": "string"
           },
           "serviceLevel": {
             "type": "string"

@@ -35,7 +35,7 @@ export function OrdersPage() {
           { title: t("订单号"), dataIndex: "orderNo", render: (v) => <Link to={`/orders/${v}`}>{v}</Link> },
           { title: t("状态"), dataIndex: "status", render: (v) => <Status text={label(ORDER_STATUS, v)} tone={v === "WAIT_SHIP" ? "todo" : v === "COMPLETED" ? "ok" : undefined} /> },
           { title: t("商品"), dataIndex: "itemSummary", render: (v) => <div style={{ maxWidth: 320 }}>{v}</div> },
-          { title: t("买家"), dataIndex: "buyer" },
+          { title: t("买家"), dataIndex: "buyer", render: (v?: string) => (v?.startsWith("user#") ? t("用户 {{tail}}", { tail: v.slice(-4) }) : v) },
           { title: t("实付"), dataIndex: "payAmount", align: "right", render: (v) => money(v) },
           { title: t("下单时间"), dataIndex: "createdAt", render: (v) => time(v) },
           { title: t("最晚发货"), dataIndex: "shipBy", render: (v, r) => (r.status === "WAIT_SHIP" ? time(v) : "—") },

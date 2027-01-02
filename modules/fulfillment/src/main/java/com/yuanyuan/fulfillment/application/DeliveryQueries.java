@@ -39,7 +39,9 @@ import com.yuanyuan.fulfillment.infrastructure.ShippingRuleRow;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventMapper;
 import com.yuanyuan.fulfillment.infrastructure.TrackingEventRow;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -192,7 +194,6 @@ class DeliveryQueries {
     }
 
     PageResult<DeliveryOrderRowView> list(DeliveryOrderQuery q) {
-        PageQuery page = q.page() == null ? new PageQuery(1, 20) : q.page();
         QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<DeliveryOrderRow>().eq("seller_id", q.sellerId());
         applyTab(w, q.tab() == null ? "ALL" : q.tab());
         w.eq(q.warehouseId() != null, "warehouse_id", q.warehouseId());
@@ -202,8 +203,40 @@ class DeliveryQueries {
                     "delivery_no IN (SELECT biz_no FROM package WHERE carrier_code = {0})",
                     carrierFilter(q.carrierCode()));
         }
-        if (q.keyword() != null && !q.keyword().isBlank()) {
-            String k = q.keyword().trim();
+        return page(w, q.keyword(), q.page());
+    }
+
+    /** 待平台复核的未出库发货单，含所有卖家（变更 iteration-5 #1082）。 */
+    PageResult<DeliveryOrderRowView> listRiskHolds(String keyword, PageQuery page) {
+        QueryWrapper<DeliveryOrderRow> w = new QueryWrapper<>();
+        applyTab(w, "RISK_HOLD");
+        return page(w, keyword, page);
+    }
+
+    /** 子单 → 未出库发货单里最早的发货期限。 */
+    Map<String, Instant> shipDeadlines(long sellerId, Collection<String> orderNos) {
+        if (orderNos.isEmpty()) {
+            return Map.of();
+        }
+        return s
+                .deliveries
+                .selectList(new QueryWrapper<DeliveryOrderRow>()
+                        .eq("seller_id", sellerId)
+                        .in("order_no", orderNos)
+                        .in("status", FulfillmentStore.INTERCEPTABLE)
+                        .isNotNull("current_ship_by"))
+                .stream()
+                .collect(Collectors.toMap(
+                        d -> d.orderNo,
+                        d -> FulfillmentStore.instant(d.currentShipBy),
+                        (a, b) -> a.isBefore(b) ? a : b));
+    }
+
+    private PageResult<DeliveryOrderRowView> page(
+            QueryWrapper<DeliveryOrderRow> w, String keyword, PageQuery requested) {
+        PageQuery page = requested == null ? new PageQuery(1, 20) : requested;
+        if (keyword != null && !keyword.isBlank()) {
+            String k = keyword.trim();
             w.and(x -> x.eq("order_no", k).or().eq("delivery_no", k).or().eq("parent_order_no", k));
         }
         long total = s.deliveries.selectCount(w);
@@ -311,6 +344,7 @@ class DeliveryQueries {
         return new DeliveryOrderRowView(
                 d.deliveryNo,
                 d.orderNo,
+                d.sellerId,
                 d.deliveryBy,
                 d.deliveryType,
                 summary.length() > 200 ? summary.substring(0, 197) + "..." : summary,

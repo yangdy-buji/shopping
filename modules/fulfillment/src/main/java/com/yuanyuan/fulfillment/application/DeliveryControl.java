@@ -145,8 +145,8 @@ class DeliveryControl {
     }
 
     @Transactional
-    void releaseRiskHold(long sellerId, String deliveryNo) {
-        DeliveryOrderRow d = s.ownedDelivery(sellerId, deliveryNo);
+    void releaseRiskHold(String deliveryNo) {
+        DeliveryOrderRow d = s.delivery(deliveryNo);
         if (!Boolean.TRUE.equals(d.riskHold)) {
             return;
         }
@@ -163,7 +163,7 @@ class DeliveryControl {
                 && d.labelFailReason == null) {
             u.set("auto_label_at", relabelAt(d));
         }
-        if (s.deliveries.update(null, u) == 0 && Boolean.TRUE.equals(s.ownedDelivery(sellerId, deliveryNo).riskHold)) {
+        if (s.deliveries.update(null, u) == 0 && Boolean.TRUE.equals(s.delivery(deliveryNo).riskHold)) {
             throw new BizException(FulfillmentError.FUL_STATE_INVALID);
         }
     }
