@@ -210,7 +210,7 @@ class PasskeyService implements PasskeyApi {
             throw new BizException(UserError.AUTH_PASSKEY_EXISTS);
         }
         notifyOwner(u.id, "AUTH_PASSKEY_ADDED", id, row.label());
-        return new PasskeyItem(id, row.label(), now.toInstant(ZoneOffset.UTC), null);
+        return new PasskeyItem(id, row.label(), now.toInstant(ZoneOffset.UTC), null, row.credentialId());
     }
 
     @Override
@@ -278,7 +278,8 @@ class PasskeyService implements PasskeyApi {
                 r.id(),
                 r.label(),
                 r.createdAt().toInstant(ZoneOffset.UTC),
-                r.lastUsedAt() == null ? null : r.lastUsedAt().toInstant(ZoneOffset.UTC));
+                r.lastUsedAt() == null ? null : r.lastUsedAt().toInstant(ZoneOffset.UTC),
+                r.credentialId());
     }
 
     static String transports(List<String> reported) {

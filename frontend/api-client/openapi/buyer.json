@@ -12013,6 +12013,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "credentialId": {
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },

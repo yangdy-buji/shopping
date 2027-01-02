@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
-import { fromBase64Url, passkeySupported, toBase64Url } from "@/lib/passkey";
+import { fromBase64Url, PASSKEYS_HERE_KEY, passkeysHere, passkeySupported, toBase64Url } from "@/lib/passkey";
 import { PASSKEY_PROMPTED_KEY, PasskeyPrompt } from "./passkey-prompt";
 import { PasskeySettings } from "./passkey-settings";
 import { PhoneLoginForm } from "./phone-login-form";
@@ -116,6 +116,21 @@ describe("登录页", () => {
     expect(sentTo("POST /login")).toEqual({ credentialId: "AQ", userHandle: "Ag", clientDataJSON: "Aw", authenticatorData: "BA", signature: "BQ" });
   });
 
+  it.each([
+    ["本机凭证登录后记住本机", "platform", 200, ["AQ"]],
+    ["扫码用手机确认的不算本机", "cross-platform", 200, []],
+    ["浏览器没说明时不算本机", undefined, 200, []],
+    ["后端拒绝时不记", "platform", 422, []],
+  ])("%s", async (_, authenticatorAttachment, status, saved) => {
+    replies = { "POST /login/options": options, "POST /login": { status, body: { userId: "1", code: "AUTH_PASSKEY_FAILED", message: "No" } } };
+    credentials.get.mockResolvedValue({ ...signed, authenticatorAttachment });
+    render(<PhoneLoginForm sms wechat={false} passkey />);
+    await click(NAME);
+    await waitFor(() => expect(calls.some((c) => c.key === "POST /login")).toBe(true));
+    await settle();
+    expect(passkeysHere()).toEqual(saved);
+  });
+
   it("站点没开放或本机不支持时不显示", async () => {
     render(<PhoneLoginForm sms wechat={false} />);
     await settle();
@@ -172,9 +187,10 @@ describe("登录页", () => {
 });
 
 describe("管理页", () => {
+  const TURN_ON = "Turn on for this device";
   const verify = { status: 403, body: { code: "AUTH_PASSKEY_VERIFY_REQUIRED", message: "Confirm" } };
   const code = { body: { challengeId: "77", maskedPhone: "138****8000", cooldownSeconds: 60 } };
-  const item = { passkeyId: "9", label: "iPhone · Safari", createdAt: "2026-12-29T01:00:00Z" };
+  const item = { passkeyId: "9", label: "iPhone · Safari", createdAt: "2026-12-29T01:00:00Z", credentialId: "Bw" };
   const creation = {
     body: { challenge: "AQID", rpId: "vsshop.test", rpName: "VS", userId: "BAUG", accountName: "138****8000", algorithms: [-7, -257], excludeCredentials: [{ id: "Bw", transports: ["internal"] }], timeoutSeconds: 300 },
   };
@@ -210,6 +226,55 @@ describe("管理页", () => {
     await screen.findByText("iPhone · Safari");
     expect(screen.getByRole("status").textContent).toContain("It’s on");
     expect(sentTo("POST ")).toEqual({ clientDataJSON: "AQ", attestationObject: "Ag", transports: [] });
+    // 开启后标“本机”，不再显示开启按钮（cn-#171）
+    expect(screen.getByText("This device")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: TURN_ON })).toBeNull();
+  });
+
+  it("账号有设备但认不出本机：仍可开启，按钮是次要样式；别的账号留下的记录不算", async () => {
+    localStorage.setItem(PASSKEYS_HERE_KEY, '["other"]');
+    replies = { "GET ": list(item) };
+    page();
+    const secondary = (await button(TURN_ON)).className;
+    expect(screen.getByText(/Don’t see this device/)).toBeTruthy();
+    expect(screen.queryByText("This device")).toBeNull();
+    cleanup();
+    replies = { "GET ": list() };
+    page();
+    expect((await button(TURN_ON)).className).not.toBe(secondary);
+  });
+
+  it.each([
+    ["只有一台：标出本机并记住", [item], 1],
+    ["有多台分不清：不乱标，只收起按钮", [item, { ...item, passkeyId: "8", credentialId: "CA", label: "Mac · Chrome" }], 0],
+  ])("改版前开启的设备，系统说已开启过时——%s", async (_, items, badges) => {
+    const excludeCredentials = items.map((i) => ({ id: i.credentialId, transports: ["internal"] }));
+    replies = { "GET ": list(...items), "POST /registration/options": { body: { ...creation.body, excludeCredentials } } };
+    credentials.create.mockRejectedValue(domError("InvalidStateError"));
+    page();
+    await click(TURN_ON);
+    await click("Use fingerprint or face");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("already on"));
+    expect(screen.queryByRole("button", { name: TURN_ON })).toBeNull();
+    expect(screen.queryAllByText("This device")).toHaveLength(badges);
+    expect(passkeysHere()).toHaveLength(badges);
+  });
+
+  it("删除本机后又能开启；本机已开启时不提示台数已满", async () => {
+    localStorage.setItem(PASSKEYS_HERE_KEY, '["Bw"]');
+    replies = { "GET ": [{ body: { available: true, limit: 1, items: [item] } }, list()], "DELETE /9": { status: 204 } };
+    page();
+    await screen.findByText("This device");
+    expect(screen.queryByText(/up to 1 devices/)).toBeNull();
+    expect(screen.queryByRole("button", { name: TURN_ON })).toBeNull();
+    await click("Remove iPhone · Safari");
+    await click("Remove device");
+    expect(await button(TURN_ON)).toBeTruthy();
+  });
+
+  it("浏览器里的记录损坏时当作没有", () => {
+    localStorage.setItem(PASSKEYS_HERE_KEY, "{oops");
+    expect(passkeysHere()).toEqual([]);
   });
 
   it("取消后可以再点一次；本机已开启过时说明", async () => {

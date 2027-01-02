@@ -9,7 +9,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, type PasskeyList, type PasskeyRegistrationOptions } from "@/lib/account";
 import { formatDateTime } from "@/lib/format";
-import { createPasskey, passkeyCancelled, passkeyExists } from "@/lib/passkey";
+import { createPasskey, passkeyCancelled, passkeyExists, passkeysHere, rememberPasskeyHere } from "@/lib/passkey";
 import { FingerprintIcon } from "./fingerprint-icon";
 import { usePasskeySupported } from "./use-passkey-supported";
 
@@ -22,6 +22,7 @@ type Step =
 
 /**
  * 指纹 / 面容登录的管理页（cn-#152）：开启本机、查看与删除设备。开启和删除前先用短信验证码确认本人，确认后 10 分钟内不再问。
+ * 本机已开启的标“本机”、不再显示开启按钮（cn-#171）；账号有设备但认不出本机时（换了浏览器、清过数据），按钮降为次要样式。
  * 创建参数在短信确认后先取好，“用指纹或面容确认”这一下点击直接弹出系统确认（苹果浏览器要求）。
  */
 export function PasskeySettings() {
@@ -42,6 +43,8 @@ export function PasskeySettings() {
   const busy = working || challenge.opening;
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  /** 系统说本机已开启、但账号有多台分不清是哪一台：这次访问内不再显示开启按钮。 */
+  const [onHere, setOnHere] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const load = () => accountApi.passkeys().then(setList).catch(setLoadError);
@@ -97,6 +100,7 @@ export function PasskeySettings() {
     }
     await accountApi.removePasskey(action.id);
     backToList();
+    setOnHere(false);
     setNotice(t("removed"));
     await load();
   }
@@ -132,13 +136,16 @@ export function PasskeySettings() {
       } catch (e) {
         if (passkeyCancelled(e)) setNotice(t("cancelled"));
         else if (passkeyExists(e)) {
+          const known = options.excludeCredentials ?? [];
+          if (known.length === 1) rememberPasskeyHere(known[0]!.id);
+          setOnHere(true);
           backToList();
           setNotice(t("alreadyOn"));
         } else setError(t("deviceFailed"));
         return;
       }
       try {
-        await accountApi.registerPasskey(made);
+        rememberPasskeyHere((await accountApi.registerPasskey(made)).credentialId);
       } catch (e) {
         // 挑战只能用一次：回到列表重新开始
         backToList();
@@ -158,6 +165,9 @@ export function PasskeySettings() {
   }
 
   const items = list.items ?? [];
+  const saved = passkeysHere();
+  const isHere = (i: (typeof items)[number]) => !!i.credentialId && saved.includes(i.credentialId);
+  const on = items.length > 0 && (onHere || items.some(isHere));
   const full = items.length >= (list.limit ?? 10);
   return (
     <div className="mx-auto max-w-md space-y-6">
@@ -176,7 +186,10 @@ export function PasskeySettings() {
                 <li key={i.passkeyId} className="space-y-3 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="font-medium">{i.label}</p>
+                      <p className="font-medium">
+                        {i.label}
+                        {isHere(i) && <span className="ml-2 rounded bg-surface-muted px-2 py-0.5 text-xs font-normal">{t("thisDevice")}</span>}
+                      </p>
                       <p className="text-sm text-ink-muted">
                         {i.lastUsedAt ? t("lastUsed", { time: formatDateTime(i.lastUsedAt, locale) }) : t("addedAt", { time: formatDateTime(i.createdAt, locale) })}
                       </p>
@@ -199,9 +212,11 @@ export function PasskeySettings() {
             </ul>
           )}
           {supported === false && <p className="text-sm">{t("unsupported")}</p>}
-          {supported && full && <p className="text-sm">{t("full", { limit: String(list.limit ?? 10) })}</p>}
-          {supported && !full && (
-            <Button className="w-full" loading={busy && !removing} disabled={busy} onClick={() => start({ kind: "add" })}>{t("turnOn")}</Button>
+          {on && <p className="text-sm text-ink-muted">{t("otherDevices")}</p>}
+          {supported && !on && full && <p className="text-sm">{t("full", { limit: String(list.limit ?? 10) })}</p>}
+          {supported && !on && !full && items.length > 0 && <p className="text-sm text-ink-muted">{t("notListed")}</p>}
+          {supported && !on && !full && (
+            <Button className="w-full" variant={items.length > 0 ? "secondary" : "primary"} loading={busy && !removing} disabled={busy} onClick={() => start({ kind: "add" })}>{t("turnOn")}</Button>
           )}
           {challenge.widget}
         </>

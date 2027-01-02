@@ -46,8 +46,33 @@ export function toBase64Url(b: ArrayBuffer): string {
   return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** 弹出系统的指纹 / 面容确认，返回提交给登录接口的内容；signal 取消时抛 AbortError。 */
-export async function getPasskey(o: LoginOptions, signal: AbortSignal): Promise<S["PasskeyLoginRequest"]> {
+/** 这个浏览器里用过的凭证 id。浏览器不让网页查询“本机有没有通行密钥”，只能自己记；换账号也留着，显示时与账号的设备列表比对。 */
+export const PASSKEYS_HERE_KEY = "vs.passkeys-here";
+
+export function passkeysHere(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PASSKEYS_HERE_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberPasskeyHere(credentialId: string | undefined) {
+  if (!credentialId) return;
+  try {
+    const rest = passkeysHere().filter((id) => id !== credentialId);
+    localStorage.setItem(PASSKEYS_HERE_KEY, JSON.stringify([credentialId, ...rest].slice(0, 20)));
+  } catch {
+    // 记不住时页面只是认不出本机，仍可开启
+  }
+}
+
+/**
+ * 弹出系统的指纹 / 面容确认，返回提交给登录接口的内容；signal 取消时抛 AbortError。
+ * here：用的是本机的凭证。电脑上扫码、用手机确认的不算，那把凭证在手机里。
+ */
+export async function getPasskey(o: LoginOptions, signal: AbortSignal): Promise<{ body: S["PasskeyLoginRequest"]; here: boolean }> {
   const c = (await navigator.credentials.get({
     signal,
     publicKey: {
@@ -59,11 +84,14 @@ export async function getPasskey(o: LoginOptions, signal: AbortSignal): Promise<
   })) as PublicKeyCredential;
   const r = c.response as AuthenticatorAssertionResponse;
   return {
-    credentialId: toBase64Url(c.rawId),
-    userHandle: r.userHandle ? toBase64Url(r.userHandle) : undefined,
-    clientDataJSON: toBase64Url(r.clientDataJSON),
-    authenticatorData: toBase64Url(r.authenticatorData),
-    signature: toBase64Url(r.signature),
+    here: c.authenticatorAttachment === "platform",
+    body: {
+      credentialId: toBase64Url(c.rawId),
+      userHandle: r.userHandle ? toBase64Url(r.userHandle) : undefined,
+      clientDataJSON: toBase64Url(r.clientDataJSON),
+      authenticatorData: toBase64Url(r.authenticatorData),
+      signature: toBase64Url(r.signature),
+    },
   };
 }
 
