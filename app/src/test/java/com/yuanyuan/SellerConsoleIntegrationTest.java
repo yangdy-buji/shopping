@@ -216,6 +216,26 @@ class SellerConsoleIntegrationTest extends SellerHttpTestBase {
         assertThat(other.send("POST", SELLER + "/deliveries/" + deliveryNo + "/ship", ship)
                         .statusCode())
                 .isEqualTo(404);
+        assertThat(ok(owner.get(SELLER + "/orders")).at("/items/0/shipBy").asString())
+                .isEqualTo(order.at("/deliveries/0/shipBy").asString());
+
+        // 待复核（改地址、测试单）的发货单商家发不了；平台在发货中心看得到是哪家的，放行后才能发（#1082）
+        jdbc.sql("UPDATE delivery_order SET risk_hold = 1 WHERE delivery_no = :no")
+                .param("no", deliveryNo)
+                .update();
+        assertThat(owner.send("POST", SELLER + "/deliveries/" + deliveryNo + "/ship", ship)
+                        .statusCode())
+                .isGreaterThanOrEqualTo(400);
+        JsonNode held = ok(admin.get("/api/admin/v1/fulfillment/deliveries?tab=RISK_HOLD&keyword=" + orderNo));
+        assertThat(held.at("/items/0/deliveryNo").asString()).isEqualTo(deliveryNo);
+        assertThat(held.at("/items/0/sellerName").asString()).isNotBlank();
+        assertThat(ok(admin.get("/api/admin/v1/fulfillment/deliveries?tab=ALL&keyword=" + orderNo))
+                        .get("total")
+                        .asLong())
+                .isZero();
+        assertThat(admin.send("POST", "/api/admin/v1/fulfillment/deliveries/" + deliveryNo + "/risk-release", null)
+                        .statusCode())
+                .isEqualTo(200);
         JsonNode shipped = ok(owner.send("POST", SELLER + "/deliveries/" + deliveryNo + "/ship", ship));
         assertThat(shipped.get("allShipped").asBoolean()).isTrue();
         await().atMost(Duration.ofSeconds(30))

@@ -3556,7 +3556,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL） */
+        /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL）；RISK_HOLD 含所有商家，其余只有自营 */
         get: operations["deliveries"];
         put?: never;
         post?: never;
@@ -3575,7 +3575,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 改地址风控复核通过，解除暂停 */
+        /** 复核通过（改地址、测试单），解除暂停；含商家的发货单 */
         post: operations["releaseRisk"];
         delete?: never;
         options?: never;
@@ -19073,6 +19073,7 @@ export interface components {
             orderNo?: string;
             /** Format: date-time */
             promisedShipBy?: string;
+            sellerName?: string;
             serviceLevel?: string;
             shipToCityState?: string;
             signatureRequired?: boolean;

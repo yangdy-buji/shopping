@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { sellerApi, type S } from "../api";
 import { t } from "../i18n";
 import { DELIVERY_STATUS, label, ORDER_STATUS, TRACK_STATUS } from "../labels";
-import { PERM, useCan } from "../session";
+import { PERM, useCan, useChinaSite } from "../session";
 import { Button, Form, Modal } from "../ui/async";
 import { money, PageTitle, required, requiredValue, Status, Thumb, time, useSubmit } from "../ui/common";
 
@@ -21,6 +21,7 @@ export function OrderPage() {
   const q = useQuery({ queryKey: ["order", orderNo], queryFn: () => sellerApi.order(orderNo), meta: { silentError: true } });
   const canShip = useCan(PERM.ORDER_SHIP);
   const canRefund = useCan(PERM.AFTERSALE);
+  const china = useChinaSite();
   const [shipping, setShipping] = useState<Delivery>();
   const [tracking, setTracking] = useState<Parcel>();
   const [refunding, setRefunding] = useState(false);
@@ -71,7 +72,7 @@ export function OrderPage() {
         {r ? (
           <>
             <div>{[r.name, r.phone].filter(Boolean).join(" · ")}</div>
-            <div>{[r.line1, r.line2, r.district, r.city, r.state, r.zip].filter(Boolean).join(", ")}</div>
+            <div>{china ? [r.state, r.city === r.state ? undefined : r.city, r.district, r.line1, r.line2].filter(Boolean).join(" ") : [r.line1, r.line2, r.district, r.city, r.state, r.zip].filter(Boolean).join(", ")}</div>
             {r.masked && <div className="muted">{t("发货时才显示完整信息")}</div>}
           </>
         ) : (

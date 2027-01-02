@@ -168,6 +168,20 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
         return queries.list(query);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public com.yuanyuan.common.PageResult<DeliveryOrderRowView> listRiskHolds(
+            String keyword, com.yuanyuan.common.PageQuery page) {
+        return queries.listRiskHolds(keyword, page);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, java.time.Instant> shipDeadlines(
+            long sellerId, java.util.Collection<String> orderNos) {
+        return queries.shipDeadlines(sellerId, orderNos);
+    }
+
     /** 人工批量打单：逐单独立处理（外部调用不包在事务里），一单失败不影响其他单。 */
     @Override
     public BatchLabelResult batchCreateLabels(BatchLabelCommand cmd) {
@@ -280,8 +294,8 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     }
 
     @Override
-    public void releaseRiskHold(long sellerId, String deliveryNo, long operatorId) {
-        control.releaseRiskHold(sellerId, deliveryNo);
+    public void releaseRiskHold(String deliveryNo, long operatorId) {
+        control.releaseRiskHold(deliveryNo);
     }
 
     @Override

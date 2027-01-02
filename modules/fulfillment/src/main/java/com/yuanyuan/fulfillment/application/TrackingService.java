@@ -467,6 +467,8 @@ class TrackingService {
                                 PackageStatus.LABELED,
                                 PackageStatus.MANUAL))
                 .isNotNull("tracking_no")
+                // “其他”快递公司只有查件网址，查询接口不认识：发货时不订阅，这里也不查（变更 iteration-5 #1082）
+                .ne("carrier_code", "OTHER")
                 .in("track_status", FulfillmentStore.OPEN_TRACK)
                 .and(w -> w.and(x -> x.isNull("last_track_at").lt("created_at", staleBefore))
                         .or()

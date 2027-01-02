@@ -398,6 +398,8 @@ export function ShippingCenterPage() {
             columns={[
               { title: t("发货单"), dataIndex: "deliveryNo" },
               { title: t("订单"), dataIndex: "orderNo" },
+              // 待复核含所有商家的发货单（变更 iteration-5 #1082），其余页签只有自营
+              ...(tab === "RISK_HOLD" ? [{ title: t("商家"), render: (_: unknown, r: ShipDeliveryRow) => r.sellerName ?? t("自营") }] : []),
               { title: t("商品"), dataIndex: "itemsSummary" },
               { title: t("收货地"), dataIndex: "shipToCityState" },
               {
@@ -451,7 +453,7 @@ export function ShippingCenterPage() {
                       <Button size="small" onClick={() => releaseRisk(r.deliveryNo!)}>
                         {t("复核通过")}</Button>
                     )}
-                    {canShip && SHIP_BY_STATUSES.has(r.status ?? "") && (
+                    {canShip && !r.sellerName && SHIP_BY_STATUSES.has(r.status ?? "") && (
                       <Button size="small" onClick={() => setShipBy(r)}>
                         {t("登记预计发货日")}</Button>
                     )}

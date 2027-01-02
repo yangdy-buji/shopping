@@ -598,5 +598,6 @@
   "修改{{name}}": "Edit {{name}}",
   "选择或输入银行名称": "Select or type a bank",
   "店长的登录邮箱": "The owner's sign-in email",
-  "正在上传…": "Uploading…"
+  "正在上传…": "Uploading…",
+  "用户 {{tail}}": "User {{tail}}"
 }

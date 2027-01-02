@@ -9,7 +9,9 @@ import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 商家工作台履约配置（履约“服务接口（Java）”SellerFulfillmentApi；由 web-admin 调用并传入 sellerId，一期自营 seller_id = 1）。
@@ -89,6 +91,16 @@ public interface SellerFulfillmentApi {
      * 商家配送 TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SHIPPED；另有 RISK_HOLD（改地址待复核）、RESHIP（补发单）。
      */
     default PageResult<DeliveryOrderRowView> listDeliveryOrders(DeliveryOrderQuery query) {
+        throw notYet();
+    }
+
+    /** 待平台复核（风控暂停）的未出库发货单，含所有卖家；只给管理后台用（变更 iteration-5 #1082）。 */
+    default PageResult<DeliveryOrderRowView> listRiskHolds(String keyword, PageQuery page) {
+        throw notYet();
+    }
+
+    /** 该卖家这些子单最早的发货期限（取未出库发货单的 current_ship_by）；没有未出库发货单的不返回。 */
+    default Map<String, Instant> shipDeadlines(long sellerId, Collection<String> orderNos) {
         throw notYet();
     }
 
@@ -190,8 +202,11 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
-    /** 改地址命中人工复核的发货单审核通过后解除风控暂停（写审计由 web-admin 同事务调用 AuditApi）。 */
-    default void releaseRiskHold(long sellerId, String deliveryNo, long operatorId) {
+    /**
+     * 平台运营复核通过后解除风控暂停（改地址命中人工复核、测试单）；复核由平台统一做，不分卖家（变更 iteration-5 #1082）。
+     * 只给管理后台用，商家后台不得调用；写审计由 web-admin 同事务调用 AuditApi。
+     */
+    default void releaseRiskHold(String deliveryNo, long operatorId) {
         throw notYet();
     }
 
@@ -273,6 +288,7 @@ public interface SellerFulfillmentApi {
             long sellerId, String tab, Long warehouseId, String carrierCode, String keyword, PageQuery page) {}
 
     /**
+     * @param sellerId 所属卖家
      * @param shipToCityState 只到城市与州（不含街道与姓名）
      * @param addressChanged 买家改过地址（商家配送待发货列表标“地址已变更”）
      * @param labelFailDetail 供应商给出的打单失败说明（已去掉个人信息），没有为空
@@ -280,6 +296,7 @@ public interface SellerFulfillmentApi {
     record DeliveryOrderRowView(
             String deliveryNo,
             String orderNo,
+            long sellerId,
             DeliveryBy deliveryBy,
             String deliveryType,
             String itemsSummary,

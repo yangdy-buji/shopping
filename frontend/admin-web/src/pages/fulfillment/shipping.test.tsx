@@ -270,7 +270,7 @@ describe("发货中心", () => {
       ] },
       { method: "POST", path: `${base}/deliveries/DL1/risk-release`, status: 204 },
       { method: "POST", path: `${base}/tracking-imports`, body: { succeeded: 1, failed: 1, errors: [{ rowNo: 3, deliveryNo: "DL9", code: "TRACKING_REUSED" }] } },
-      { path: `${base}/deliveries`, body: page([row({ addressChanged: true })]) },
+      { path: `${base}/deliveries`, body: page([row({ addressChanged: true, sellerName: "测试商家" })]) },
       { path: `${base}/handovers`, body: [] },
     );
     renderPage(<ShippingCenterPage />);
@@ -286,6 +286,8 @@ describe("发货中心", () => {
       ]),
     );
     fireEvent.click(screen.getByRole("tab", { name: "待复核（改地址 / 测试单）" }));
+    expect(await screen.findByText("测试商家")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "登记预计发货日" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "复核通过" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/risk-release"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "导入运单号" }));
