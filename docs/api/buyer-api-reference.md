@@ -332,6 +332,7 @@ string[]
   available?: boolean
   items?: {
     createdAt?: string（ISO-8601 时间）
+    credentialId?: string
     label?: string
     lastUsedAt?: string（ISO-8601 时间）
     passkeyId?: string
@@ -359,6 +360,7 @@ string[]
 ```ts
 {
   createdAt?: string（ISO-8601 时间）
+  credentialId?: string
   label?: string
   lastUsedAt?: string（ISO-8601 时间）
   passkeyId?: string

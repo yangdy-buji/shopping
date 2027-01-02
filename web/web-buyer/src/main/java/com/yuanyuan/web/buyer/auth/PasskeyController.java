@@ -73,8 +73,12 @@ class PasskeyController {
         }
     }
 
-    /** @param passkeyId 字符串：雪花 id 超出 JavaScript 安全整数范围 */
-    record PasskeyItemResponse(String passkeyId, String label, Instant createdAt, Instant lastUsedAt) {}
+    /**
+     * @param passkeyId 字符串：雪花 id 超出 JavaScript 安全整数范围
+     * @param credentialId 设备凭证 id（base64url），与登录时提交的 credentialId 相同；页面用它认出本机
+     */
+    record PasskeyItemResponse(
+            String passkeyId, String label, Instant createdAt, Instant lastUsedAt, String credentialId) {}
 
     /**
      * @param available 本站开放且账号有手机号
@@ -224,7 +228,8 @@ class PasskeyController {
     }
 
     private static PasskeyItemResponse item(PasskeyApi.PasskeyItem i) {
-        return new PasskeyItemResponse(String.valueOf(i.id()), i.label(), i.createdAt(), i.lastUsedAt());
+        return new PasskeyItemResponse(
+                String.valueOf(i.id()), i.label(), i.createdAt(), i.lastUsedAt(), encode(i.credentialId()));
     }
 
     private void bind(HttpServletResponse res, String value, Duration maxAge) {

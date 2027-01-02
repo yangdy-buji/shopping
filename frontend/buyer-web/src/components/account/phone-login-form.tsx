@@ -8,9 +8,9 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { BrandIcon } from "@/components/trade/brand-icons";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { accountApi, type PasskeyAssertion, type PasskeyLoginOptions } from "@/lib/account";
+import { accountApi, type PasskeyLoginOptions } from "@/lib/account";
 import { useSession } from "@/lib/session";
-import { getPasskey, passkeyCancelled } from "@/lib/passkey";
+import { getPasskey, passkeyCancelled, rememberPasskeyHere } from "@/lib/passkey";
 import { AuthCard } from "./auth-card";
 import { FingerprintIcon } from "./fingerprint-icon";
 import { PasswordField } from "./password-field";
@@ -126,7 +126,7 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
     });
     if (!options || waiting.current !== mine) return;
     const timer = setTimeout(() => mine.abort(), PASSKEY_WAIT_MS);
-    let signed: PasskeyAssertion;
+    let signed: Awaited<ReturnType<typeof getPasskey>>;
     try {
       signed = await getPasskey(options, mine.signal);
     } catch (e) {
@@ -140,7 +140,8 @@ export function PhoneLoginForm({ sms, wechat, alipay = false, wechatWeb = false,
     }
     if (waiting.current !== mine) return;
     await auth.run(async () => {
-      await accountApi.passkeyLogin(signed);
+      await accountApi.passkeyLogin(signed.body);
+      if (signed.here) rememberPasskeyHere(signed.body.credentialId);
       setSubmitted(true);
       auth.signedIn();
       leave();

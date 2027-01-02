@@ -280,6 +280,7 @@
 - **登录**：`POST /auth/passkeys/login/options` 取一次性挑战（5 分钟，绑在 HttpOnly Cookie `SHOP_PK_BIND` 对应的浏览器上），`POST /auth/passkeys/login` 提交结果。必须由设备确认本人（指纹、面容或锁屏密码）；来源、域名、签名、签名计数任一不对，与找不到设备返回同一个错误 `AUTH_PASSKEY_FAILED`。取挑战按 IP 限次（`user.passkey.ip-limit`，缺省每 15 分钟 60 次）。
 - **管理**：`GET /auth/passkeys`；开启和删除前先 `POST /verification` 发短信、`POST /verification/confirm` 确认本人，10 分钟内在当前会话有效；`POST /registration/options` 与 `POST /auth/passkeys` 开启，`DELETE /auth/passkeys/{id}` 删除。每账号上限 `user.passkey.max-per-account`，缺省 10。开启和删除都发站内信。
 - **数据**：表 `user_passkey`（user 模块）只存公钥、凭证 id、设备名称和时间；指纹、面容数据不出设备。注销账号时删除。
+- **认出本机（cn-#171）**：浏览器不让网页查询本机有没有通行密钥，所以在浏览器本地记住在这里开启过或登录成功过的凭证 id，与 `GET /auth/passkeys` 返回的 `credentialId` 比对。认出的标“本机”、不显示开启按钮；账号有设备但认不出本机时，开启按钮用次要样式；扫码用手机确认的登录不算本机。
 - **页面**：按钮在浏览器确认本机支持后才显示（不少国内安卓手机浏览器不支持，看不到按钮）；微信内置浏览器先不开放。登录后提示一次，选“开启”或“以后再说”后这台浏览器不再提示；登录、付款、扫码取件页不提示。
 
 ### 5.10 前端

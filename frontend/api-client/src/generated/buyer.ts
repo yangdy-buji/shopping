@@ -5130,6 +5130,7 @@ export interface components {
         PasskeyItemResponse: {
             /** Format: date-time */
             createdAt?: string;
+            credentialId?: string;
             label?: string;
             /** Format: date-time */
             lastUsedAt?: string;

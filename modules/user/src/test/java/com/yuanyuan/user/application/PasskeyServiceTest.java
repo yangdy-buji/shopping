@@ -196,7 +196,11 @@ class PasskeyServiceTest {
         assertThat(signIn()).isEqualTo(USER);
         // 同步型通行密钥签名计数恒为 0，可以反复登录
         assertThat(signIn()).isEqualTo(USER);
-        assertThat(svc.list(USER).items()).hasSize(1);
+        // 页面靠凭证 id 认出本机：开通结果与列表都带
+        assertThat(item.credentialId()).isEqualTo(phone.credentialId);
+        assertThat(svc.list(USER).items())
+                .singleElement()
+                .satisfies(i -> assertThat(i.credentialId()).isEqualTo(phone.credentialId));
     }
 
     @Test

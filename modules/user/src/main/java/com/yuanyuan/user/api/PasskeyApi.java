@@ -60,7 +60,8 @@ public interface PasskeyApi {
         }
     }
 
-    record PasskeyItem(long id, String label, Instant createdAt, Instant lastUsedAt) {}
+    /** @param credentialId 设备凭证 id（不是密钥）：页面用它和浏览器里记下的比对，认出哪一台是本机 */
+    record PasskeyItem(long id, String label, Instant createdAt, Instant lastUsedAt, byte[] credentialId) {}
 
     /** @param available 本站开放且账号有手机号 */
     record PasskeyList(boolean available, int limit, List<PasskeyItem> items) {}

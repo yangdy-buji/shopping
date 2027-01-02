@@ -1492,7 +1492,10 @@ class CnSiteIntegrationTest {
         assertThat(field(in.body(), "userId")).isEqualTo(String.valueOf(userId));
         assertThat(getPath(laptop, "/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
         assertThat(SMS).isEmpty();
-        assertThat(getPath(laptop, base).body()).contains("\"lastUsedAt\":\"");
+        // 列表里的凭证 id 与登录时提交的一致，页面据此认出本机
+        assertThat(getPath(laptop, base).body())
+                .contains("\"lastUsedAt\":\"")
+                .contains("\"credentialId\":\"" + field(login, "credentialId") + "\"");
         // 同一份登录结果不能再用
         assertThat(post(laptop, laptopCookies, base + "/login", login).body()).contains("AUTH_PASSKEY_EXPIRED");
         // 乱填的内容是业务错误，不是 500
