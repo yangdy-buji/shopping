@@ -976,7 +976,7 @@ class CnSiteIntegrationTest {
                         .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3))
                         .list())
                 .containsExactly(
-                        "MINIMUM_AGE|cn-2026-12-30|web", "PRIVACY_POLICY|cn-2026-12-30|web", "TERMS|cn-2026-12-30|web");
+                        "MINIMUM_AGE|cn-2027-01-02|web", "PRIVACY_POLICY|cn-2027-01-02|web", "TERMS|cn-2027-01-02|web");
         assertThat(jdbc.sql("SELECT channel FROM otp_challenge WHERE id = :id")
                         .param("id", Long.parseLong(challengeId))
                         .query(String.class)
