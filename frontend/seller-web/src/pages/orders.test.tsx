@@ -74,10 +74,13 @@ describe("订单与发货", () => {
     await waitFor(() => expect(lastCall("POST", "/aftersales/refunds")?.body).toEqual({ orderNo: "S1", items: [{ itemId: "1", quantity: "2" }], reasonCode: "OUT_OF_STOCK" }));
   });
 
-  it("中国站地址从省写到街道，直辖市不重复", async () => {
-    serve(session({ siteCountry: "CN" }), carriers, { path: `${api}/orders/S1`, body: { ...order, receiver: { name: "王", phone: "138", line1: "测试路 1 号", district: "浦东新区", city: "上海市", state: "上海市", masked: false } } });
+  it.each([
+    ["直辖市不重复", "上海市", "上海市", "浦东新区", "上海市 浦东新区 测试路 1 号"],
+    ["普通省市", "浙江省", "杭州市", "余杭区", "浙江省 杭州市 余杭区 测试路 1 号"],
+  ])("中国站地址从省写到街道：%s", async (_, state, city, district, shown) => {
+    serve(session({ siteCountry: "CN" }), carriers, { path: `${api}/orders/S1`, body: { ...order, receiver: { name: "王", phone: "138", line1: "测试路 1 号", district, city, state, masked: false } } });
     renderPage(<OrderPage />, "/orders/S1", {}, "/orders/:orderNo");
-    expect(await screen.findByText("上海市 浦东新区 测试路 1 号")).toBeTruthy();
+    expect(await screen.findByText(shown)).toBeTruthy();
   });
 
   it("暂停的发货单不能发；仓库角色看不到退款", async () => {
